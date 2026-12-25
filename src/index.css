@@ -1,0 +1,105 @@
+@import 'tailwindcss';
+
+/* The panel ages with the story: parchment, then sooty vellum, then arcane indigo. */
+:root {
+  --panel: #ead9b5;
+  --card: #f5e9cd;
+  --ink: #2d211a;
+  --soft: #6b5643;
+  --rule: #c9b185;
+  --accent: #8e2a23;
+  --on-accent: #fff4e0;
+  --good: #3c6b2f;
+  --link: var(--accent);
+}
+[data-act='2'] {
+  --panel: #d3bf9b;
+  --card: #e2d0ac;
+  --ink: #261a13;
+  --soft: #5e4836;
+  --rule: #ad9068;
+  --accent: #a3431a;
+  --good: #35602a;
+}
+[data-act='3'] {
+  --panel: #241d3f;
+  --card: #322a55;
+  --ink: #efe9ff;
+  --soft: #b8abdc;
+  --rule: #51467f;
+  --accent: #a75be0;
+  --on-accent: #ffffff;
+  --good: #7fdcb0;
+  --link: #d3a6ff;
+}
+@theme inline {
+  --font-display: 'Cinzel', serif;
+  --font-sans: 'Alegreya Sans', system-ui, sans-serif;
+  --color-panel: var(--panel);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-rule: var(--rule);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-good: var(--good);
+  --color-link: var(--link);
+  --color-stone: #1d1a22;
+  --color-stone-2: #2c2833;
+  --color-bone: #f1e6cf;
+  --color-gold: #ffd76a;
+  --animate-rise: rise 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+  }
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    overscroll-behavior: none;
+  }
+  body {
+    @apply bg-stone font-sans text-bone;
+    font-variant-numeric: lining-nums tabular-nums;
+  }
+  button {
+    @apply cursor-pointer touch-manipulation select-none disabled:cursor-not-allowed;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-gold);
+    outline-offset: 2px;
+  }
+  dialog {
+    @apply m-auto;
+  }
+}
+@utility btn {
+  @apply min-h-10 rounded-md bg-accent px-3 py-1.5 font-bold text-on-accent transition-[filter,transform] enabled:hover:brightness-115 enabled:active:translate-y-px disabled:opacity-45;
+}
+@utility btn-line {
+  @apply min-h-10 rounded-md border border-rule bg-card px-3 py-1.5 font-bold text-ink transition-[filter,transform] enabled:hover:brightness-105 enabled:active:translate-y-px disabled:opacity-45;
+}
+@utility btn-stone {
+  @apply min-h-10 min-w-10 rounded-md bg-stone-2 px-3 py-1.5 font-bold text-bone transition-[filter] enabled:hover:brightness-130 disabled:opacity-45;
+}
+@utility stage {
+  container-type: size;
+  & canvas {
+    width: min(100cqw, 160cqh);
+    aspect-ratio: 960 / 600;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,6 @@
+node_modules
+dist
+*.local
+.voices-cache
+__pycache__
+.claude

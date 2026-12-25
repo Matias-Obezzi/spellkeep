@@ -1,0 +1,298 @@
+{
+  "version": 1,
+  "characters": {
+    "captain_mara": {
+      "name": "Capitana Mara",
+      "role": "Jefa de la Guardia Fronteriza",
+      "spriteSet": "mara",
+      "voiceProfile": { "engine": "piper", "voiceId": "es_AR-daniela-high", "pitch": 1.0, "rate": 1.03 }
+    },
+    "alchemist_bram": {
+      "name": "Maestro Bram",
+      "role": "Ingeniero de Asedio y Pólvora",
+      "spriteSet": "bram",
+      "voiceProfile": { "engine": "piper", "voiceId": "es_ES-davefx-medium", "pitch": 0.85, "rate": 0.96 }
+    },
+    "archmage_lyra": {
+      "name": "Archimaga Lyra",
+      "role": "Intérprete del Sello",
+      "spriteSet": "lyra",
+      "voiceProfile": { "engine": "kokoro", "voiceId": "ef_dora", "pitch": 1.08, "rate": 0.98 }
+    },
+    "chronicler_tomas": {
+      "name": "Tomás",
+      "role": "Cronista Real",
+      "spriteSet": "tomas",
+      "voiceProfile": { "engine": "web_speech", "lang": "es-AR", "pitch": 0.95, "rate": 1.08 }
+    }
+  },
+  "decisions": [
+    {
+      "id": "dec_act1_breach",
+      "triggerWave": 15,
+      "title": "La primera grieta en el foso",
+      "prompt": "Los aldeanos piden evacuar el arrabal; el gremio ofrece pólvora si cedes el paso.",
+      "options": [
+        {
+          "id": "evacuate_hold",
+          "label": "Evacuar y sostener la muralla",
+          "effects": { "peopleVsPower": 2, "orderVsAmbition": 1, "goldBonus": 150 },
+          "flag": "saved_suburb"
+        },
+        {
+          "id": "mine_bridge",
+          "label": "Volar el paso y cosechar esquirlas",
+          "effects": { "peopleVsPower": -2, "orderVsAmbition": -1, "damageMult": 1.15 },
+          "flag": "scorched_bridge"
+        }
+      ]
+    },
+    {
+      "id": "dec_act2_vein",
+      "triggerWave": 25,
+      "title": "La veta bajo el cementerio",
+      "prompt": "Los zapadores hallaron un filón que brilla entre las tumbas. Alimentaría cien cañones. También susurra.",
+      "options": [
+        {
+          "id": "contain_vein",
+          "label": "Contenerla a cualquier costo",
+          "effects": { "orderVsAmbition": 1, "sealVsAscend": 1, "livesBonus": 5 },
+          "flag": "vein_sealed"
+        },
+        {
+          "id": "exploit_vein",
+          "label": "Explotar la veta",
+          "effects": { "orderVsAmbition": -1, "sealVsAscend": -1, "goldMult": 1.2 },
+          "flag": "vein_open"
+        }
+      ]
+    },
+    {
+      "id": "dec_act3_gate",
+      "triggerWave": 35,
+      "title": "El portón a medianoche",
+      "prompt": "Trescientos refugiados golpean el portón. Detrás de ellos, algo camina a su mismo ritmo.",
+      "options": [
+        {
+          "id": "open_gate",
+          "label": "Abrir y salvar a los civiles",
+          "effects": { "peopleVsPower": 2, "livesBonus": -4, "goldMult": 1.15 },
+          "flag": "gates_open"
+        },
+        {
+          "id": "shut_gate",
+          "label": "Cerrar y reforzar la muralla",
+          "effects": { "peopleVsPower": -2, "orderVsAmbition": 1, "livesBonus": 10 },
+          "flag": "gates_shut"
+        }
+      ]
+    },
+    {
+      "id": "dec_act3_crown",
+      "triggerWave": 50,
+      "title": "El trono vacío",
+      "prompt": "El rey huyó de noche. El consejo te ofrece la corona con las manos temblando.",
+      "options": [
+        {
+          "id": "refuse_crown",
+          "label": "Rechazarla: soy arquitecto, no rey",
+          "effects": { "orderVsAmbition": 2, "goldMult": 1.15 },
+          "flag": "crown_refused"
+        },
+        {
+          "id": "take_crown",
+          "label": "Ceñirla: alguien debe mandar",
+          "effects": { "orderVsAmbition": -2, "damageMult": 1.2 },
+          "flag": "crown_taken"
+        }
+      ]
+    },
+    {
+      "id": "dec_act3_core",
+      "triggerPrestige": 1,
+      "title": "El núcleo bajo el trono",
+      "prompt": "Al ascender por primera vez, el sello late como un corazón. ¿Qué haces con él?",
+      "options": [
+        {
+          "id": "reinforce_seal",
+          "label": "Reforzar el sello y limitar el flujo",
+          "effects": { "sealVsAscend": 2, "orderVsAmbition": 1 },
+          "flag": "seal_warden"
+        },
+        {
+          "id": "tap_rift",
+          "label": "Enchufar las torres al núcleo",
+          "effects": { "sealVsAscend": -2, "orderVsAmbition": -2, "astralBonus": 1.25 },
+          "flag": "rift_syphon"
+        }
+      ]
+    },
+    {
+      "id": "dec_cycle_memory",
+      "triggerPrestige": 2,
+      "title": "Los que recuerdan",
+      "prompt": "Una niña del mercado describe el asedio anterior. El que tú borraste. Hay más como ella.",
+      "options": [
+        {
+          "id": "tell_truth",
+          "label": "Contarles la verdad del ciclo",
+          "effects": { "peopleVsPower": 1, "sealVsAscend": 1, "goldMult": 1.15 },
+          "flag": "truth_told"
+        },
+        {
+          "id": "hide_truth",
+          "label": "Callar y usar lo que recuerdan",
+          "effects": { "peopleVsPower": -1, "sealVsAscend": -1, "rateMult": 1.1 },
+          "flag": "truth_hidden"
+        }
+      ]
+    }
+  ],
+  "dialogues": {
+    "intro": [
+      { "id": "d_in_1", "speaker": "captain_mara", "emotion": "neutral", "text": "Así que tú eres el último de los constructores. Te imaginaba más alto.", "audioUrl": "/audio/vo/d_in_1.mp3" },
+      { "id": "d_in_2", "speaker": "captain_mara", "emotion": "serious", "text": "Levanta algo junto al camino. Un arquero alcanza para empezar. Para terminar, no lo sé.", "audioUrl": "/audio/vo/d_in_2.mp3" },
+      { "id": "d_in_3", "speaker": "chronicler_tomas", "emotion": "neutral", "text": "Tomás, cronista real. Yo anoto. Si ganas, serás historia. Si pierdes, una nota al pie." }
+    ],
+    "wave_5": [
+      { "id": "d_w5_1", "speaker": "alchemist_bram", "emotion": "neutral", "text": "Linda empalizada. Mi abuela tenía una igual. La quemaron, claro.", "audioUrl": "/audio/vo/d_w5_1.mp3" }
+    ],
+    "wave_10_boss": [
+      { "id": "d_w10_1", "speaker": "captain_mara", "emotion": "alert", "text": "Arquitecto, el hierro ya no alcanza para lo que viene detrás de esa niebla.", "audioUrl": "/audio/vo/d_w10_1.mp3" },
+      { "id": "d_w10_2", "speaker": "alchemist_bram", "emotion": "euphoric", "text": "Perfecto. Tengo barriles nuevos y cero paciencia para la etiqueta.", "audioUrl": "/audio/vo/d_w10_2.mp3" }
+    ],
+    "after_evacuate_hold": [
+      { "id": "d_eh_1", "speaker": "captain_mara", "emotion": "tired", "text": "Salieron todos. Una vieja me dio su gallina. No supe cómo decirle que no.", "audioUrl": "/audio/vo/d_eh_1.mp3" },
+      { "id": "d_eh_2", "speaker": "alchemist_bram", "emotion": "serious", "text": "Perdimos el puente entero y ganamos una gallina. Lo anoto como victoria moral.", "audioUrl": "/audio/vo/d_eh_2.mp3" }
+    ],
+    "after_mine_bridge": [
+      { "id": "d_mb_1", "speaker": "alchemist_bram", "emotion": "euphoric", "text": "¿Oíste eso? Ni un trueno suena tan limpio. Las esquirlas todavía están tibias.", "audioUrl": "/audio/vo/d_mb_1.mp3" },
+      { "id": "d_mb_2", "speaker": "captain_mara", "emotion": "serious", "text": "Había luces encendidas en el arrabal, arquitecto. Las conté antes. Y las conté después.", "audioUrl": "/audio/vo/d_mb_2.mp3" }
+    ],
+    "wave_20_boss": [
+      { "id": "d_w20_1", "speaker": "alchemist_bram", "emotion": "alert", "text": "Ese no sangra. Lo que le sale es otra cosa, y me corroe las botas.", "audioUrl": "/audio/vo/d_w20_1.mp3" },
+      { "id": "d_w20_2", "speaker": "archmage_lyra", "emotion": "serious", "text": "Porque no viene de la frontera. Viene de abajo. Soy Lyra. Perdón por no llamar.", "audioUrl": "/audio/vo/d_w20_2.mp3" }
+    ],
+    "after_contain_vein": [
+      { "id": "d_cv_1", "speaker": "archmage_lyra", "emotion": "neutral", "text": "Gracias. Casi nadie elige la puerta cerrada. Esta noche el suelo va a dormir.", "audioUrl": "/audio/vo/d_cv_1.mp3" }
+    ],
+    "after_exploit_vein": [
+      { "id": "d_ev_1", "speaker": "alchemist_bram", "emotion": "euphoric", "text": "El filón rinde el doble de lo previsto. Los mineros cantan. Todos la misma canción.", "audioUrl": "/audio/vo/d_ev_1.mp3" },
+      { "id": "d_ev_2", "speaker": "archmage_lyra", "emotion": "alert", "text": "Nadie les enseñó esa canción, Bram.", "audioUrl": "/audio/vo/d_ev_2.mp3" }
+    ],
+    "wave_30_boss": [
+      { "id": "d_w30_1", "speaker": "captain_mara", "emotion": "tired", "text": "Tres turnos sin dormir. Los muchachos bromean demasiado fuerte. Eso nunca es buena señal.", "audioUrl": "/audio/vo/d_w30_1.mp3" },
+      { "id": "d_w30_2", "speaker": "captain_mara", "emotion": "neutral", "text": "La gente del arrabal les trae pan. No se lo pedimos.", "requiresFlag": "saved_suburb", "audioUrl": "/audio/vo/d_w30_2.mp3" },
+      { "id": "d_w30_3", "speaker": "captain_mara", "emotion": "serious", "text": "Nadie nos trae pan. Ya no queda nadie de ese lado.", "requiresFlag": "scorched_bridge", "audioUrl": "/audio/vo/d_w30_3.mp3" }
+    ],
+    "act_3": [
+      { "id": "d_a3_1", "speaker": "archmage_lyra", "emotion": "alert", "text": "Las ruinas despertaron. Tus torres también lo sienten: la piedra quiere cambiar de forma.", "audioUrl": "/audio/vo/d_a3_1.mp3" },
+      { "id": "d_a3_2", "speaker": "alchemist_bram", "emotion": "serious", "text": "Treinta años perfeccionando la pólvora, y ahora un palo con luz pega más fuerte. Precioso.", "audioUrl": "/audio/vo/d_a3_2.mp3" }
+    ],
+    "after_open_gate": [
+      { "id": "d_og_1", "speaker": "captain_mara", "emotion": "tired", "text": "Entraron trescientos doce. Yo conté trescientos afuera. Voy a revisar otra vez.", "audioUrl": "/audio/vo/d_og_1.mp3" }
+    ],
+    "after_shut_gate": [
+      { "id": "d_sg_1", "speaker": "captain_mara", "emotion": "serious", "text": "La muralla aguantó. Dejaron de golpear cerca del alba. No me pidas que lo celebre.", "audioUrl": "/audio/vo/d_sg_1.mp3" }
+    ],
+    "wave_40_boss": [
+      { "id": "d_w40_1", "speaker": "archmage_lyra", "emotion": "serious", "text": "Este fue un guardián del sello, como tú. Mira bien en qué se convirtió.", "audioUrl": "/audio/vo/d_w40_1.mp3" },
+      { "id": "d_w40_2", "speaker": "chronicler_tomas", "emotion": "alert", "text": "Van {kills} enemigos caídos y {breaches} brechas. Lo escribo rápido, por si acaso." }
+    ],
+    "after_refuse_crown": [
+      { "id": "d_rc_1", "speaker": "chronicler_tomas", "emotion": "euphoric", "text": "Rechazó la corona. Tuve que tachar tres páginas. Nunca taché con tanto gusto." }
+    ],
+    "after_take_crown": [
+      { "id": "d_tc_1", "speaker": "captain_mara", "emotion": "serious", "text": "Majestad. Suena raro. Supongo que a los dos nos va a costar acostumbrarnos.", "audioUrl": "/audio/vo/d_tc_1.mp3" }
+    ],
+    "prestige_ready": [
+      { "id": "d_pr_1", "speaker": "archmage_lyra", "emotion": "tired", "text": "Ya puedes ascender. Volver al primer día, con lo aprendido. No te voy a decir que es gratis.", "audioUrl": "/audio/vo/d_pr_1.mp3" }
+    ],
+    "first_prestige": [
+      { "id": "d_p1_1", "speaker": "archmage_lyra", "emotion": "serious", "text": "Si reinicias el tiempo, el reino recordará tu nombre... pero no su propia inocencia.", "audioUrl": "/audio/vo/d_p1_1.mp3" },
+      { "id": "d_p1_2", "speaker": "captain_mara", "emotion": "neutral", "text": "Así que tú eres el último de los constructores. Qué raro. Juraría que ya te dije esto.", "audioUrl": "/audio/vo/d_p1_2.mp3" }
+    ],
+    "after_reinforce_seal": [
+      { "id": "d_rs_1", "speaker": "archmage_lyra", "emotion": "neutral", "text": "Late más despacio. Con años de paciencia, hasta podría dejar de latir.", "audioUrl": "/audio/vo/d_rs_1.mp3" }
+    ],
+    "after_tap_rift": [
+      { "id": "d_tr_1", "speaker": "alchemist_bram", "emotion": "alert", "text": "Las torres disparan antes de que apunte. Me encanta. Me aterra. Más que nada me encanta.", "audioUrl": "/audio/vo/d_tr_1.mp3" },
+      { "id": "d_tr_2", "speaker": "archmage_lyra", "emotion": "tired", "text": "El núcleo aprendió tu nombre anoche. Lo dijo con mi voz.", "audioUrl": "/audio/vo/d_tr_2.mp3" }
+    ],
+    "second_prestige": [
+      { "id": "d_p2_1", "speaker": "alchemist_bram", "emotion": "tired", "text": "Encontré planos con mi letra. Son mejores que los míos. No los dibujé yo, ¿verdad?", "audioUrl": "/audio/vo/d_p2_1.mp3" }
+    ],
+    "after_tell_truth": [
+      { "id": "d_tt_1", "speaker": "captain_mara", "emotion": "tired", "text": "Se quedaron callados. Después alguien preguntó cuántas veces ganamos. Eso ayudó.", "audioUrl": "/audio/vo/d_tt_1.mp3" }
+    ],
+    "after_hide_truth": [
+      { "id": "d_ht_1", "speaker": "chronicler_tomas", "emotion": "serious", "text": "La niña dibujó mapas de cada asedio. Muy útiles. Ya no juega con los otros." }
+    ],
+    "fourth_prestige": [
+      { "id": "d_p4_1", "speaker": "archmage_lyra", "emotion": "alert", "text": "Cuatro ciclos. Ya no proyectas sombra al mediodía, arquitecto. ¿Lo habías notado?", "audioUrl": "/audio/vo/d_p4_1.mp3" }
+    ],
+    "first_breach": [
+      { "id": "d_br_1", "speaker": "captain_mara", "emotion": "alert", "text": "¡Cayó el portón! Repliegue. La piedra se vuelve a apilar, la gente no.", "audioUrl": "/audio/vo/d_br_1.mp3" },
+      { "id": "d_br_2", "speaker": "chronicler_tomas", "emotion": "neutral", "text": "Primera brecha, oleada {wave}. Prometo usar un adjetivo amable." }
+    ],
+    "tenth_breach": [
+      { "id": "d_bt_1", "speaker": "captain_mara", "emotion": "tired", "text": "Diez veces la levantamos. Ya no es una muralla, es una costumbre.", "audioUrl": "/audio/vo/d_bt_1.mp3" }
+    ],
+    "first_meteor": [
+      { "id": "d_me_1", "speaker": "alchemist_bram", "emotion": "euphoric", "text": "¡Oro caído del cielo! Tócalo antes de que el consejo le ponga un impuesto.", "audioUrl": "/audio/vo/d_me_1.mp3" }
+    ],
+    "first_relic": [
+      { "id": "d_re_1", "speaker": "chronicler_tomas", "emotion": "euphoric", "text": "Una reliquia. El inventario real decía que eran un mito. Voy a corregir el inventario." }
+    ],
+    "offline_return": [
+      { "id": "d_of_1", "speaker": "captain_mara", "emotion": "neutral", "text": "Volviste. La guardia sostuvo el camino. No preguntes por las galletas.", "audioUrl": "/audio/vo/d_of_1.mp3" }
+    ],
+    "ending_eternal_bastion": [
+      { "id": "d_e1_1", "speaker": "captain_mara", "emotion": "neutral", "text": "Mandé apagar las antorchas del muro. Por primera vez, nadie pidió que las dejara.", "audioUrl": "/audio/vo/d_e1_1.mp3" }
+    ],
+    "ending_arcane_tyrant": [
+      { "id": "d_e2_1", "speaker": "archmage_lyra", "emotion": "tired", "text": "Nadie nos ataca, majestad. Nadie nos escribe, tampoco.", "audioUrl": "/audio/vo/d_e2_1.mp3" }
+    ],
+    "ending_broken_cycle": [
+      { "id": "d_e3_1", "speaker": "archmage_lyra", "emotion": "neutral", "text": "Escucha. Nada. Había olvidado cómo sonaba eso.", "audioUrl": "/audio/vo/d_e3_1.mp3" }
+    ],
+    "ending_transcended_architect": [
+      { "id": "d_e4_1", "speaker": "alchemist_bram", "emotion": "serious", "text": "A veces una torre se mueve sola y le digo buenas noches. Por si eres tú.", "audioUrl": "/audio/vo/d_e4_1.mp3" }
+    ],
+    "ending_last_stone": [
+      { "id": "d_e5_1", "speaker": "captain_mara", "emotion": "tired", "text": "Queda un arco en pie. Los chicos lo usan de portería. Ganó alguien, supongo.", "audioUrl": "/audio/vo/d_e5_1.mp3" }
+    ]
+  },
+  "endings": [
+    {
+      "id": "ending_eternal_bastion",
+      "title": "El Bastión Eterno",
+      "epilogue": "Las murallas sobrevivieron sin vender su alma. La magia quedó contenida bajo piedra y disciplina.",
+      "conditions": { "minPrestige": 1, "peopleVsPowerGte": 2, "sealVsAscendGte": 1 }
+    },
+    {
+      "id": "ending_arcane_tyrant",
+      "title": "El Tirano Arcano",
+      "epilogue": "Ningún enemigo cruzó jamás, porque el cielo entero se volvió tu obelisco.",
+      "conditions": { "minPrestige": 2, "orderVsAmbitionLte": -2, "sealVsAscendLte": -2 }
+    },
+    {
+      "id": "ending_broken_cycle",
+      "title": "El Ciclo Roto",
+      "epilogue": "Apagaste la fractura para siempre; las torres se enfriaron y empezó una paz silenciosa.",
+      "conditions": { "requiredFlags": ["saved_suburb", "seal_warden"], "minPrestige": 1 }
+    },
+    {
+      "id": "ending_transcended_architect",
+      "title": "El Arquitecto Trascendido",
+      "epilogue": "Dejaste de defender un reino para convertirte en la ley que gobierna el asedio.",
+      "conditions": { "minPrestige": 4, "requiredFlags": ["rift_syphon"] }
+    },
+    {
+      "id": "ending_last_stone",
+      "title": "La Última Piedra",
+      "epilogue": "La fortaleza cayó tantas veces que dejó de ser un lugar. Lo que quedó en pie fue la terquedad de volver a levantarla.",
+      "conditions": { "minPrestige": 1, "minBreaches": 10 }
+    }
+  ]
+}

@@ -1,0 +1,150 @@
+import { useSyncExternalStore } from 'react'
+import { playFx, setAudioPrefs, stopVoice } from './audio.ts'
+import type { Renderer, View } from './render.ts'
+import { applyOffline, createGame, say, step, toast, type Game } from './sim.ts'
+import { SAVE_KEY, newSave, parseSave, type Save } from './state.ts'
+
+// One mutable game outside React. The UI re-reads it at most every UI_MS.
+const UI_MS = 100
+const SAVE_MS = 7000
+const MAX_FRAME = 0.1
+const MAX_STEP = 1 / 30
+const OFFLINE_MIN = 60
+
+export const ui = {
+  view: { selected: null, placing: null, hover: null } as View,
+  playing: false,
+  paused: false,
+  offline: null as null | (ReturnType<typeof applyOffline> & { away: number }),
+}
+
+const BACKUP_KEY = SAVE_KEY + '-corrupt'
+function load(): { save: Save; broken: boolean } {
+  let raw: string | null = null
+  try {
+    raw = localStorage.getItem(SAVE_KEY)
+    if (raw) return { save: parseSave(JSON.parse(raw)), broken: false }
+  } catch {
+    // Keep the unreadable save aside instead of letting the next autosave erase it.
+    if (raw) try { localStorage.setItem(BACKUP_KEY, raw) } catch { /* storage unavailable */ }
+  }
+  return { save: newSave(), broken: raw !== null }
+}
+const loaded = load()
+export const game: Game = createGame(loaded.save)
+if (loaded.broken) toast(game, `No se pudo leer tu partida. Quedó una copia en "${BACKUP_KEY}".`)
+export const hasProgress = () => game.save.towers.length > 0 || game.save.prestige > 0 || game.save.maxWaveEver > 0
+setAudioPrefs(game.save.audioPrefs)
+
+let saveFailed = false
+export function persist() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(game.save))
+    saveFailed = false
+  } catch {
+    if (!saveFailed) toast(game, 'El navegador no deja guardar. Exporta tu partida para no perderla.')
+    saveFailed = true
+  }
+}
+/** Swaps the whole career (import, reset). Keeps the same `game` object everyone holds. */
+export function replaceSave(save: Save) {
+  stopVoice()
+  Object.assign(game, createGame(save))
+  ui.view = { selected: null, placing: null, hover: null }
+  ui.offline = null
+  setAudioPrefs(save.audioPrefs)
+  persist()
+  refresh()
+}
+
+function creditAbsence() {
+  const s = game.save
+  const away = (Date.now() - s.lastSeen) / 1000
+  s.lastSeen = Date.now()
+  if (away < OFFLINE_MIN || !s.goldRate || game.decision || game.ending) return
+  ui.offline = { ...applyOffline(game, away), away }
+  say(game, 'offline_return')
+  persist()
+}
+export function play() {
+  ui.playing = true
+  say(game, 'intro')
+  creditAbsence()
+  refresh()
+}
+
+// --- React bridge ---
+let version = 0
+const listeners = new Set<() => void>()
+export function refresh() {
+  version++
+  listeners.forEach((l) => l())
+}
+const subscribe = (l: () => void) => {
+  listeners.add(l)
+  return () => void listeners.delete(l)
+}
+/** Re-renders the caller on every UI tick. */
+export const useGame = () => useSyncExternalStore(subscribe, () => version)
+/** Wraps a player action so the UI answers at once instead of on the next tick. */
+export const act = (fn: () => unknown) => () => {
+  fn()
+  refresh()
+}
+
+// --- Frame loop ---
+export function startLoop(renderer: Renderer): () => void {
+  let raf = 0
+  let prev = performance.now()
+  let uiAt = 0
+  let saveAt = prev + SAVE_MS
+  const frame = (now: number) => {
+    raf = requestAnimationFrame(frame)
+    const dt = Math.min(MAX_FRAME, (now - prev) / 1000)
+    // A frozen tab (laptop asleep) resumes here without a visibility event.
+    if (ui.playing && now - prev > OFFLINE_MIN * 1000) creditAbsence()
+    prev = now
+    if (ui.playing) {
+      game.save.lastSeen = Date.now()
+      if (!ui.paused && !ui.offline) {
+        const total = dt * game.save.speed
+        const n = Math.ceil(total / MAX_STEP)
+        for (let i = 0; i < n; i++) step(game, total / n)
+      }
+    }
+    renderer.resize()
+    renderer.consume(game.fx)
+    playFx(game.fx)
+    game.fx.length = 0
+    renderer.draw(game, dt, ui.view)
+    if (now >= uiAt) {
+      uiAt = now + UI_MS
+      const live = game.toasts.filter((t) => t.until > Date.now())
+      if (live.length !== game.toasts.length) game.toasts = live
+      refresh()
+    }
+    if (now >= saveAt) {
+      saveAt = now + SAVE_MS
+      if (ui.playing) persist()
+    }
+  }
+  raf = requestAnimationFrame(frame)
+  const onHide = () => {
+    if (!ui.playing) return
+    if (document.visibilityState === 'hidden') persist()
+    else {
+      creditAbsence()
+      prev = performance.now()
+    }
+  }
+  const onUnload = () => ui.playing && persist()
+  document.addEventListener('visibilitychange', onHide)
+  addEventListener('beforeunload', onUnload)
+  addEventListener('pagehide', onUnload)
+  return () => {
+    cancelAnimationFrame(raf)
+    document.removeEventListener('visibilitychange', onHide)
+    removeEventListener('beforeunload', onUnload)
+    removeEventListener('pagehide', onUnload)
+  }
+}

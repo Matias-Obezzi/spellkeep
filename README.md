@@ -1,0 +1,98 @@
+# Spellkeep
+
+Tower defense incremental para el navegador. Empiezas con arqueros y empalizadas, sigues con pólvora y terminas con obeliscos y portales de meteoritos. Seis decisiones cambian el mapa, los diálogos y cuál de los cinco finales puedes alcanzar.
+
+**Jugar:** https://matias-obezzi.github.io/spellkeep/
+
+## Desarrollo
+
+Requiere Node 22.18 o superior.
+
+```bash
+npm install
+npm run dev       # servidor local
+npm test          # motor, narrativa y guardado
+npm run build     # typecheck + build estático en dist/
+npm run balance   # un bot juega varias ascensiones e imprime el ritmo
+```
+
+Usa Vite, React, TypeScript y Tailwind CSS. El motor (`src/game/sim.ts`) no depende del DOM ni de React: por eso los tests y el bot de balance corren en Node.
+
+| Quiero cambiar | Archivo |
+| --- | --- |
+| Torres, enemigos, costos, árboles, reliquias, mapa | `src/game/content.ts` |
+| Diálogos, decisiones, finales, perfiles de voz | `src/data/narrative.json` |
+| Dibujo de torres, enemigos y escenario | `src/game/art.ts` |
+| Personajes y expresiones | `src/ui/Portrait.tsx` |
+
+## Controles
+
+| Tecla | Acción |
+| --- | --- |
+| Espacio | Llamar la siguiente oleada (paga oro extra) |
+| 1, 2, 3 | Velocidad |
+| P / M | Pausar / silenciar |
+| Flechas, con el mapa enfocado | Recorrer los solares |
+| Esc | Cancelar la selección |
+
+## Voces
+
+Las voces son archivos MP3 generados sin conexión con motores gratuitos, sin claves ni servidor.
+
+| Personaje | Motor | Voz |
+| --- | --- | --- |
+| Capitana Mara | [Piper](https://github.com/OHF-Voice/piper1-gpl) | `es_AR-daniela-high` |
+| Maestro Bram | Piper | `es_ES-davefx-medium` |
+| Archimaga Lyra | [Kokoro](https://github.com/thewh1teagle/kokoro-onnx) | `ef_dora` |
+| Tomás | `speechSynthesis` del navegador | la mejor voz en español disponible |
+
+Tomás habla con el navegador porque lee números de tu partida, que no se pueden grabar de antemano. Si falta un MP3, el juego usa `speechSynthesis`. Si tampoco hay una voz en español, el diálogo sigue solo con texto.
+
+Para regenerarlas necesitas Python y `ffmpeg`. La primera vez se descargan unos 520 MB de modelos a `.voices-cache/`.
+
+```bash
+pip install -r scripts/requirements-voices.txt
+npm run voices                                  # solo las que faltan
+python scripts/gen_voices.py --force            # todas
+python scripts/gen_voices.py d_in_1 d_w5_1      # líneas puntuales
+```
+
+Al cambiar el texto de una línea, regenera su audio con el último comando.
+
+## Modo debug
+
+Agrega `?debug=1` a la URL: https://matias-obezzi.github.io/spellkeep/?debug=1
+
+Aparece un panel para sumar oro o fragmentos, saltar a las oleadas de decisión (15, 25, 35, 50), forzar una brecha o una ascensión y ver cualquier final. Usa una partida separada, así que no toca tu progreso real. En la consola quedan `spellkeep.game` y `spellkeep.sim`.
+
+## Finales
+
+La pestaña Crónica muestra los requisitos de cada ruta y cuáles cumples.
+
+<details>
+<summary>Cómo conseguirlos (spoilers)</summary>
+
+| Final | Requisitos |
+| --- | --- |
+| El Bastión Eterno | 1 ascensión, Pueblo 2 o más, Sello 1 o más |
+| El Tirano Arcano | 2 ascensiones, Ambición 2 o más, Ascenso 2 o más |
+| El Ciclo Roto | 1 ascensión, evacuar el arrabal y reforzar el sello |
+| El Arquitecto Trascendido | 4 ascensiones y enchufar las torres al núcleo |
+| La Última Piedra | 1 ascensión y 10 brechas en la muralla |
+
+</details>
+
+## Partida guardada
+
+Se guarda en `localStorage` cada 7 segundos y al cerrar. En Estadísticas puedes exportarla como código base64, importarla en otro navegador o borrarla. El progreso offline cuenta hasta 8 horas.
+
+## Despliegue
+
+Cada push a `main` corre los tests y publica en GitHub Pages (`.github/workflows/deploy.yml`). Para Vercel basta con importar el repositorio: detecta Vite sin configuración extra.
+
+## Créditos
+
+- Voz `es_AR-daniela-high`: entrenada con [OpenSLR 61](https://www.openslr.org/61/), CC BY-SA 4.0.
+- Voz `es_ES-davefx-medium`: datos CC0.
+- Kokoro-82M: Apache 2.0.
+- Tipografías Cinzel y Alegreya Sans: SIL Open Font License.
