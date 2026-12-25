@@ -57,9 +57,9 @@ export const Icon = ({ name, className = 'size-5' }: { name: IconName; className
 )
 
 /** An amount with its coin or shard; the unit is still read aloud. */
-export const Cost = ({ value, unit = 'oro', className = '' }: { value: string; unit?: 'oro' | 'fragmentos'; className?: string }) => (
+export const Cost = ({ value, unit = 'oro', className = '' }: { value: string; unit?: 'oro' | 'fragmentos' | 'esquirlas'; className?: string }) => (
   <span className={`inline-flex items-center gap-1 whitespace-nowrap ${className}`}>
-    <Icon name={unit === 'oro' ? 'coin' : 'shard'} className="size-4" />
+    <Icon name={unit === 'oro' ? 'coin' : unit === 'fragmentos' ? 'shard' : 'astral'} className="size-4" />
     {value}
     <span className="sr-only"> {unit}</span>
   </span>

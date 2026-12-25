@@ -4,7 +4,7 @@ import { enemyIcon, skinPreview, towerIcon } from '../game/art.ts'
 import { setAudioPrefs } from '../game/audio.ts'
 import { formation, playHand, rowOf, rowSize, rowTypes } from '../game/cards.ts'
 import {
-  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, CHALLENGE_IDS, FIELDS, FUSE_LEVEL, GUILD, H, HEROES, HERO_IDS, MAPS, MAP_IDS, MASTERY_DMG, MASTERY_MAX, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, TOWER_IDS, W, actOf, fieldOf, masteryLevel, masteryXp, nodeCost,
+  ASTRAL, SEAL, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, CHALLENGE_IDS, FIELDS, FUSE_LEVEL, GUILD, H, HEROES, HERO_IDS, MAPS, MAP_IDS, MASTERY_DMG, MASTERY_MAX, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, TOWER_IDS, W, actOf, fieldOf, masteryLevel, masteryXp, nodeCost,
   type Attack, type ChallengeId, type Field, type Node, type TowerId,
 } from '../game/content.ts'
 import { fmt, fmtTime } from '../game/format.ts'
@@ -300,7 +300,7 @@ function Tree<Id extends string>({ nodes, levels, budget, unit, buy }: {
   nodes: Node<Id>[]
   levels: Partial<Record<Id, number>>
   budget: number
-  unit: 'oro' | 'fragmentos'
+  unit: 'oro' | 'fragmentos' | 'esquirlas'
   buy: (id: Id) => void
 }) {
   const branch = (parent?: Id) => {
@@ -386,7 +386,7 @@ export function GuildPanel() {
         {HERO_IDS.map((id) => {
           const { name, unlockWave } = HEROES[id]
           const open = sim.heroOpen(s, id)
-          const on = hero === id
+          const on = sim.squad(s).includes(id)
           return (
             <li key={id}>
               <button aria-pressed={on} disabled={!open} onClick={act(() => sim.chooseHero(game, id))} className={`tile h-full w-full p-1.5 text-center leading-tight ${on ? 'border-gold ring-2 ring-gold' : ''}`}>
@@ -398,7 +398,7 @@ export function GuildPanel() {
           )
         })}
       </ul>
-      <p className="mt-2 text-soft">{hero ? `${HEROES[hero].desc}. Pelea con la fuerza de tu mejor torre: toca su retrato, junto a la velocidad, y luego a dónde va.` : 'Uno de ellos bajará a pelear donde lo mandes.'}</p>
+      <p className="mt-2 text-soft">{hero ? `${HEROES[hero].desc}. Pelea con la fuerza de tu mejor torre: toca su retrato, junto a la velocidad, y luego a dónde va.` : 'Uno de ellos bajará a pelear donde lo mandes.'}{s.seal.duet ? ' Pelean los dos últimos que elijas: toca el retrato otra vez para mover al segundo.' : ''}</p>
       {hero && !s.daily && <Gear />}
       </>}
       <H3>Mejoras</H3>
@@ -839,18 +839,45 @@ function AscendModal({ close }: { close: () => void }) {
   )
 }
 
-const ASTRAL_VIEWS = { tree: 'Árbol', auto: 'Automático', skins: 'Apariencias' }
+const ASTRAL_VIEWS = { tree: 'Árbol', auto: 'Auto', skins: 'Aspecto' }
+
+function Seal({ ask }: Pick<PanelProps, 'ask'>) {
+  const s = game.save
+  const gain = sim.sealGain(s)
+  return (
+    <>
+      <p className="text-soft">Ya viste un final. Ahora puedes romper el Sello: empiezas sin fragmentos ni árbol astral, a cambio de esquirlas que cambian las reglas y nunca se pierden.</p>
+      <p className="my-2 text-lg">
+        {gain ? <>Romperlo ahora da <strong>{fmt(gain)} {gain > 1 ? 'esquirlas' : 'esquirla'}</strong>.</> : 'Junta o gasta 40 fragmentos para ganar la primera esquirla.'}
+        <span className="block text-base text-soft">Cuentan los fragmentos que tienes y los que gastaste en el árbol.</span>
+      </p>
+      <button
+        className="btn min-h-14 w-full text-xl" disabled={!gain}
+        onClick={() => ask({
+          title: '¿Romper el Sello?', body: `Pierdes la partida en curso, los fragmentos y el árbol astral${s.seal.memory ? ', salvo las automatizaciones' : ''}. Conservas reliquias, maestría, equipo, bestiario, planos, apariencias e historia. No se puede deshacer.`,
+          yes: 'Romper', onYes: () => sim.breakSeal(game),
+        })}
+      >
+        Romper el Sello
+      </button>
+      <H3>Reglas nuevas</H3>
+      <p className="mb-3">Tienes <strong>{fmt(s.shards)}</strong> {s.shards === 1 ? 'esquirla' : 'esquirlas'}.</p>
+      <Tree nodes={SEAL} levels={s.seal} budget={s.shards} unit="esquirlas" buy={(id) => sim.buySeal(game, id)} />
+    </>
+  )
+}
 
 export function PrestigePanel({ ask }: PanelProps) {
   const s = game.save
-  const [view, setView] = useState<keyof typeof ASTRAL_VIEWS>('tree')
+  const [view, setView] = useState<keyof typeof ASTRAL_VIEWS | 'seal'>('tree')
   const [leaving, setLeaving] = useState(false)
   const gain = sim.prestigeGain(game)
   const autoWave = s.maxWaveEver >= AUTO_WAVE_AT
   const nextSkin = SKIN_IDS[s.rebirths + 1]
   return (
     <>
-      <Tabs views={ASTRAL_VIEWS} view={view} set={setView} />
+      <Tabs views={sim.sealReady(s) ? { ...ASTRAL_VIEWS, seal: 'Sello' } : ASTRAL_VIEWS as Record<typeof view, string>} view={view} set={setView} />
+      {view === 'seal' && <Seal ask={ask} />}
       {view === 'skins' && <Skins />}
       {view === 'tree' && (
         <>
@@ -1016,6 +1043,7 @@ export function StatsPanel({ ask }: PanelProps) {
           ['Brechas', String(s.breaches)],
           ['Ascensiones', String(s.prestige)],
           ['Nueva Partida+', String(s.ngPlus)],
+          ['Sellos rotos', String(s.breaks)],
           ['Tiempo de batalla', fmtTime(s.stats.playTime)],
         ]}
       />

@@ -57,7 +57,7 @@ const LESSONS = {
   astral: { text: 'Gasta tu fragmento en Astral: es para siempre', at: 'prestige', when: (g) => isOpen(g.save, 'prestige') && g.save.fragments > 0, done: (s) => Object.keys(s.astral).length > 0 },
   hero: { text: 'Toca el retrato y manda a Mara a donde haga falta', at: 'hero', when: (g) => g.save.maxWaveEver >= HEROES.captain_mara.unlockWave && g.fighting, done: () => false },
   fuse: { text: 'Esta torre se puede fusionar con otra. Tócala', when: (g) => !!canFuse(g.save), done: (s) => s.fused.length > 0, slot: (s) => canFuse(s)?.slot },
-  auto: { text: 'Activa las oleadas automáticas en Astral, Automático', at: 'prestige', when: (g) => g.save.maxWaveEver >= AUTO_WAVE_AT, done: (s) => s.auto.wave },
+  auto: { text: 'Activa las oleadas automáticas en Astral, Auto', at: 'prestige', when: (g) => g.save.maxWaveEver >= AUTO_WAVE_AT, done: (s) => s.auto.wave },
   ascend: { text: 'Si te trabas, asciende en Astral: vuelves más fuerte', at: 'prestige', when: (g) => g.save.runMaxWave >= PRESTIGE_WAVE && g.save.run.breaches > 0, done: (s) => s.prestige > 0 },
 } satisfies Record<string, Lesson>
 export type LessonId = keyof typeof LESSONS

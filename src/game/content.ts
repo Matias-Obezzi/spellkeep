@@ -313,8 +313,8 @@ export function waveGroups(wave: number, bosses = 1): { type: EnemyId; count: nu
   return wave % 10 === 0 ? [...groups, { type: 'boss' as const, count: bosses }] : groups
 }
 /** Past the Ascension threshold the rift opens and growth steepens: that wall is what makes prestige worth it. */
-export const enemyHp = (wave: number) =>
-  16 * Math.pow(1.23, wave - 1) * (1 + wave * 0.08) * Math.pow(1.05, Math.max(0, wave - PRESTIGE_WAVE))
+export const enemyHp = (wave: number, calm = 0) =>
+  16 * Math.pow(1.23, wave - 1) * (1 + wave * 0.08) * Math.pow(1.05 - calm, Math.max(0, wave - PRESTIGE_WAVE))
 export const waveGold = (wave: number) => 30 * Math.pow(1.14, wave - 1)
 export const fragmentsFor = (wave: number) => (wave < PRESTIGE_WAVE ? 0 : Math.floor(1.6 * Math.pow((wave - 40) / 5, 1.7)))
 
@@ -373,6 +373,22 @@ export const ASTRAL: Node<AstralId>[] = [
   { id: 'stars', name: 'Lluvia de estrellas', desc: '+25% de meteoritos', per: 0.25, cost: 3, growth: 1.8, max: 5, needs: ['fortune', 1] },
   { id: 'echo', name: 'Eco del ciclo', desc: '+15% de fragmentos', mod: 'fragments', per: 0.15, cost: 5, growth: 1.8, max: 10, needs: ['fortune', 3] },
 ]
+
+export type SealId = 'echoes' | 'duet' | 'memory' | 'hand' | 'double' | 'tempo' | 'graft' | 'calm'
+/** Paid in shards of the Seal: each one changes a rule, and nothing resets them. */
+export const SEAL: Node<SealId>[] = [
+  { id: 'echoes', name: 'Eco del Sello', desc: '+50% de fragmentos', mod: 'fragments', per: 0.5, cost: 1, growth: 1.6, max: 10 },
+  { id: 'duet', name: 'Dos al frente', desc: 'Pelean dos héroes a la vez', per: 0, cost: 3, growth: 1, max: 1 },
+  { id: 'memory', name: 'Memoria del constructor', desc: 'Espigador, Arquitecto, Planos y Mayordomo son tuyos para siempre', per: 0, cost: 2, growth: 1, max: 1 },
+  { id: 'hand', name: 'Cuarta carta', desc: 'Eliges entre cuatro cartas', per: 1, cost: 3, growth: 1, max: 1 },
+  { id: 'tempo', name: 'Reloj roto', desc: 'Un punto más de velocidad: hasta ×5', per: 1, cost: 2, growth: 2, max: 2 },
+  { id: 'double', name: 'Hechizo doble', desc: 'Cada hechizo se repite solo a los 3 segundos', per: 0, cost: 5, growth: 1, max: 1 },
+  { id: 'graft', name: 'Injerto', desc: 'Las torres de nivel 50 suman lo mejor de su otra especialización', per: 0, cost: 6, growth: 1, max: 1 },
+  { id: 'calm', name: 'Grieta en calma', desc: 'Pasada la oleada 50, los enemigos se endurecen más despacio', per: 0.01, cost: 4, growth: 2, max: 3 },
+]
+/** What `memory` keeps. */
+export const AUTO_NODES: AstralId[] = ['gleaner', 'architect', 'blueprint', 'steward']
+export const GRAFT_LEVEL = 50
 
 export type SpellId = 'meteor' | 'frost' | 'fury'
 export interface SpellDef {
@@ -455,6 +471,9 @@ export const RELICS: { id: RelicId; name: string; desc: string; mod: ModKey; per
 ]
 
 export const nodeCost = (n: Node, level: number) => Math.ceil(n.cost * Math.pow(n.growth, level))
+/** Everything paid to reach these levels. */
+export const spentOn = <Id extends string>(nodes: Node<Id>[], levels: Partial<Record<Id, number>>) =>
+  nodes.reduce((sum, n) => sum + Array.from({ length: levels[n.id] ?? 0 }, (_, l) => nodeCost(n, l)).reduce((a, b) => a + b, 0), 0)
 
 // --- Maps: portrait, so a phone shows all of it with thumb-sized plots ---
 export const W = 600

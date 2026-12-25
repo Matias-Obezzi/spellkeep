@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import { endingReady, narrative } from '../src/data/narrative.ts'
-import { CARD_IDS, activeCards, deckSize, formation, rowOf } from '../src/game/cards.ts'
-import { ENEMIES, FIELDS, FUSION_IDS, HERO_IDS, MASTERY_DMG, MASTERY_MAX, SLOTS, masteryLevel, masteryXp, pointAt, TOWERS, TOWER_IDS, waveGroups } from '../src/game/content.ts'
+import { CARD_IDS, activeCards, deckSize, drawOffer, formation, rowOf } from '../src/game/cards.ts'
+import { ENEMIES, FIELDS, FUSION_IDS, HERO_IDS, MASTERY_DMG, MASTERY_MAX, RELICS, SLOTS, masteryLevel, masteryXp, pointAt, TOWERS, TOWER_IDS, waveGroups } from '../src/game/content.ts'
 import { DAILY_START, dailyPrize, newDaily } from '../src/game/daily.ts'
 import { EVENT_IDS } from '../src/game/events.ts'
 import { fmt } from '../src/game/format.ts'
@@ -577,6 +577,44 @@ test('the daily run is the same for everybody, ignores the career, and ends with
   assert.deepEqual([a.over, s.breaches, s.run.time], [true, 0, time])
   assert.deepEqual([dailyPrize(DAILY_START - 1), dailyPrize(DAILY_START + 20)], [0, 5])
   assert.equal(parseSave({ version: 1, daily: '../x', dailies: { date: 4 } }).daily, null)
+})
+
+test('breaking the Seal trades the astral tree for rules that stay', () => {
+  const g = ascended({ might: 6, architect: 1 })
+  const s = g.save
+  assert.equal(sim.sealGain(s), 0, 'an ending comes first')
+  Object.assign(s, { endingsUnlocked: [narrative.endings[0].id], fragments: 340 })
+  assert.equal(sim.sealGain(s), 3)
+  Object.assign(s, { maxWaveEver: 60, relics: { [RELICS[0].id]: 2 }, gear: { boots: 1 } })
+  assert.ok(sim.breakSeal(g))
+  assert.deepEqual([s.shards, s.breaks, s.fragments, s.astral, s.wave, s.gear.boots, s.relics[RELICS[0].id]], [3, 1, 0, {}, 1, 1, 2])
+  assert.ok(!sim.breakSeal(g), 'nothing left to trade')
+  assert.ok(sim.buySeal(g, 'duet') && !sim.buySeal(g, 'hand'))
+  assert.equal(sim.squad(s).length, 2)
+  sim.chooseHero(g, 'archmage_lyra')
+  assert.deepEqual(sim.squad(s), ['archmage_lyra', 'captain_mara'])
+  sim.sendHero(g, 100, 200, 1)
+  assert.deepEqual([g.heroes[1].tx, g.heroes[1].ty], [100, 200])
+  s.shards = 100
+  for (const id of ['memory', 'hand', 'tempo', 'double', 'graft', 'calm'] as const) assert.ok(sim.buySeal(g, id))
+  assert.ok(s.astral.architect && s.astral.blueprint && sim.topSpeed(s) === 4)
+  assert.equal(drawOffer(s, seeded()).length, 4)
+  s.gold = 1e9
+  sim.build(g, 4, 'cannon')
+  const [t] = s.towers
+  Object.assign(t, { level: 50, branch: 0 })
+  const rate = () => sim.towerStats(t, sim.getMods(g)).rate
+  const grafted = rate()
+  s.seal.graft = 0
+  assert.ok(Math.abs(grafted / rate() - 2.6) < 1e-9)
+  g.fighting = true
+  sim.spawn(g, 'golem', 5, 0, 300)
+  g.queue = [{ type: 'golem', at: 1e9, road: 0 }]
+  assert.ok(sim.cast(g, 'frost'))
+  Object.assign(g.enemies[0], { frozen: 0, hp: 1e15, maxHp: 1e15 })
+  for (let i = 0; i < 65; i++) sim.step(g, 0.05)
+  assert.ok(g.enemies[0].frozen > 0)
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).seal, { duet: 1, memory: 1, hand: 1, tempo: 1, double: 1, calm: 1 })
 })
 
 test('the bestiary counts kills for good, rewards pages and gives every enemy a weakness', () => {

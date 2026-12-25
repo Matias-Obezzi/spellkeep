@@ -13,18 +13,22 @@ export const SPELL_LOOK: Record<SpellId, { icon: IconName; tint: string }> = {
 
 /** Press, then tap where they should go. */
 export function HeroButton({ lit, onSend }: { lit: boolean; onSend: () => void }) {
-  const hero = sim.heroOf(game.save)
-  if (!hero) return null
+  const heroes = sim.squad(game.save)
+  if (!heroes.length) return null
   const on = ui.view.casting === 'hero'
+  // With two, a second press is for the other one.
+  const next = heroes[on ? ui.view.who + 1 : 0]
+  const [hero, other] = [next ?? heroes[0], heroes[next === heroes[1] ? 0 : 1]]
   return (
     <button
       aria-pressed={on}
-      aria-label={`Mover a ${HEROES[hero].name}`}
+      aria-label={on && !next ? 'Cancelar' : `Mover a ${HEROES[hero].name}`}
       disabled={ui.paused}
       onClick={onSend}
-      className={`size-12 shrink-0 overflow-hidden rounded-full border-3 bg-linear-160 from-[#6f86ff] to-[#2b2f8f] shadow-[0_3px_10px_#0008] transition-transform active:scale-92 disabled:opacity-75 ${on ? 'scale-115 border-white' : 'border-gold'} ${lit ? 'animate-beckon ring-4 ring-gold' : ''}`}
+      className={`relative size-12 shrink-0 rounded-full border-3 bg-linear-160 from-[#6f86ff] to-[#2b2f8f] shadow-[0_3px_10px_#0008] transition-transform active:scale-92 disabled:opacity-75 ${on ? 'scale-115 border-white' : 'border-gold'} ${lit ? 'animate-beckon ring-4 ring-gold' : ''}`}
     >
-      <Portrait who={hero} emotion="neutral" className="block w-full" />
+      <Portrait who={hero} emotion="neutral" className="block w-full overflow-hidden rounded-full" />
+      {other && <span className="absolute -top-2 -left-2 size-6 overflow-hidden rounded-full border-2 border-gold bg-[#2b2f8f]"><Portrait who={other} emotion="neutral" className="block w-full" /></span>}
     </button>
   )
 }

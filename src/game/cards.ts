@@ -164,11 +164,11 @@ export function playHand(a: Attack, t: Tower, m: Mods): number {
   return hand.power
 }
 
-/** Three different cards the player doesn't hold, rarer ones less often. `only` limits them to some rarities. */
+/** Three different cards the player doesn't hold, or four, rarer ones less often. `only` limits them to some rarities. */
 export function drawOffer(s: Save, rng: () => number, only?: Rarity[]): CardId[] {
   const pool = CARD_IDS.filter((id) => (!only || only.includes(CARDS[id].rarity)) && cardUnlocked(s, id) && !s.cards.deck.includes(id))
   const offer: CardId[] = []
-  while (offer.length < 3 && pool.length) {
+  while (offer.length < 3 + (s.seal.hand ?? 0) && pool.length) {
     let roll = rng() * pool.reduce((n, id) => n + RARITY[CARDS[id].rarity].weight, 0)
     const i = pool.findIndex((id) => (roll -= RARITY[CARDS[id].rarity].weight) < 0)
     offer.push(...pool.splice(Math.max(0, i), 1))

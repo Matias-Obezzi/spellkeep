@@ -10,6 +10,7 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Equipo del héroe.** Los jefes sueltan 12 armas y amuletos que cambian cómo pelea: deja fuego donde pisa, remata heridos o interrumpe jefes. Es permanente y sube de nivel al repetirse.
 - **Maestría.** Cada tipo de torre aprende con el uso y pega más fuerte para siempre, hasta 10 niveles.
 - **Reto del día.** Una partida aparte, con el mapa, la regla y las cartas iguales para todos, que cambia cada día. Tu carrera no influye. Termina cuando cae la muralla, paga fragmentos según tu mejor intento y se puede compartir.
+- **Romper el Sello.** Un segundo reinicio, disponible después de ver un final: entrega los fragmentos y el árbol astral a cambio de esquirlas. Compran reglas nuevas que nunca se pierden, como dos héroes a la vez, hechizos que se repiten o elegir entre cuatro cartas.
 - **Bestiario.** Una página por enemigo y por jefe, con su historia y su debilidad: ese elemento le hace 25% más. Cada parte completada da 5% de daño permanente contra él.
 - **Asedio de la semana.** Desde la oleada 20: tres intentos por semana contra un titán que vuelve más fuerte en cada fase. Eliges si las torres apuntan al escudo, al cuerno, a las grebas o al cuerpo. Paga fragmentos según tu mejor intento.
 - **Visitas.** Cada tantas oleadas alguien llega a la puerta con un trato: un mercader, una apuesta, una ruina que fortalece a todos. Espera tres oleadas y se va.
@@ -18,7 +19,7 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Mapas.** Al ascender eliges dónde sigue la guerra: el valle, un desfiladero de filas cortas, una encrucijada donde el camino se cruza o un paso con dos entradas. Cada uno guarda su récord.
 - **Música y resumen.** La música se compone sola: cambia con el acto y se tensa con los jefes. Al ascender ves hasta dónde llegaste, qué torres hicieron más daño y si batiste el récord del mapa.
 - **Desafíos.** Al ascender puedes elegir una de siete reglas para la próxima partida, como jefes dobles o solo fuego. Las más duras pagan más fragmentos.
-- **Misiones y logros.** Hay tres misiones cortas a la vez, que pagan oro, y 30 logros que pagan fragmentos una sola vez. Están en Crónica.
+- **Misiones y logros.** Hay tres misiones cortas a la vez, que pagan oro, y 31 logros que pagan fragmentos una sola vez. Están en Crónica.
 - **Planos.** Con las mejoras Arquitecto espectral y Planos, el juego vuelve a comprar solo una defensa guardada, con sus especializaciones y fusiones. Hay hasta tres planos, y cada uno guarda una defensa por mapa. Si vendes una torre del plano, la construcción automática se pausa.
 - **Apariencias.** Cada reinicio desbloquea una de ocho. Las torres y el mapa se eligen por separado en Astral.
 - **Jefes con poderes.** Cada uno de los cinco se detiene, avisa y usa el suyo: embiste, llama crías, se protege, apaga una fila de torres o salta. Si Meteorito o Invierno lo alcanza a tiempo, lo interrumpe.

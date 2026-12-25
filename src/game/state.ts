@@ -1,4 +1,4 @@
-import { ASTRAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, HERO_IDS, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, TOWER_IDS, fieldOf, type AstralId, type ChallengeId, type GuildId, type HeroId, type MapId, type RelicId, type TowerId } from './content.ts'
+import { ASTRAL, SEAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, HERO_IDS, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, TOWER_IDS, fieldOf, type AstralId, type ChallengeId, type GuildId, type HeroId, type MapId, type RelicId, type SealId, type TowerId } from './content.ts'
 import { CARD_EVERY, CARD_IDS, deckSize, type CardId } from './cards.ts'
 import { FEAT_IDS, MISSION_IDS, MISSION_SLOTS, type FeatId, type MissionId } from './goals.ts'
 import { EVENT_IDS, EVENT_WAIT, type EventId } from './events.ts'
@@ -87,11 +87,17 @@ export interface Save {
   lastBoard: Planned[]
   prestige: number
   ngPlus: number
+  /** The Seal: how many times it broke, the shards to spend and what they bought. */
+  breaks: number
+  shards: number
+  seal: Partial<Record<SealId, number>>
   /** Ascensions and new careers ever: each one unlocks a skin. */
   rebirths: number
   skins: { towers: SkinId; map: SkinId }
   /** Who fights on the field. */
   hero: HeroId
+  /** The other one, once two can fight. */
+  second: HeroId | null
   /** Enemies defeated, by kind. */
   slain: Partial<Record<BeastId, number>>
   /** Level of each piece found, and the ones in use. */
@@ -153,9 +159,13 @@ export const newSave = (): Save => ({
   lastBoard: [],
   prestige: 0,
   ngPlus: 0,
+  breaks: 0,
+  shards: 0,
+  seal: {},
   rebirths: 0,
   skins: { towers: 'classic', map: 'classic' },
   hero: 'captain_mara',
+  second: null,
   slain: {},
   gear: {},
   wearing: { weapon: null, charm: null },
@@ -206,6 +216,7 @@ export function parseSave(data: unknown): Save {
   }
   const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
   const astral = levels(s.astral, ASTRAL)
+  const seal = levels(s.seal, SEAL)
   const map = MAP_IDS.find((id) => id === s.map) ?? 'valley'
   const here = fieldOf({ map, astral }).slots
   const anywhere = MAP_IDS.flatMap((id) => FIELDS[id][astral.estate ?? 0].slots)
@@ -278,9 +289,13 @@ export function parseSave(data: unknown): Save {
     lastBoard: planned(s.lastBoard),
     prestige,
     ngPlus,
+    breaks: int(s.breaks, 0),
+    shards: int(s.shards, 0),
+    seal,
     rebirths,
     skins: { towers: skin(skins.towers), map: skin(skins.map) },
     hero: HERO_IDS.find((id) => id === s.hero) ?? 'captain_mara',
+    second: HERO_IDS.find((id) => id === s.second) ?? null,
     slain: levels(s.slain, BEAST_IDS.map((id) => ({ id, max: 1e9 }))),
     gear,
     wearing: { weapon: wearing('weapon'), charm: wearing('charm') },
@@ -302,7 +317,7 @@ export function parseSave(data: unknown): Save {
     lessons: (s.lessons ? strs(s.lessons, LESSON_IDS) : int(s.maxWaveEver, 0) >= 10 ? [...LESSON_IDS] : []) as LessonId[],
     endingsUnlocked: strs(s.endingsUnlocked, narrative.endings.map((e) => e.id)),
     audioPrefs: sameKeys(s.audioPrefs, d.audioPrefs, 0, 1),
-    speed: int(s.speed, 1, 1, 3),
+    speed: int(s.speed, 1, 1, 3 + (seal.tempo ?? 0)),
     auto: sameKeys(s.auto, d.auto),
     run: {
       dmg: towerNums(run.dmg),

@@ -1,5 +1,5 @@
 import { EL_COLOR, TOWER_SCALE, drawEnemy, drawHero, drawProjectile, drawScene, drawTower, glow, wear, type Scene } from './art.ts'
-import { FIELDS, H, HEROES, HERO_AURA, METEOR_RADIUS, POWER_WINDUP, SLOTS, W, actOf, fieldOf, pointAt, type Field, type SpellId, type TowerId } from './content.ts'
+import { FIELDS, H, HEROES, HERO_AURA, METEOR_RADIUS, POWER_WINDUP, SLOTS, W, actOf, fieldOf, pointAt, type Field, type HeroId, type SpellId, type TowerId } from './content.ts'
 import { rowOf } from './cards.ts'
 import { EMBER_RADIUS } from './gear.ts'
 import { fmt } from './format.ts'
@@ -16,6 +16,8 @@ export interface View {
   hover: number | null
   /** Spell or hero waiting for a place to go, and where the finger points. */
   casting: SpellId | 'hero' | null
+  /** Which of the squad waits for orders. */
+  who: number
   aim: [number, number] | null
 }
 /** CSS pixels the interface takes from each side. `cover*` is a panel that slides over the map. */
@@ -299,13 +301,13 @@ export class Renderer {
       c.stroke()
       c.globalAlpha = 1
     }
-    if (view.casting && view.aim) this.drawAim(s, view.casting, view.aim)
+    if (view.casting && view.aim) this.drawAim(s, view.casting, view.aim, squad(s)[view.who])
     if (view.casting === 'hero') {
       c.strokeStyle = '#ffd23f'
       c.lineWidth = 3
       c.setLineDash([8, 8])
       c.beginPath()
-      c.arc(g.heroes[0].x, g.heroes[0].y, HERO_AURA, 0, TAU)
+      c.arc(g.heroes[view.who].x, g.heroes[view.who].y, HERO_AURA, 0, TAU)
       c.stroke()
       c.setLineDash([])
     }
@@ -488,15 +490,15 @@ export class Renderer {
     c.stroke()
     c.globalAlpha = 1
   }
-  private drawAim(s: Game['save'], id: SpellId | 'hero', [x, y]: [number, number]) {
+  private drawAim(s: Game['save'], id: SpellId | 'hero', [x, y]: [number, number], who: HeroId | undefined) {
     if (id === 'fury') return this.band(s, rowNear(s, x, y), '#ff8a3c', 0.75)
     const c = this.ctx
-    const hero = id === 'hero'
+    const hero = id === 'hero' && who
     c.fillStyle = hero ? '#ffd23f30' : '#ff5a2a40'
     c.strokeStyle = '#ffb13c'
     c.lineWidth = 3
     c.beginPath()
-    c.arc(x, y, hero ? HEROES[s.hero].attack.range : METEOR_RADIUS, 0, TAU)
+    c.arc(x, y, hero ? HEROES[hero].attack.range : METEOR_RADIUS, 0, TAU)
     c.fill()
     c.stroke()
   }

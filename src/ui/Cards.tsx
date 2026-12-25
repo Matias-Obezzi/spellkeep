@@ -52,7 +52,7 @@ function Spaces({ on, pick }: { on: (id: CardId) => boolean; pick: (id: CardId) 
   )
 }
 
-/** Pick one of three. The battle waits; leaving keeps the choice for later. */
+/** Pick one. The battle waits; leaving keeps the choice for later. */
 export function OfferModal() {
   const c = game.save.cards
   const [chosen, setChosen] = useState<CardId | null>(null)
@@ -72,7 +72,7 @@ export function OfferModal() {
     <Modal title="Elige una carta" onCancel={act(closeCards)} full>
       <Dialogue className="mb-4" />
       {c.pending > 1 && <p className="mb-2 font-bold text-soft">Quedan {c.pending} elecciones</p>}
-      <div className="grid grid-cols-3 gap-2">
+      <div className={`grid gap-2 ${c.offer.length > 3 ? 'grid-cols-2 [@media(max-height:760px)]:grid-cols-4 [@media(max-height:760px)]:gap-1' : 'grid-cols-3'}`}>
         {c.offer.map((x, i) => {
           const { name, desc, rarity } = CARDS[x]
           const on = x === id
@@ -85,7 +85,7 @@ export function OfferModal() {
               className={`flex animate-deal flex-col items-center rounded-2xl bg-linear-160 p-1.5 pb-2.5 text-center shadow-[inset_0_1px_0_#ffffff80,0_10px_24px_-4px_#000a] transition-[translate,box-shadow] ${TINT[rarity]} ${on ? '-translate-y-3 ring-4 ring-white' : ''}`}
             >
               <span className="mb-1.5 grid w-full place-items-center rounded-xl bg-black/20 py-2"><Face id={x} className="size-16 [@media(max-height:640px)]:size-11" /></span>
-              <span className="font-display text-base leading-none text-white [text-shadow:0_1px_3px_#0007]">{name}</span>
+              <span className={`font-display leading-none text-white [text-shadow:0_1px_3px_#0007] ${c.offer.length > 3 ? 'text-base [@media(max-height:760px)]:text-[0.8rem]' : 'text-base'}`}>{name}</span>
               <span lang="es" className="my-1.5 flex-1 text-[clamp(0.72rem,3.4vw,0.8rem)] leading-tight font-bold hyphens-auto text-white [text-shadow:0_1px_2px_#0007]">{desc}</span>
               <span className="rounded-full bg-black/30 px-2 py-0.5 text-[0.7rem] leading-none font-extrabold text-white">{RARITY[rarity].name}</span>
             </button>
@@ -103,7 +103,7 @@ export function OfferModal() {
       </button>
       <div className="mt-2 grid grid-cols-2 gap-2">
         <button className="btn-line px-2 leading-tight" disabled={game.save.gold < reroll} onClick={act(() => sim.rerollOffer(game))}>
-          Cambiar las tres <Cost value={fmt(reroll)} className="text-gold" />
+          Cambiar todas <Cost value={fmt(reroll)} className="text-gold" />
         </button>
         <button className="btn-line px-2 leading-tight" onClick={done(() => sim.skipOffer(game))}>
           Pasar <Cost value={`+${fmt(sim.skipGold(game))}`} className="text-gold" />

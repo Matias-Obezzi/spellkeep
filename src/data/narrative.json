@@ -262,6 +262,10 @@
     "first_hero": [
       { "id": "d_he_1", "speaker": "captain_mara", "emotion": "serious", "text": "Me cansé de mirar desde el muro. Señálame un lugar y ahí me planto.", "audioUrl": "/audio/vo/d_he_1.mp3" }
     ],
+    "first_seal": [
+      { "id": "d_se_1", "speaker": "archmage_lyra", "emotion": "alert", "text": "Rompiste el Sello. A propósito. En mil años nadie lo intentó, y ahora sé por qué.", "audioUrl": "/audio/vo/d_se_1.mp3" },
+      { "id": "d_se_2", "speaker": "captain_mara", "emotion": "serious", "text": "Las reglas eran de ellos. Bien. Escribamos unas nuestras.", "audioUrl": "/audio/vo/d_se_2.mp3" }
+    ],
     "first_page": [
       { "id": "d_be_1", "speaker": "chronicler_tomas", "emotion": "neutral", "text": "Empecé un bestiario. Primera página, y ya me tiembla la mano al dibujar los dientes.", "audioUrl": "/audio/vo/d_be_1.mp3" }
     ],

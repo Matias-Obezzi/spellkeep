@@ -3,7 +3,7 @@ import { endingReady, narrative } from '../data/narrative.ts'
 import { enemyIcon } from '../game/art.ts'
 import { setAudioPrefs, unlockAudio } from '../game/audio.ts'
 import { CARD_IDS } from '../game/cards.ts'
-import { ASTRAL, ENEMIES, GUILD, HEROES, TOWERS, TOWER_IDS, actOf, bossName, bossPower, fieldOf, nodeCost, SLOTS, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
+import { ASTRAL, SEAL, ENEMIES, GUILD, HEROES, TOWERS, TOWER_IDS, actOf, bossName, bossPower, fieldOf, nodeCost, SLOTS, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
 import { act, enterDaily, game, hasProgress, leaveSide, noView, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
@@ -108,15 +108,17 @@ export function App() {
   /** Casts at once, or waits for a target. A second press on the same spell cancels. */
   const castSpell = (id: SpellId | 'hero') => {
     const again = ui.view.casting === id
+    // Pressing the hero key again moves on to the other one.
+    const who = id === 'hero' && again ? ui.view.who + 1 : 0
     close()
-    if (again || ui.paused || !(id === 'hero' ? sim.heroOf(game.save) : sim.canCast(game, id))) return
-    if (id === 'hero' || SPELLS[id].aim) ui.view.casting = id
+    if ((again && !who) || ui.paused || !(id === 'hero' ? sim.squad(game.save)[who] : sim.canCast(game, id))) return
+    if (id === 'hero' || SPELLS[id].aim) Object.assign(ui.view, { casting: id, who })
     else sim.cast(game, id)
     refresh()
   }
   const release = (at: [number, number]) => {
     if (view.casting === 'hero') {
-      sim.sendHero(game, ...at)
+      sim.sendHero(game, ...at, view.who)
       learn(s, 'hero')
     } else sim.cast(game, view.casting!, ...at)
     close()
@@ -126,7 +128,7 @@ export function App() {
       const el = e.target as HTMLElement
       if (!ui.playing || e.ctrlKey || e.metaKey || e.altKey || el.closest('input, textarea, dialog')) return
       if (e.key === ' ' && !el.closest('button, summary')) nextWave()
-      else if (['1', '2', '3'].includes(e.key)) setSpeed(+e.key)()
+      else if ('12345'.includes(e.key)) setSpeed(Math.min(+e.key, sim.topSpeed(game.save)))()
       else if (e.key === 'p') togglePause()
       else if (e.key === 'm') toggleMute()
       else if ('qwe'.includes(e.key)) castSpell(SPELL_IDS['qwe'.indexOf(e.key)])
@@ -174,7 +176,7 @@ export function App() {
     setTab(null)
   }
   const open = tab !== null && !view.placing
-  const hint = view.casting === 'hero' ? `Toca a dónde va ${HEROES[s.hero].name}` : view.casting ? `${SPELLS[view.casting].name}: toca ${SPELLS[view.casting].aim}` : view.placing && `Toca un solar para ${TOWERS[view.placing].name}`
+  const hint = view.casting === 'hero' ? `Toca a dónde va ${HEROES[sim.squad(s)[view.who] ?? s.hero].name}` : view.casting ? `${SPELLS[view.casting].name}: toca ${SPELLS[view.casting].aim}` : view.placing && `Toca un solar para ${TOWERS[view.placing].name}`
   const tower = tab === 'build' && view.selected !== null ? sim.towerAt(s, view.selected) : undefined
   const swipe = useRef(0)
 
@@ -235,7 +237,7 @@ export function App() {
               if (!view.placing) setTab('build')
               refresh()
             } else if (e.key === 'Enter' && view.casting) {
-              const { x, y } = game.enemies[0] ?? game.heroes[0]
+              const { x, y } = game.enemies[0] ?? game.heroes[view.who]
               release([x, y])
             }
             else if (e.key === 'Enter' && view.selected !== null && view.placing) pickSlot(view.selected)
@@ -309,15 +311,16 @@ export function App() {
             ) : boss?.parts ? <Parts parts={boss.parts} max={boss.maxHp * PART_HP} /> : <Scouts />}
             <span className="flex-1" />
             {!view.placing && <Spells lit={lesson?.at === 'spell'} onCast={castSpell} />}
+            {/* With two heroes it stays while aiming: pressing it again is for the other one. */}
+            {(!hint || (view.casting === 'hero' && sim.squad(s).length > 1)) && <HeroButton lit={lesson?.at === 'hero'} onSend={() => castSpell('hero')} />}
             {!hint && (
               <>
-                <HeroButton lit={lesson?.at === 'hero'} onSend={() => castSpell('hero')} />
                 <DeckButton onClick={() => {
                   clearView()
                   setTab(tab === 'deck' ? null : 'deck')
                   refresh()
                 }} />
-                <button className="key min-h-11 min-w-12 bg-card px-2 text-lg" aria-label={`Velocidad ×${s.speed}. Cambiar`} onClick={setSpeed((s.speed % 3) + 1)}>
+                <button className="key min-h-11 min-w-12 bg-card px-2 text-lg" aria-label={`Velocidad ×${s.speed}. Cambiar`} onClick={setSpeed((s.speed % sim.topSpeed(s)) + 1)}>
                   ×{s.speed}
                 </button>
               </>
@@ -369,7 +372,7 @@ export function App() {
             ) : (
               <>
             {dockItem({ id: 'story', icon: 'story', label: 'Crónica', news: !!s.event || s.missions.some((m) => isReady(s, m)) || narrative.endings.some((e) => !s.endingsUnlocked.includes(e.id) && endingReady(e, s)) })}
-            {dockItem({ id: 'prestige', icon: 'astral', label: 'Astral', news: sim.prestigeGain(game) > 0 || canBuy(ASTRAL, s.astral, s.fragments) })}
+            {dockItem({ id: 'prestige', icon: 'astral', label: 'Astral', news: sim.prestigeGain(game) > 0 || canBuy(ASTRAL, s.astral, s.fragments) || canBuy(SEAL, s.seal, s.shards) })}
               </>
             )}
             </div>

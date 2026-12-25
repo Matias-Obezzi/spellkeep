@@ -16,7 +16,7 @@ const MAX_FRAME = 0.1
 const MAX_STEP = 1 / 30
 const OFFLINE_MIN = 60
 
-export const noView = (): View => ({ selected: null, placing: null, hover: null, casting: null, aim: null })
+export const noView = (): View => ({ selected: null, placing: null, hover: null, casting: null, who: 0, aim: null })
 export const ui = {
   view: noView(),
   playing: false,

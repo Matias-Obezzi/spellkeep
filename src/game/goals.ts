@@ -81,6 +81,7 @@ export const FEATS = {
   deals: { name: 'Puerta abierta', desc: 'Cierra 20 tratos con quienes llegan a la puerta', prize: 4, done: (s) => s.stats.deals >= 20 },
   daily: { name: 'Pan de cada día', desc: 'Juega el reto del día en 7 días distintos', prize: 7, done: (s) => s.dailies.days >= 7 },
   mastery: { name: 'De memoria', desc: `Lleva una torre a maestría ${MASTERY_MAX}`, prize: 8, done: (s) => Object.values(s.mastery).some((xp) => masteryLevel(xp) === MASTERY_MAX) },
+  seal: { name: 'Sin Sello', desc: 'Rompe el Sello', prize: 15, done: (s) => s.breaks > 0 },
   bestiary: { name: 'Naturalista', desc: 'Completa la primera parte de todas las páginas del bestiario', prize: 10, done: (s) => BEAST_IDS.every((id) => partsOf(s, id)) },
   armory: { name: 'Armería', desc: 'Consigue todo el equipo del héroe', prize: 10, done: (s) => GEAR_IDS.every((id) => s.gear[id]) },
   trial: { name: 'A contramano', desc: 'Asciende con un desafío activo', prize: 3, done: (s) => CHALLENGE_IDS.some((id) => s.trials[id]) },

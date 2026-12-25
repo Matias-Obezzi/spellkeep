@@ -1,7 +1,7 @@
 import {
-  ASTRAL, AUTO_WAVE_AT, BRAM_MEND, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GUILD, H, HEROES, HERO_AURA, HERO_IDS, HERO_SPEED, MARA_RATE, METEOR_RADIUS, METEOR_SHARE, MASTERY_DMG, POWER_EVERY, POWER_WINDUP, RELICS, SLOTS, SPELLS, SPELL_IDS, TOMAS_GOLD, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel,
+  ASTRAL, AUTO_NODES, AUTO_WAVE_AT, BRAM_MEND, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GRAFT_LEVEL, GUILD, H, HEROES, HERO_AURA, HERO_IDS, HERO_SPEED, MARA_RATE, METEOR_RADIUS, METEOR_SHARE, MASTERY_DMG, POWER_EVERY, POWER_WINDUP, RELICS, SEAL, SLOTS, SPELLS, SPELL_IDS, TOMAS_GOLD, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel, spentOn,
   nodeCost, pointAt, waveGold, waveGroups, type Attack, type AstralId, type ChallengeId, type Element, type EnemyId, type GuildId, type HeroId, type MapId,
-  type ModKey, type PowerId, type SpellId, type TowerId,
+  type ModKey, type PowerId, type SealId, type SpellId, type TowerId,
 } from './content.ts'
 import {
   CARD_EVERY, activeCards, deckSize, CARDS, drawOffer, formation, formations, playHand, rowOf, rowSize, rowTypes, type CardId, type Formation, type Rule,
@@ -152,6 +152,8 @@ export interface Game {
   over: boolean
   /** Where each member of the squad stands, in its order. */
   heroes: Hero[]
+  /** Spells about to repeat themselves. */
+  echoes: { id: SpellId; x: number; y: number; in: number }[]
   /** The part of the titan everyone aims at; null is the body. */
   focus: PartId | null
   /** Fire left on the ground by a hero with a torch. */
@@ -165,9 +167,10 @@ const SPEED = 62
 const STATUS_TIME = 3
 
 /** A hero waits by the castle until sent somewhere. */
-function atGate(s: Save): Hero {
+const atGate = (s: Save): Hero[] => [80, 130].map((back) => standing(s, back))
+function standing(s: Save, back: number): Hero {
   const field = fieldOf(s)
-  const [x, y] = pointAt(field, field.len - 80)
+  const [x, y] = pointAt(field, field.len - back)
   return { x, y, tx: x, ty: y, face: -1, walking: false, cool: 0, mendIn: BRAM_MEND, emberIn: 0, bellIn: 0 }
 }
 export function createGame(save: Save = newSave(), rng: () => number = Math.random): Game {
@@ -175,7 +178,7 @@ export function createGame(save: Save = newSave(), rng: () => number = Math.rand
     save, enemies: [], shots: [], queue: [], goldPerHp: 0, clock: 0, fighting: false, hurt: false, timer: WAVE_PAUSE,
     cooldown: SLOTS.map(() => 0), aim: SLOTS.map(() => 0), buffs: { dmg: 0, gold: 0, haste: 0 }, golden: [],
     spellIn: { meteor: 0, frost: 0, fury: 0 }, fury: { row: -1, left: 0 }, hushed: { row: -1, left: 0 },
-    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, over: false, toasts: [], rng, heroes: [atGate(save)], focus: null, embers: [],
+    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, over: false, toasts: [], rng, heroes: atGate(save), echoes: [], focus: null, embers: [],
   }
   checkDecisions(g)
   return g
@@ -206,6 +209,7 @@ export function getMods(g: Pick<Game, 'save' | 'buffs'> & Partial<Pick<Game, 'fu
   }
   for (const n of GUILD) if (n.mod) add(n.mod, n.per * (s.guild[n.id] ?? 0))
   for (const n of ASTRAL) if (n.mod) add(n.mod, n.per * (s.astral[n.id] ?? 0))
+  for (const n of SEAL) if (n.mod) add(n.mod, n.per * (s.seal[n.id] ?? 0))
   for (const r of RELICS) add(r.mod, r.per * (s.relics[r.id] ?? 0))
   for (const fx of chosenEffects(s)) {
     m.dmg *= fx.damageMult ?? 1
@@ -221,7 +225,7 @@ export function getMods(g: Pick<Game, 'save' | 'buffs'> & Partial<Pick<Game, 'fu
   if (g.buffs.haste > 0) m.rate *= 1.5
   for (const id of m.cards) CARDS[id].mods?.(m)
   for (const t of s.towers) {
-    const { rally } = baseAttack(t)
+    const { rally } = baseAttack(t, s)
     if (rally) m.rally[rowOf(t.slot)] = Math.max(m.rally[rowOf(t.slot)] ?? 0, rally + 0.25 * (m.rules.bard ?? 0))
   }
   if (g.fury && g.fury.left > 0) m.rally[g.fury.row] = 2 * (1 + (m.rally[g.fury.row] ?? 0)) - 1
@@ -229,6 +233,7 @@ export function getMods(g: Pick<Game, 'save' | 'buffs'> & Partial<Pick<Game, 'fu
 }
 /** Total an astral upgrade gives, for those that don't act through a modifier. */
 const astral = (s: Save, id: AstralId) => (s.astral[id] ?? 0) * ASTRAL.find((n) => n.id === id)!.per
+const sealOf = (s: Save, id: SealId) => (s.seal[id] ?? 0) * SEAL.find((n) => n.id === id)!.per
 const chosenEffects = (s: Save): Effects[] =>
   narrative.decisions.flatMap((d) => d.options.filter((o) => s.decisions[d.id] === o.id).map((o) => o.effects))
 
@@ -257,11 +262,15 @@ export function upgradePlan(t: Tower, m: Mods, count: number, budget: number) {
 }
 export const levelFactor = (level: number) => (1 + 0.12 * (level - 1)) * Math.pow(1.6, Math.floor(level / 10))
 
+/** The specialization a tower didn't take, once it can use it too. */
+const graftOf = (t: Tower, s: Save) => (s.seal.graft && t.branch !== null && t.level >= GRAFT_LEVEL ? TOWERS[t.type].branches[1 - t.branch] : undefined)
 const branchOf = (t: Tower) => (t.branch === null ? undefined : TOWERS[t.type].branches[t.branch])
-const baseAttack = (t: Tower): Attack => ({ ...TOWERS[t.type].attack, ...branchOf(t)?.set })
+const baseAttack = (t: Tower, s: Save): Attack => ({ ...TOWERS[t.type].attack, ...graftOf(t, s)?.set, ...branchOf(t)?.set })
 export function towerStats(t: Tower, m: Mods): Attack {
   const b = branchOf(t)
-  const a = baseAttack(t)
+  const a = baseAttack(t, m.save)
+  const graft = graftOf(t, m.save)?.mult
+  if (graft) for (const k of ['dmg', 'rate', 'range'] as const) a[k] *= Math.max(1, graft[k] ?? 1)
   a.dmg *= (b?.mult?.dmg ?? 1) * levelFactor(t.level) * m.dmg * (1 + MASTERY_DMG * masteryLevel(m.save.mastery[t.type]))
   a.rate *= (b?.mult?.rate ?? 1) * m.rate * (1 + (m.rally[rowOf(t.slot)] ?? 0))
   a.range *= (b?.mult?.range ?? 1) * m.range
@@ -525,6 +534,22 @@ export function buyAstral(g: Game, id: AstralId) {
   return true
 }
 
+export function buySeal(g: Game, id: SealId) {
+  const s = g.save
+  const n = SEAL.find((n) => n.id === id)!
+  const level = s.seal[id] ?? 0
+  const cost = nodeCost(n, level)
+  if (level >= n.max || s.shards < cost) return false
+  s.shards -= cost
+  s.seal[id] = level + 1
+  if (id === 'memory') remember(s)
+  if (id === 'duet') s.second ??= HERO_IDS.find((h) => h !== s.hero && heroOpen(s, h)) ?? null
+  return true
+}
+const remember = (s: Save) => { for (const id of AUTO_NODES) s.astral[id] ??= 1 }
+/** Fastest the clock goes. */
+export const topSpeed = (s: Save) => 3 + sealOf(s, 'tempo')
+
 // --- Story ---
 let toastId = 0
 export function toast(g: Game, text: string) {
@@ -589,8 +614,17 @@ export function rowNear(s: Save, x: number, y: number) {
   return s.towers.length ? rowOf(s.towers.reduce((a, b) => (far(b) < far(a) ? b : a)).slot) : -1
 }
 export function cast(g: Game, id: SpellId, x = 0, y = 0) {
+  if (!canCast(g, id) || (id === 'fury' && !g.save.towers.length)) return false
+  unleash(g, id, x, y)
+  if (g.save.seal.double) g.echoes.push({ id, x, y, in: 3 })
+  g.spellIn[id] = spellCooldown(g.save, id)
+  g.save.stats.spells++
+  const { surge } = getMods(g).rules
+  if (surge) g.buffs.haste = Math.max(g.buffs.haste, 6 * surge)
+  return true
+}
+function unleash(g: Game, id: SpellId, x: number, y: number) {
   const row = id === 'fury' ? rowNear(g.save, x, y) : -1
-  if (!canCast(g, id) || (id === 'fury' && row < 0)) return false
   const power = spellPower(g.save)
   if (id === 'meteor')
     g.shots.push({
@@ -605,12 +639,7 @@ export function cast(g: Game, id: SpellId, x = 0, y = 0) {
       e.slowT = Math.max(e.slowT, e.frozen)
       interrupt(g, e)
     }
-  g.spellIn[id] = spellCooldown(g.save, id)
-  g.save.stats.spells++
-  const { surge } = getMods(g).rules
-  if (surge) g.buffs.haste = Math.max(g.buffs.haste, 6 * surge)
   emit(g, { k: 'cast', id, row })
-  return true
 }
 /** A spell that lands on a boss while it winds up spoils its power. */
 function interrupt(g: Game, e: Enemy) {
@@ -663,6 +692,7 @@ function clearField(g: Game) {
   g.shots = []
   g.queue = []
   g.embers = []
+  g.echoes = []
   g.hushed.left = 0
   g.fighting = false
   g.hurt = false
@@ -682,7 +712,7 @@ function resetRun(g: Game, skip = 0) {
   for (let w = 1; w <= skip; w++) s.gold += waveGold(w)
   s.cards.pending = s.challenge === 'bare' ? 0 : Math.floor(skip / CARD_EVERY)
   s.lives = maxLives(m)
-  g.heroes = [atGate(s)]
+  g.heroes = atGate(s)
 }
 function rebirth(g: Game) {
   const id = SKIN_IDS[++g.save.rebirths]
@@ -710,6 +740,28 @@ export function prestige(g: Game, next: ChallengeId | null = null, map: MapId = 
   say(g, ({ 1: 'first_prestige', 2: 'second_prestige', 4: 'fourth_prestige' } as Record<number, string>)[g.save.prestige] ?? '')
   if (next) say(g, 'first_challenge')
   checkDecisions(g)
+  return true
+}
+export const sealReady = (s: Save) => !s.daily && s.endingsUnlocked.length > 0
+/** Shards for everything astral that would be lost. */
+export function sealGain(s: Save) {
+  const lost = s.seal.memory ? ASTRAL.filter((n) => !AUTO_NODES.includes(n.id)) : ASTRAL
+  return sealReady(s) ? Math.floor(Math.sqrt((s.fragments + spentOn(lost, s.astral)) / 40)) : 0
+}
+/** The second prestige: gives up fragments and the astral tree, on top of the run. */
+export function breakSeal(g: Game) {
+  const s = g.save
+  const gain = sealGain(s)
+  if (!gain) return false
+  s.lastBoard = boardOf(s)
+  Object.assign(s, {
+    shards: s.shards + gain, breaks: s.breaks + 1, fragments: 0, challenge: null,
+    astral: s.seal.memory ? Object.fromEntries(AUTO_NODES.map((id) => [id, s.astral[id] ?? 1])) : {},
+  })
+  rebirth(g)
+  resetRun(g)
+  emit(g, { k: 'prestige' })
+  say(g, 'first_seal')
   return true
 }
 /** New career: story restarts, permanent power and discovered endings stay. */
@@ -945,7 +997,7 @@ function bountyAt(s: Save, e: Enemy, m: Mods) {
   let best = 0
   for (const t of s.towers) {
     if (!TOWERS[t.type].attack.bounty) continue
-    const a = baseAttack(t)
+    const a = baseAttack(t, s)
     const [x, y] = SLOTS[t.slot]
     if (a.bounty > best && Math.hypot(e.x - x, e.y - y) <= a.range * m.range) best = a.bounty
   }
@@ -954,7 +1006,7 @@ function bountyAt(s: Save, e: Enemy, m: Mods) {
 export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist = 0, road = 0) {
   const def = ENEMIES[type]
   const { omen } = g.save
-  let hp = enemyHp(wave) * def.hp * (omen?.hp ?? 1) * (g.save.daily && !isSiege(g.save) ? DAILY_RAMP ** (wave - DAILY_START) : 1)
+  let hp = enemyHp(wave, sealOf(g.save, 'calm')) * def.hp * (omen?.hp ?? 1) * (g.save.daily && !isSiege(g.save) ? DAILY_RAMP ** (wave - DAILY_START) : 1)
   gold *= omen?.gold ?? 1
   const field = fieldOf(g.save)
   dist = Math.max(field.roads[road].from, dist)
@@ -1118,10 +1170,15 @@ const enemySpeed = (e: Enemy, m: Mods) =>
 export const heroOpen = (s: Save, id: HeroId) => s.maxWaveEver >= HEROES[id].unlockWave
 export const heroOf = (s: Save) => (heroOpen(s, s.hero) ? s.hero : null)
 export function chooseHero(g: Game, id: HeroId) {
-  if (heroOpen(g.save, id)) g.save.hero = id
+  const s = g.save
+  if (!heroOpen(s, id) || squad(s).includes(id)) return
+  // With two on the field, the last two chosen go.
+  if (s.seal.duet) s.second = s.hero
+  s.hero = id
 }
 /** Everyone fighting on the field. */
-export const squad = (s: Save): HeroId[] => [heroOf(s)].filter((id) => id !== null)
+export const squad = (s: Save): HeroId[] =>
+  [heroOf(s), s.seal.duet && s.second !== s.hero && s.second && heroOpen(s, s.second) ? s.second : null].filter((id) => id !== null)
 export function sendHero(g: Game, x: number, y: number, i = 0) {
   if (!squad(g.save)[i]) return
   g.heroes[i].tx = Math.min(W - 20, Math.max(20, x))
@@ -1337,6 +1394,11 @@ export function step(g: Game, dt: number) {
   if (s.lives <= 0) return breach(g)
   g.enemies = g.enemies.filter((e) => e.hp > 0).sort((a, b) => b.dist - a.dist)
 
+  g.echoes = g.echoes.filter((x) => {
+    x.in -= dt
+    if (x.in <= 0) unleash(g, x.id, x.x, x.y)
+    return x.in > 0
+  })
   burnGround(g, dt)
   for (const [i, id] of squad(s).entries()) heroTurn(g, g.heroes[i], id, dt, m)
   for (const t of s.towers) {
