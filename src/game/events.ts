@@ -87,7 +87,7 @@ export const EVENTS = {
     ],
   },
   caravan: {
-    name: 'Caravana de refugiados', icon: 'heart', text: 'Treinta personas, dos carros y una cabra. Piden pasar antes de que anochezca.',
+    name: 'Caravana de refugiados', icon: 'heart', text: 'Treinta personas, dos carros y una cabra. Piden pasar antes de que anochezca.', open: (s) => !s.daily,
     choices: [
       { label: 'Abrirles el portón', desc: '−4 de muralla. Pagan con todo lo que traen', ok: (v) => v.g.save.lives > 4, go: (v) => ((v.g.save.lives -= 4), v.earn(worth(v, 5)), 'La cabra también pagó.') },
       { label: 'Escoltarlos hasta el valle', desc: '+1 fragmento', cost: 4, go: (v) => (v.g.save.fragments++, 'Llegaron todos. Te dejaron un fragmento.') },

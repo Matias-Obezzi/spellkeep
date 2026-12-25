@@ -37,12 +37,18 @@ export interface Run {
   bosses: number
   breaches: number
   time: number
+  /** Hands of cards dealt. */
+  draws: number
   /** Record of the map when the run started. */
   best: number
 }
-export const newRun = (best = 0): Run => ({ dmg: {}, kills: 0, bosses: 0, breaches: 0, time: 0, best })
+export const newRun = (best = 0): Run => ({ dmg: {}, kills: 0, bosses: 0, breaches: 0, time: 0, draws: 0, best })
 export interface Save {
   version: number
+  /** Date of the daily run this is, or null for the career. */
+  daily: string | null
+  /** The career's last daily run: its date, best wave, and how many days it has played. */
+  dailies: { date: string; best: number; days: number }
   gold: number
   fragments: number
   wave: number
@@ -102,6 +108,8 @@ export interface Save {
 
 export const newSave = (): Save => ({
   version: SAVE_VERSION,
+  daily: null,
+  dailies: { date: '', best: 0, days: 0 },
   gold: START_GOLD,
   fragments: 0,
   wave: 1,
@@ -199,6 +207,8 @@ export function parseSave(data: unknown): Save {
   const deck = (strs(cards.deck, CARD_IDS) as CardId[]).slice(0, deckSize({ astral }))
   const missions = list(s.missions).map(obj)
   const run = obj(s.run)
+  const dailies = obj(s.dailies)
+  const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v)
   const damage = obj(run.dmg)
   const [event, omen] = [obj(s.event), obj(s.omen)]
   const eventId = (v: unknown) => EVENT_IDS.find((id) => id === v) ?? null
@@ -206,6 +216,8 @@ export function parseSave(data: unknown): Save {
   const options = narrative.decisions.flatMap((q) => q.options)
   return {
     version: SAVE_VERSION,
+    daily: isDate(s.daily) ? s.daily : null,
+    dailies: { date: isDate(dailies.date) ? dailies.date : '', best: int(dailies.best, 0, 0, 4000), days: int(dailies.days, 0) },
     gold: num(s.gold, d.gold),
     fragments: int(s.fragments, 0, 0, Number.MAX_SAFE_INTEGER),
     wave: int(s.wave, 1, 1, 4000),
@@ -256,7 +268,7 @@ export function parseSave(data: unknown): Save {
     auto: sameKeys(s.auto, d.auto),
     run: {
       dmg: Object.fromEntries(TOWER_IDS.map((id) => [id, num(damage[id], 0)]).filter(([, v]) => v)),
-      kills: int(run.kills, 0), bosses: int(run.bosses, 0), breaches: int(run.breaches, 0), time: num(run.time, 0), best: int(run.best, int(s.maxWaveEver, 0), 0, 4000),
+      kills: int(run.kills, 0), bosses: int(run.bosses, 0), breaches: int(run.breaches, 0), time: num(run.time, 0), draws: int(run.draws, 0), best: int(run.best, int(s.maxWaveEver, 0), 0, 4000),
     },
     stats: sameKeys(s.stats, d.stats),
     goldRate: num(s.goldRate, 0),

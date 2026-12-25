@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { endingReady, narrative } from '../src/data/narrative.ts'
 import { CARD_IDS, activeCards, deckSize, formation, rowOf } from '../src/game/cards.ts'
 import { ENEMIES, FIELDS, FUSION_IDS, SLOTS, pointAt, TOWERS, TOWER_IDS, waveGroups } from '../src/game/content.ts'
+import { DAILY_START, dailyPrize, newDaily } from '../src/game/daily.ts'
 import { EVENT_IDS } from '../src/game/events.ts'
 import { fmt } from '../src/game/format.ts'
 import * as sim from '../src/game/sim.ts'
@@ -521,6 +522,36 @@ test('visitors come, wait, leave, and every deal keeps the run sane', () => {
   sim.spawn(g, 'raider', 5, 10)
   const [cursed, plain] = g.enemies.slice(-2)
   assert.ok(Math.abs(cursed.hp / plain.hp - 1.6) < 1e-9 && cursed.gold === 25)
+})
+
+test('the daily run is the same for everybody, ignores the career, and ends with the wall', () => {
+  const rich = newSave()
+  Object.assign(rich, { astral: { might: 50 }, relics: { horn: 9 }, gold: 1e9 })
+  const day = '2026-12-25'
+  const [a, b] = [sim.createGame(newDaily(day, newSave()), seeded(1)), sim.createGame(newDaily(day, rich), seeded(2))]
+  const face = (g: sim.Game) => {
+    sim.openOffer(g)
+    const { map, challenge, gold, cards, astral, relics } = g.save
+    return { map, challenge, gold, cards, astral, relics }
+  }
+  assert.deepEqual(face(a), face(b))
+  for (const g of [a, b]) sim.takeCard(g, g.save.cards.offer[1])
+  a.save.cards.pending = b.save.cards.pending = 1
+  assert.deepEqual(face(a), face(b))
+  const days = Array.from({ length: 28 }, (_, i) => newDaily(`2027-02-${String(i + 1).padStart(2, '0')}`, rich))
+  assert.ok(new Set(days.map((s) => s.map + s.challenge + s.cards.deck)).size > 20)
+  const s = a.save
+  a.save.runMaxWave = 60
+  sim.debugJump(a, 60)
+  assert.deepEqual([a.decision, sim.prestige(a), a.dialogue.length], [null, false, 0])
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))), s)
+  s.lives = 0
+  sim.step(a, 0.01)
+  const { time } = s.run
+  sim.step(a, 1)
+  assert.deepEqual([a.over, s.breaches, s.run.time], [true, 0, time])
+  assert.deepEqual([dailyPrize(DAILY_START - 1), dailyPrize(DAILY_START + 20)], [0, 5])
+  assert.equal(parseSave({ version: 1, daily: '../x', dailies: { date: 4 } }).daily, null)
 })
 
 test('every rebirth unlocks a skin, and locked ones cannot be worn', () => {

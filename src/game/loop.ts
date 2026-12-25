@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { playFx, setAudioPrefs, setMood, stopVoice } from './audio.ts'
 import { actOf, fieldOf } from './content.ts'
+import { dailyPrize, newDaily, today } from './daily.ts'
 import type { Renderer, View } from './render.ts'
 import { applyOffline, createGame, openOffer, say, step, toast, type Game } from './sim.ts'
 import { SAVE_KEY, newSave, parseSave, type Save } from './state.ts'
@@ -25,6 +26,8 @@ export const ui = {
   visiting: false,
   /** The player left them waiting. */
   snubbed: false,
+  /** How the daily run that just ended went. */
+  result: null as null | { fragments: number; best: number; before: number },
   offline: null as null | (ReturnType<typeof applyOffline> & { away: number }),
 }
 
@@ -40,6 +43,10 @@ function load(): { save: Save; broken: boolean } {
   }
   return { save: newSave(), broken: raw !== null }
 }
+/** The career, set aside while a daily run is on. */
+let aside: Save | null = null
+export const career = () => aside
+const DAILY_KEY = SAVE_KEY + '-daily'
 const loaded = load()
 export const game: Game = createGame(loaded.save)
 if (loaded.broken) toast(game, `No se pudo leer tu partida. Quedó una copia en "${BACKUP_KEY}".`)
@@ -49,7 +56,8 @@ setAudioPrefs(game.save.audioPrefs)
 let saveFailed = false
 export function persist() {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(game.save))
+    // A run that ended has nothing left to resume.
+    if (!game.over) localStorage.setItem(aside ? DAILY_KEY : SAVE_KEY, JSON.stringify(game.save))
     saveFailed = false
   } catch {
     if (!saveFailed) toast(game, 'El navegador no deja guardar. Exporta tu partida para no perderla.')
@@ -61,14 +69,54 @@ export function replaceSave(save: Save) {
   stopVoice()
   Object.assign(game, createGame(save))
   ui.view = noView()
-  Object.assign(ui, { offline: null, picking: false, putOff: 0, visiting: false, snubbed: false })
+  Object.assign(ui, { offline: null, result: null, picking: false, putOff: 0, visiting: false, snubbed: false })
   setAudioPrefs(save.audioPrefs)
   persist()
   refresh()
 }
 
+// --- Daily run ---
+export function enterDaily() {
+  persist()
+  aside ??= game.save
+  let save: Save | null = null
+  try {
+    save = parseSave(JSON.parse(localStorage.getItem(DAILY_KEY) ?? 'null'))
+  } catch { /* none left halfway, or unreadable: start over */ }
+  replaceSave(save?.daily === today() ? save : newDaily(today(), aside))
+  ui.playing = true
+}
+export function restartDaily() {
+  replaceSave(newDaily(today(), aside!))
+}
+/** Back to the career, which earned its absence. A run still standing can be resumed the same day. */
+export function leaveDaily() {
+  persist()
+  const back = { ...aside!, audioPrefs: game.save.audioPrefs }
+  aside = null
+  replaceSave(back)
+  play()
+}
+/** Writes the result down in the career at once, whatever the player does next. */
+function closeDaily() {
+  const s = aside!
+  const { daily, runMaxWave: wave } = game.save
+  const same = s.dailies.date === daily
+  const before = same ? s.dailies.best : 0
+  const best = Math.max(before, wave)
+  const fragments = dailyPrize(best) - dailyPrize(before)
+  s.fragments += fragments
+  s.dailies = { date: daily!, best, days: s.dailies.days + (same ? 0 : 1) }
+  ui.result = { fragments, best, before }
+  try {
+    localStorage.removeItem(DAILY_KEY)
+    localStorage.setItem(SAVE_KEY, JSON.stringify(s))
+  } catch { /* the career saves again when the player goes back */ }
+}
+
 function creditAbsence() {
   const s = game.save
+  if (s.daily) return
   const away = (Date.now() - s.lastSeen) / 1000
   s.lastSeen = Date.now()
   if (away < OFFLINE_MIN || !s.goldRate || game.decision || game.ending) return
@@ -124,11 +172,12 @@ export function startLoop(renderer: Renderer): () => void {
     // A frozen tab (laptop asleep) resumes here without a visibility event.
     if (ui.playing && now - prev > OFFLINE_MIN * 1000) creditAbsence()
     prev = now
+    if (game.over && !ui.result) closeDaily()
     if (ui.playing) {
       game.save.lastSeen = Date.now()
       const { pending } = game.save.cards
       ui.putOff = Math.min(ui.putOff, pending)
-      if (pending > ui.putOff && !ui.picking && !game.save.auto.wave && !game.decision && !game.ending && !game.summary && !ui.offline) openCards()
+      if (pending > ui.putOff && !ui.picking && !game.save.auto.wave && !game.decision && !game.ending && !game.summary && !game.over && !ui.offline) openCards()
       if (!game.save.event) Object.assign(ui, { visiting: false, snubbed: false })
       else if (!ui.snubbed && !ui.picking && !game.save.auto.wave && !game.decision && !game.ending && !game.summary && !ui.offline) ui.visiting = true
       if (!ui.paused && !ui.visiting && !ui.offline && !ui.picking && !game.summary) {

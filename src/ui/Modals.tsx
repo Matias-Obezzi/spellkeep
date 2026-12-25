@@ -90,7 +90,7 @@ export function DecisionModal() {
   )
 }
 
-const Figures = ({ rows }: { rows: [string, string][] }) => (
+export const Figures = ({ rows }: { rows: [string, string][] }) => (
   <dl className="grid grid-cols-3 gap-2">
     {rows.map(([k, v]) => (
       <div key={k} className="tile flex flex-col-reverse px-1 py-2 text-center">
@@ -101,7 +101,7 @@ const Figures = ({ rows }: { rows: [string, string][] }) => (
   </dl>
 )
 /** The towers that did most of the work in a run. */
-function Heroes({ dmg }: { dmg: Partial<Record<TowerId, number>> }) {
+export function TopTowers({ dmg }: { dmg: Partial<Record<TowerId, number>> }) {
   const all = (Object.entries(dmg) as [TowerId, number][]).sort((a, b) => b[1] - a[1])
   const total = all.reduce((n, [, v]) => n + v, 0)
   if (!total) return null
@@ -144,7 +144,7 @@ export function SummaryModal() {
         {record ? <strong className="text-gold">{r.best ? `Nuevo récord: antes, ${r.best}.` : 'Tu primer récord en este mapa.'}</strong> : `Tu récord aquí es ${r.best}.`}
       </p>
       <Figures rows={[['Fragmentos', `+${fmt(r.gain)}`], ['Enemigos', fmt(r.kills)], ['Jefes', String(r.bosses)], ['Brechas', String(r.breaches)], ['Tiempo', fmtTime(r.time)]]} />
-      <Heroes dmg={r.dmg} />
+      <TopTowers dmg={r.dmg} />
       {r.skin && <p className="mt-3 leading-snug">Nueva apariencia: <strong>{SKINS[r.skin as SkinId].name}</strong>. Pruébala en Astral.</p>}
       <button autoFocus className="btn-gold mt-5 mb-2 min-h-14 w-full text-xl" onClick={close}>Seguir</button>
       <ShareButton text={`Llegué a la oleada ${r.wave} de Spellkeep en ${MAPS[r.map].name}.`} />

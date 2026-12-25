@@ -8,6 +8,7 @@ import {
 } from './cards.ts'
 import { endingReady, narrative, type Decision, type DoctrineKey, type Effects, type Line } from '../data/narrative.ts'
 import { FEATS, MISSION_SLOTS, dealMission, isReady, missionOf, newFeats, type MissionId } from './goals.ts'
+import { DAILY_RAMP, DAILY_START, seeded } from './daily.ts'
 import { EVENT_EVERY, EVENT_WAIT, dealsOf, drawEvent, eventOf, type Visit } from './events.ts'
 import { SKINS, SKIN_IDS } from './skins.ts'
 import { BASE_LIVES, START_GOLD, newRun, newSave, type Planned, type Run, type Save, type Tower } from './state.ts'
@@ -128,6 +129,8 @@ export interface Game {
   decision: Decision | null
   ending: string | null
   summary: Summary | null
+  /** The daily run ended. */
+  over: boolean
   toasts: { id: number; text: string; until: number }[]
   rng: () => number
 }
@@ -141,7 +144,7 @@ export function createGame(save: Save = newSave(), rng: () => number = Math.rand
     save, enemies: [], shots: [], queue: [], goldPerHp: 0, clock: 0, fighting: false, hurt: false, timer: WAVE_PAUSE,
     cooldown: SLOTS.map(() => 0), aim: SLOTS.map(() => 0), buffs: { dmg: 0, gold: 0, haste: 0 }, golden: [],
     spellIn: { meteor: 0, frost: 0, fury: 0 }, fury: { row: -1, left: 0 }, hushed: { row: -1, left: 0 },
-    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, toasts: [], rng,
+    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, over: false, toasts: [], rng,
   }
   checkDecisions(g)
   return g
@@ -411,9 +414,12 @@ export function mutate(g: Game, slot: number) {
 
 // --- Deck ---
 /** Draws the three cards of the next pending choice, if it isn't on the table yet. */
+/** Luck that is the same for everybody in a daily run. */
+const luck = (g: Game, what: string) => (g.save.daily ? seeded(`${g.save.daily} ${what}`) : g.rng)
+const deal = (g: Game) => (g.save.cards.offer = drawOffer(g.save, luck(g, `cards ${g.save.run.draws++}`)))
 export function openOffer(g: Game) {
   const c = g.save.cards
-  if (c.pending && !c.offer.length) c.offer = drawOffer(g.save, g.rng)
+  if (c.pending && !c.offer.length) deal(g)
   if (c.offer.some((id) => CARDS[id].rarity === 'curse')) say(g, 'first_curse')
   return c.offer.length > 0
 }
@@ -438,7 +444,7 @@ export const rerollCost = (s: Save) => Math.ceil(waveGold(s.wave) * 0.6 * 2 ** s
 export function rerollOffer(g: Game) {
   if (!g.save.cards.offer.length || !pay(g, rerollCost(g.save))) return false
   g.save.cards.rerolls++
-  g.save.cards.offer = drawOffer(g.save, g.rng)
+  deal(g)
   return true
 }
 export const skipGold = (g: Game) => Math.ceil(waveGold(g.save.wave) * 2 * getMods(g).gold)
@@ -496,12 +502,13 @@ export function toast(g: Game, text: string) {
 export function say(g: Game, key: string, repeat = false) {
   const s = g.save
   const lines = narrative.dialogues[key]
-  if (!lines || (!repeat && s.seenDialogues.includes(key))) return
+  if (!lines || s.daily || (!repeat && s.seenDialogues.includes(key))) return
   if (!s.seenDialogues.includes(key)) s.seenDialogues.push(key)
   g.dialogue.push(...lines.filter((l) => !l.requiresFlag || s.storyFlags.includes(l.requiresFlag)))
 }
 function checkDecisions(g: Game) {
   const s = g.save
+  if (s.daily) return
   g.decision ??=
     narrative.decisions.find(
       (d) => !s.decisions[d.id] && (d.triggerWave ? s.wave >= d.triggerWave : s.prestige >= (d.triggerPrestige ?? Infinity)),
@@ -621,7 +628,7 @@ function rebirth(g: Game) {
   const id = SKIN_IDS[++g.save.rebirths]
   if (id) toast(g, `Nueva apariencia: ${SKINS[id].name}. Pruébala en Astral.`)
 }
-export const prestigeGain = (g: Game) => Math.floor(fragmentsFor(g.save.runMaxWave) * getMods(g).fragments * (1 + challengeBonus(g.save)))
+export const prestigeGain = (g: Game) => g.save.daily ? 0 : Math.floor(fragmentsFor(g.save.runMaxWave) * getMods(g).fragments * (1 + challengeBonus(g.save)))
 const challengeBonus = ({ challenge }: Save) => (challenge ? CHALLENGES[challenge].bonus : 0)
 /** Drops the rule, and its prize with it. */
 export const abandonChallenge = (g: Game) => void (g.save.challenge = null)
@@ -738,10 +745,10 @@ function visits(g: Game) {
     if (--s.event.left <= 0) s.event = null
   } else if (s.wave >= s.eventAt && s.wave % CARD_EVERY) {
     // Card waves already interrupt enough.
-    const id = drawEvent(s, g.rng, s.lastEvent ?? undefined)
+    const id = drawEvent(s, luck(g, `visit ${s.wave}`), s.lastEvent ?? undefined)
     s.event = { id, left: EVENT_WAIT }
     s.lastEvent = id
-    s.eventAt = s.wave + EVENT_EVERY[0] + Math.floor(g.rng() * (EVENT_EVERY[1] - EVENT_EVERY[0] + 1))
+    s.eventAt = s.wave + EVENT_EVERY[0] + Math.floor(luck(g, `wait ${s.wave}`)() * (EVENT_EVERY[1] - EVENT_EVERY[0] + 1))
     toast(g, `${eventOf(id).name} espera en la puerta. ${s.auto.wave ? 'Atiéndelo en Crónica.' : ''}`.trim())
     say(g, 'first_event')
   }
@@ -771,6 +778,10 @@ function breach(g: Game) {
     emit(g, { k: 'breach' })
     return toast(g, 'El Fénix ardió y la muralla volvió a levantarse.')
   }
+  if (s.daily) {
+    g.over = true
+    return emit(g, { k: 'breach' })
+  }
   announcingEndings(g, () => s.breaches++)
   s.run.breaches++
   s.stats.streak = 0
@@ -795,7 +806,7 @@ export function collectGolden(g: Game, item: Golden, manual = true) {
   emit(g, { k: 'golden' })
   const label = (text: string) => emit(g, { k: 'text', x: item.x, y: item.y - 20, text, color: '#ffd76a' })
   if (item.kind === 'chest') {
-    const r = RELICS[Math.floor(g.rng() * RELICS.length)]
+    const r = RELICS[Math.floor(luck(g, `relic ${g.save.runMaxWave}`)() * RELICS.length)]
     const level = (g.save.relics[r.id] ?? 0) + 1
     g.save.relics[r.id] = level
     label(r.name)
@@ -827,6 +838,7 @@ export function claimMission(g: Game, id: MissionId) {
 }
 function checkGoals(g: Game) {
   const s = g.save
+  if (s.daily) return
   while (s.missions.length < MISSION_SLOTS) s.missions.push(dealMission(s, g.rng))
   const feats = newFeats(s)
   if (!feats.length) return
@@ -867,7 +879,7 @@ function bountyAt(s: Save, e: Enemy, m: Mods) {
 export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist = 0, road = 0) {
   const def = ENEMIES[type]
   const { omen } = g.save
-  const hp = enemyHp(wave) * def.hp * (omen?.hp ?? 1)
+  const hp = enemyHp(wave) * def.hp * (omen?.hp ?? 1) * (g.save.daily ? DAILY_RAMP ** (wave - DAILY_START) : 1)
   gold *= omen?.gold ?? 1
   const field = fieldOf(g.save)
   dist = Math.max(field.roads[road].from, dist)
@@ -1056,7 +1068,7 @@ function autoUpgrade(g: Game, m: Mods) {
 
 /** Advances the world by dt seconds. Callers keep dt small (see loop.ts). */
 export function step(g: Game, dt: number) {
-  if (g.decision || g.ending) return
+  if (g.decision || g.ending || g.over) return
   const s = g.save
   const m = getMods(g)
   const field = fieldOf(s)

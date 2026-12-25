@@ -1,15 +1,17 @@
-// Headless greedy player: prints the pace of a career. Usage: npm run balance [prestiges] [map]
+// Headless greedy player: prints the pace of a career. Usage: npm run balance [prestiges] [map], or: npm run balance daily [date]
 import { CARDS, deckSize, rowOf, type CardId } from '../src/game/cards.ts'
 import { ASTRAL, GUILD, MAP_IDS, SHOP_IDS, TOWERS, fieldOf, nodeCost, type TowerId } from '../src/game/content.ts'
+import { newDaily } from '../src/game/daily.ts'
 import * as sim from '../src/game/sim.ts'
-import type { Tower } from '../src/game/state.ts'
+import { newSave, type Tower } from '../src/game/state.ts'
 
 let seed = 7
 const rng = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32
-const g = sim.createGame(undefined, rng)
+const daily = process.argv[2] === 'daily' ? (process.argv[3] ?? '2026-12-25') : null
+const g = sim.createGame(daily ? newDaily(daily, newSave()) : undefined, rng)
 const s = g.save
-const target = Number(process.argv[2] ?? 3)
-s.map = MAP_IDS.find((id) => id === process.argv[3]) ?? s.map
+const target = daily ? 1 : Number(process.argv[2] ?? 3)
+if (!daily) s.map = MAP_IDS.find((id) => id === process.argv[3]) ?? s.map
 
 const dps = (a: ReturnType<typeof sim.towerStats>) =>
   a.dmg * a.rate * (1 + a.crit) * (1 + a.bleed + a.burn) * (a.range / 150) *
@@ -88,7 +90,7 @@ let next = 0
 let runStart = 0
 let best = 0
 let bestAt = 0
-while (s.prestige < target && t < 3600 * 40) {
+while (!g.over && s.prestige < target && t < 3600 * 40) {
   if (g.decision) sim.decide(g, g.decision.options[0].id)
   sim.step(g, 1 / 20)
   g.fx.length = 0
@@ -125,4 +127,5 @@ while (s.prestige < target && t < 3600 * 40) {
     best = 0
   }
 }
-console.log(`fin: ${s.prestige} ascensiones, ${(t / 3600).toFixed(1)} h simuladas a x1`)
+if (daily) console.log(`reto ${daily}, ${s.map}, ${s.challenge}: oleada ${s.runMaxWave} en ${(t / 60).toFixed(1)} min a x1`)
+else console.log(`fin: ${s.prestige} ascensiones, ${(t / 3600).toFixed(1)} h simuladas a x1`)

@@ -5,12 +5,13 @@ import { setAudioPrefs, unlockAudio } from '../game/audio.ts'
 import { CARD_IDS } from '../game/cards.ts'
 import { ASTRAL, ENEMIES, GUILD, TOWERS, TOWER_IDS, actOf, bossName, bossPower, fieldOf, nodeCost, SLOTS, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
-import { act, game, hasProgress, noView, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
+import { act, enterDaily, game, hasProgress, leaveDaily, noView, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
 import * as sim from '../game/sim.ts'
 import { isReady } from '../game/goals.ts'
 import { SKIN_IDS } from '../game/skins.ts'
 import { DEBUG, type Tower } from '../game/state.ts'
+import { DailyOverModal, DailyPanel } from './Daily.tsx'
 import { DeckButton, DeckPanel, OfferModal } from './Cards.tsx'
 import { DebugPanel } from './Debug.tsx'
 import { Dialogue } from './Dialogue.tsx'
@@ -26,6 +27,7 @@ const PANELS = {
   prestige: { title: 'Astral', Panel: PrestigePanel },
   stats: { title: 'Tu partida', Panel: StatsPanel },
   deck: { title: 'Mazo', Panel: DeckPanel },
+  daily: { title: 'Reto del día', Panel: DailyPanel },
 }
 type Tab = keyof typeof PANELS
 
@@ -93,6 +95,13 @@ export function App() {
     setTab(null)
     refresh()
   }
+  const leave = () => setAsk({
+    title: '¿Volver a tu partida?', body: 'El reto queda guardado como está y puedes seguirlo hasta que termine el día.', yes: 'Volver',
+    onYes: () => {
+      close()
+      leaveDaily()
+    },
+  })
   /** Casts at once, or waits for a target. A second press on the same spell cancels. */
   const castSpell = (id: SpellId) => {
     const again = ui.view.casting === id
@@ -150,6 +159,12 @@ export function App() {
   const lives = sim.maxLives(sim.getMods(game))
   const boss = game.enemies.find((e) => e.type === 'boss')
   const buffs = ([['dmg', 'Daño ×2'], ['gold', 'Oro ×2'], ['haste', 'Frenesí']] as const).filter(([k]) => game.buffs[k] > 0)
+  // Each kind of run has its own panels: going in or out of the daily one closes whatever was open.
+  const [run, setRun] = useState(s.daily)
+  if (run !== s.daily) {
+    setRun(s.daily)
+    setTab(null)
+  }
   const open = tab !== null && !view.placing
   const hint = view.casting ? `${SPELLS[view.casting].name}: toca ${SPELLS[view.casting].aim}` : view.placing && `Toca un solar para ${TOWERS[view.placing].name}`
   const tower = tab === 'build' && view.selected !== null ? sim.towerAt(s, view.selected) : undefined
@@ -328,8 +343,17 @@ export function App() {
             {dockItem({ id: 'build', icon: 'build', label: 'Construir' })}
             {dockItem({ id: 'guild', icon: 'guild', label: 'Gremio', news: canBuy(GUILD, s.guild, s.gold) })}
             <WaveButton />
+            {s.daily ? (
+              <>
+                {dockItem({ id: 'daily', icon: 'flag', label: 'Reto' })}
+                {dockTab({ icon: 'close', label: 'Salir', news: false, on: false, onClick: leave })}
+              </>
+            ) : (
+              <>
             {dockItem({ id: 'story', icon: 'story', label: 'Crónica', news: !!s.event || s.missions.some((m) => isReady(s, m)) || narrative.endings.some((e) => !s.endingsUnlocked.includes(e.id) && endingReady(e, s)) })}
             {dockItem({ id: 'prestige', icon: 'astral', label: 'Astral', news: sim.prestigeGain(game) > 0 || canBuy(ASTRAL, s.astral, s.fragments) })}
+              </>
+            )}
             </div>
           </nav>
         </div>
@@ -348,7 +372,8 @@ export function App() {
       {ui.playing && game.summary && <SummaryModal />}
       {ui.playing && game.decision && !game.summary && <DecisionModal key={game.decision.id} />}
       {ui.picking && !game.decision && !game.ending && !ui.offline && <OfferModal />}
-      {ui.visiting && game.save.event && !ui.picking && !game.decision && !game.ending && !game.summary && !ui.offline && <VisitModal />}
+      {ui.visiting && !game.over && game.save.event && !ui.picking && !game.decision && !game.ending && !game.summary && !ui.offline && <VisitModal />}
+      {ui.result && <DailyOverModal />}
       {game.ending && <EndingModal key={game.ending} />}
       {ui.offline && !game.decision && <OfflineModal />}
       {ask && <ConfirmModal ask={ask} close={() => setAsk(null)} />}
@@ -435,6 +460,10 @@ function Title() {
       <div className="w-full max-w-sm animate-rise">
         <p className="mb-5 text-xl leading-snug text-balance">Eres el último de los constructores. Defiende el reino y decide qué hacer cuando vuelva la magia.</p>
         <button autoFocus className="btn-gold min-h-16 w-full text-2xl" onClick={begin}>{hasProgress() ? 'Continuar' : 'Jugar'}</button>
+        <button className="btn-line mt-2 w-full" onClick={act(() => {
+          unlockAudio()
+          enterDaily()
+        })}>Reto del día</button>
         <p className="mt-3 text-soft">{TOWER_IDS.length} torres, {CARD_IDS.length} cartas, {SKIN_IDS.length} apariencias, {narrative.endings.length} finales</p>
       </div>
     </div>

@@ -14,6 +14,7 @@ import { FEATS, FEAT_IDS, isReady, missionDone, missionOf } from '../game/goals.
 import * as sim from '../game/sim.ts'
 import { SKINS, SKIN_IDS } from '../game/skins.ts'
 import { exportSave, importSave, newSave, type Planned, type Tower } from '../game/state.ts'
+import { DailyCard } from './Daily.tsx'
 import { Cost, Icon, type IconName } from './Icon.tsx'
 import { Modal, type Ask } from './Modals.tsx'
 
@@ -360,7 +361,7 @@ export function ChroniclePanel(props: PanelProps) {
   return (
     <>
       <Tabs views={STORY_VIEWS} view={view} set={setView} />
-      {view === 'missions' && <Missions />}
+      {view === 'missions' && <><DailyCard /><Missions /></>}
       {view === 'feats' && <Feats />}
       {view === 'story' && <Story {...props} />}
     </>
@@ -823,6 +824,7 @@ export function StatsPanel({ ask }: PanelProps) {
       {volume('Efectos', 'sfxVolume')}
       {volume('Voces', 'voVolume')}
       <Toggle label="Diálogos con voz" hint="Sin voz, los textos avanzan a ritmo de lectura" on={s.audioPrefs.voEnabled} set={(v) => audio({ voEnabled: v })} />
+      {!s.daily && <>
       <H3>Partida</H3>
       <p className="mb-2 text-soft">Se guarda sola en este navegador. Exporta un código para llevarla a otro.</p>
       <button className="btn-line w-full" onClick={onExport}>Exportar</button>
@@ -842,6 +844,7 @@ export function StatsPanel({ ask }: PanelProps) {
       <button className="btn-line w-full" disabled={!code.trim()} onClick={onImport}>Importar</button>
       <p role="status" className="mt-1 min-h-6 font-bold">{note}</p>
       <button className="btn w-full" onClick={onReset}>Borrar partida</button>
+      </>}
       <H3>Estadísticas</H3>
       <Rows
         rows={[
