@@ -53,11 +53,11 @@ const LESSONS = {
   guild: { text: 'Abrió el Gremio: mejora todas las torres a la vez', at: 'guild', when: (g) => isOpen(g.save, 'guild') && g.save.gold >= 60, done: (s) => Object.keys(s.guild).length > 0 },
   row: { text: 'Pon dos torres iguales en la misma fila: pegan más fuerte', when: (g) => g.save.wave > 3 && g.save.towers.length > 1, done: (s) => formations(s).some((r) => r.name) },
   mission: { text: 'Cumpliste una misión. Cóbrala en Crónica', at: 'story', when: (g) => isOpen(g.save, 'story') && g.save.missions.some((m) => isReady(g.save, m)), done: (s) => s.stats.missions > 0 },
-  branch: { text: `Una torre llegó al nivel ${BRANCH_LEVEL}: tócala y elige su especialización`, when: (g) => !!canBranch(g.save), done: (s) => s.towers.some((t) => t.branch !== null), slot: (s) => canBranch(s)?.slot },
-  astral: { text: 'Ganaste un fragmento. Gástalo en Astral: dura para siempre', at: 'prestige', when: (g) => isOpen(g.save, 'prestige') && g.save.fragments > 0, done: (s) => Object.keys(s.astral).length > 0 },
+  branch: { text: `Torre en nivel ${BRANCH_LEVEL}: tócala y especialízala`, when: (g) => !!canBranch(g.save), done: (s) => s.towers.some((t) => t.branch !== null), slot: (s) => canBranch(s)?.slot },
+  astral: { text: 'Gasta tu fragmento en Astral: es para siempre', at: 'prestige', when: (g) => isOpen(g.save, 'prestige') && g.save.fragments > 0, done: (s) => Object.keys(s.astral).length > 0 },
   hero: { text: 'Toca el retrato y manda a Mara a donde haga falta', at: 'hero', when: (g) => g.save.maxWaveEver >= HEROES.captain_mara.unlockWave && g.fighting, done: () => false },
   fuse: { text: 'Esta torre se puede fusionar con otra. Tócala', when: (g) => !!canFuse(g.save), done: (s) => s.fused.length > 0, slot: (s) => canFuse(s)?.slot },
-  auto: { text: 'Las oleadas ya se pueden llamar solas: actívalo en Astral, Automático', at: 'prestige', when: (g) => g.save.maxWaveEver >= AUTO_WAVE_AT, done: (s) => s.auto.wave },
+  auto: { text: 'Activa las oleadas automáticas en Astral, Automático', at: 'prestige', when: (g) => g.save.maxWaveEver >= AUTO_WAVE_AT, done: (s) => s.auto.wave },
   ascend: { text: 'Si te trabas, asciende en Astral: vuelves más fuerte', at: 'prestige', when: (g) => g.save.runMaxWave >= PRESTIGE_WAVE && g.save.run.breaches > 0, done: (s) => s.prestige > 0 },
 } satisfies Record<string, Lesson>
 export type LessonId = keyof typeof LESSONS

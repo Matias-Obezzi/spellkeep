@@ -3,6 +3,7 @@ import { CARD_EVERY, CARD_IDS, deckSize, type CardId } from './cards.ts'
 import { FEAT_IDS, MISSION_IDS, MISSION_SLOTS, type FeatId, type MissionId } from './goals.ts'
 import { EVENT_IDS, EVENT_WAIT, type EventId } from './events.ts'
 import { SKIN_IDS, type SkinId } from './skins.ts'
+import { GEAR, GEAR_IDS, GEAR_MAX, type GearId, type GearSlot } from './gear.ts'
 import { LESSON_IDS, type LessonId } from './guide.ts'
 import { narrative, type Doctrine } from '../data/narrative.ts'
 
@@ -86,6 +87,9 @@ export interface Save {
   skins: { towers: SkinId; map: SkinId }
   /** Who fights on the field. */
   hero: HeroId
+  /** Level of each piece found, and the ones in use. */
+  gear: Partial<Record<GearId, number>>
+  wearing: Record<GearSlot, GearId | null>
   /** Where this run is fought, and the best wave reached on each map. */
   map: MapId
   mapBest: Partial<Record<MapId, number>>
@@ -144,6 +148,8 @@ export const newSave = (): Save => ({
   rebirths: 0,
   skins: { towers: 'classic', map: 'classic' },
   hero: 'captain_mara',
+  gear: {},
+  wearing: { weapon: null, charm: null },
   map: 'valley',
   mapBest: {},
   challenge: null,
@@ -224,6 +230,8 @@ export function parseSave(data: unknown): Save {
   const [event, omen] = [obj(s.event), obj(s.omen)]
   const eventId = (v: unknown) => EVENT_IDS.find((id) => id === v) ?? null
   const visitor = eventId(event.id)
+  const gear = levels(s.gear, GEAR_IDS.map((id) => ({ id, max: GEAR_MAX })))
+  const wearing = (slot: GearSlot) => GEAR_IDS.find((id) => gear[id] && GEAR[id].slot === slot && id === obj(s.wearing)[slot]) ?? null
   const options = narrative.decisions.flatMap((q) => q.options)
   return {
     version: SAVE_VERSION,
@@ -261,6 +269,8 @@ export function parseSave(data: unknown): Save {
     rebirths,
     skins: { towers: skin(skins.towers), map: skin(skins.map) },
     hero: HERO_IDS.find((id) => id === s.hero) ?? 'captain_mara',
+    gear,
+    wearing: { weapon: wearing('weapon'), charm: wearing('charm') },
     map,
     // Careers from before the maps were all fought in the valley.
     mapBest: s.mapBest ? levels(s.mapBest, MAP_IDS.map((id) => ({ id }))) : { valley: int(s.maxWaveEver, 0, 0, 4000) },

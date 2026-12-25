@@ -1,6 +1,6 @@
 // Procedural drawings shared by the battlefield and the UI icons. The only state is the skin in use.
 import { ENEMIES, FIELDS, H, SLOTS, W, type Element, type EnemyId, type Field, type HeroId, type Point, type TowerId } from './content.ts'
-import type { Enemy, Game } from './sim.ts'
+import type { Enemy, Hero } from './sim.ts'
 import { SKINS, type Land, type SkinId } from './skins.ts'
 
 type Ctx = CanvasRenderingContext2D
@@ -741,7 +741,7 @@ export function drawEnemy(c: Ctx, e: Enemy, t: number, facing: number) {
 }
 
 /** Heroes: same build as the enemies, larger, over a gold ring so the eye finds them. `kick` swings the arm. */
-export function drawHero(c: Ctx, id: HeroId, { x, y, face, walking }: Game['hero'], t: number, kick: number) {
+export function drawHero(c: Ctx, id: HeroId, { x, y, face, walking }: Hero, t: number, kick: number) {
   const r = 17
   const phase = walking ? t * 13 : 0
   const bob = walking ? Math.abs(Math.sin(phase)) * 3 : Math.sin(t * 2.4) * 0.8

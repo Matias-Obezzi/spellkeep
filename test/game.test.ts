@@ -7,6 +7,7 @@ import { ENEMIES, FIELDS, FUSION_IDS, HERO_IDS, MASTERY_DMG, MASTERY_MAX, SLOTS,
 import { DAILY_START, dailyPrize, newDaily } from '../src/game/daily.ts'
 import { EVENT_IDS } from '../src/game/events.ts'
 import { fmt } from '../src/game/format.ts'
+import { GEAR, GEAR_IDS, GEAR_MAX, gainGear } from '../src/game/gear.ts'
 import { LESSON_IDS, comingUp, currentLesson, isOpen } from '../src/game/guide.ts'
 import * as sim from '../src/game/sim.ts'
 import { SKINS } from '../src/game/skins.ts'
@@ -604,16 +605,16 @@ test('the hero goes where sent, fights there, and each one helps in their own wa
   const s = g.save
   s.maxWaveEver = 11
   sim.sendHero(g, 100, 300)
-  assert.ok(!sim.heroOf(s) && g.hero.tx !== 100, 'nobody yet')
+  assert.ok(!sim.heroOf(s) && g.heroes[0].tx !== 100, 'nobody yet')
   s.maxWaveEver = 60
   sim.sendHero(g, -500, 300)
   run(g, 6)
-  assert.deepEqual([g.hero.x, g.hero.y, g.hero.walking], [20, 300, false])
+  assert.deepEqual([g.heroes[0].x, g.heroes[0].y, g.heroes[0].walking], [20, 300, false])
   const foe = () => {
     sim.spawn(g, 'golem', 5, 100, 200)
     const e = g.enemies.at(-1)!
     sim.step(g, 0.001)
-    Object.assign(g.hero, { x: e.x, y: e.y, tx: e.x, ty: e.y, cool: 0 })
+    Object.assign(g.heroes[0], { x: e.x, y: e.y, tx: e.x, ty: e.y, cool: 0 })
     return e
   }
   for (const id of HERO_IDS) {
@@ -625,7 +626,7 @@ test('the hero goes where sent, fights there, and each one helps in their own wa
     assert.equal(e.slowT > 0, id === 'archmage_lyra')
     e.hp = 0.0001
     s.gold = 0
-    g.hero.cool = 0
+    g.heroes[0].cool = 0
     sim.step(g, 0.001)
     assert.equal(Math.round(s.gold), id === 'chronicler_tomas' ? 150 : 100)
   }
@@ -633,10 +634,59 @@ test('the hero goes where sent, fights there, and each one helps in their own wa
   s.gold = 1e6
   assert.ok(sim.build(g, 4, 'archer') && sim.callWave(g))
   s.lives = 3
-  g.hero.mendIn = 0.01
+  g.heroes[0].mendIn = 0.01
   sim.step(g, 0.02)
   assert.equal(s.lives, 4)
   assert.equal(parseSave(JSON.parse(JSON.stringify(s))).hero, 'alchemist_bram')
+})
+
+test('bosses drop gear for the hero, repeats level it up, and each piece does its thing', () => {
+  const g = ascended({}, 5)
+  const s = g.save
+  const chest = () => (g.golden.push({ kind: 'chest', x: 1, y: 1, vx: 0, vy: 0, ttl: 9 }), sim.collectGolden(g, g.golden[0]))
+  chest()
+  assert.deepEqual(s.gear, {}, 'nobody to wear it yet')
+  s.maxWaveEver = 60
+  chest()
+  const [first] = Object.keys(s.gear) as (keyof typeof GEAR)[]
+  assert.equal(s.wearing[GEAR[first].slot], first)
+  for (let i = 0; i < 100; i++) gainGear(s, g.rng)
+  assert.ok(GEAR_IDS.every((id) => s.gear[id] === GEAR_MAX) && gainGear(s, g.rng) === null)
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).gear, s.gear)
+  assert.deepEqual(parseSave({ version: 1, gear: { boots: 99 }, wearing: { weapon: 'boots', charm: 'boots' } }).wearing, { weapon: null, charm: 'boots' })
+  s.stats.playTime = 0
+  sim.build(g, 4, 'archer')
+  const fight = (weapon: typeof first | null, charm: typeof first | null, type: sim.Enemy['type'] = 'golem') => {
+    Object.assign(s, { wearing: { weapon, charm }, gold: 0 })
+    g.enemies = []
+    for (const d of [200, 210]) sim.spawn(g, type, 30, 100, d)
+    const e = g.enemies[0]
+    e.hp = e.maxHp = 1e9
+    e.armor = g.enemies[1].armor = 0
+    sim.step(g, 0.001)
+    Object.assign(g.heroes[0], { x: e.x, y: e.y - 60, tx: e.x, ty: e.y - 60, cool: 0 })
+    g.save.hero = 'alchemist_bram'
+    return e
+  }
+  const lost = (weapon: typeof first | null) => {
+    const e = fight(weapon, null)
+    const heavy = { ...e }
+    sim.step(g, 0.001)
+    return { dmg: heavy.hp - e.hp, moved: e.dist - heavy.dist }
+  }
+  assert.ok(lost('blade').dmg > lost(null).dmg * 1.3)
+  assert.ok(lost('hammer').moved < -10)
+  const e = fight('dagger', 'purse')
+  e.hp = e.maxHp * 0.1
+  sim.step(g, 0.001)
+  assert.ok(e.hp <= 0 && s.gold >= 300)
+  const boss = fight(null, 'bell', 'boss')
+  boss.windup = 2
+  sim.step(g, 0.001)
+  assert.equal(boss.windup, 0)
+  fight('torch', null)
+  sim.step(g, 0.001)
+  assert.ok(g.embers.length > 0)
 })
 
 test('every rebirth unlocks a skin, and locked ones cannot be worn', () => {

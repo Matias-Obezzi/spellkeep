@@ -1,5 +1,6 @@
 import { CARDS, FORMATIONS, formations } from './cards.ts'
 import { CHALLENGE_IDS, FUSION_IDS, MAP_IDS, MASTERY_MAX, PRESTIGE_WAVE, RELICS, SPELLS, fieldOf, masteryLevel } from './content.ts'
+import { GEAR_IDS } from './gear.ts'
 import { narrative } from '../data/narrative.ts'
 import type { Save } from './state.ts'
 
@@ -79,6 +80,7 @@ export const FEATS = {
   deals: { name: 'Puerta abierta', desc: 'Cierra 20 tratos con quienes llegan a la puerta', prize: 4, done: (s) => s.stats.deals >= 20 },
   daily: { name: 'Pan de cada día', desc: 'Juega el reto del día en 7 días distintos', prize: 7, done: (s) => s.dailies.days >= 7 },
   mastery: { name: 'De memoria', desc: `Lleva una torre a maestría ${MASTERY_MAX}`, prize: 8, done: (s) => Object.values(s.mastery).some((xp) => masteryLevel(xp) === MASTERY_MAX) },
+  armory: { name: 'Armería', desc: 'Consigue todo el equipo del héroe', prize: 10, done: (s) => GEAR_IDS.every((id) => s.gear[id]) },
   trial: { name: 'A contramano', desc: 'Asciende con un desafío activo', prize: 3, done: (s) => CHALLENGE_IDS.some((id) => s.trials[id]) },
   trials: { name: 'Las siete reglas', desc: 'Asciende con cada uno de los desafíos', prize: 25, done: (s) => CHALLENGE_IDS.every((id) => s.trials[id]) },
   maps: { name: 'Cartógrafo', desc: `Supera la oleada ${PRESTIGE_WAVE} en los cuatro mapas`, prize: 8, done: (s) => MAP_IDS.every((id) => (s.mapBest[id] ?? 0) >= PRESTIGE_WAVE) },

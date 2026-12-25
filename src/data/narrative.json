@@ -262,6 +262,9 @@
     "first_hero": [
       { "id": "d_he_1", "speaker": "captain_mara", "emotion": "serious", "text": "Me cansé de mirar desde el muro. Señálame un lugar y ahí me planto.", "audioUrl": "/audio/vo/d_he_1.mp3" }
     ],
+    "first_gear": [
+      { "id": "d_ge_1", "speaker": "captain_mara", "emotion": "euphoric", "text": "Esto lo llevaba el jefe. Huele a jefe. Me lo quedo igual.", "audioUrl": "/audio/vo/d_ge_1.mp3" }
+    ],
     "first_event": [
       { "id": "d_vi_1", "speaker": "chronicler_tomas", "emotion": "neutral", "text": "Hay alguien en la puerta. Dice que trae un buen negocio. Todos dicen eso.", "audioUrl": "/audio/vo/d_vi_1.mp3" }
     ],

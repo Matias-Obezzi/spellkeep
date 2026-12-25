@@ -232,7 +232,7 @@ export function App() {
               if (!view.placing) setTab('build')
               refresh()
             } else if (e.key === 'Enter' && view.casting) {
-              const { x, y } = game.enemies[0] ?? game.hero
+              const { x, y } = game.enemies[0] ?? game.heroes[0]
               release([x, y])
             }
             else if (e.key === 'Enter' && view.selected !== null && view.placing) pickSlot(view.selected)

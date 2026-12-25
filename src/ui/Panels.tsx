@@ -10,11 +10,13 @@ import {
 import { fmt, fmtTime } from '../game/format.ts'
 import { act, game, noView, replaceSave, ui } from '../game/loop.ts'
 import { eventOf } from '../game/events.ts'
+import { GEAR, GEAR_IDS, GEAR_MAX, gearPower, wear, type GearId } from '../game/gear.ts'
 import { comingUp, isOpen } from '../game/guide.ts'
 import { FEATS, FEAT_IDS, isReady, missionDone, missionOf } from '../game/goals.ts'
 import * as sim from '../game/sim.ts'
 import { SKINS, SKIN_IDS } from '../game/skins.ts'
 import { exportSave, importSave, newSave, type Planned, type Tower } from '../game/state.ts'
+import { TINT } from './Cards.tsx'
 import { DailyCard } from './Daily.tsx'
 import { Portrait } from './Portrait.tsx'
 import { Cost, Icon, type IconName } from './Icon.tsx'
@@ -331,6 +333,46 @@ function Tree<Id extends string>({ nodes, levels, budget, unit, buy }: {
   return branch()
 }
 
+function Gear() {
+  const s = game.save
+  const [picked, setPicked] = useState<GearId | null>(s.wearing.weapon ?? s.wearing.charm)
+  const level = picked ? s.gear[picked] ?? 0 : 0
+  const on = picked !== null && s.wearing[GEAR[picked].slot] === picked
+  return (
+    <>
+      <H3>Equipo</H3>
+      <p className="mb-2 text-soft">Lo sueltan los jefes y no se pierde. Se lleva un arma y un amuleto. Las piezas repetidas suben de nivel, hasta {GEAR_MAX}.</p>
+      {(['weapon', 'charm'] as const).map((slot) => (
+        <ul key={slot} aria-label={slot === 'weapon' ? 'Armas' : 'Amuletos'} className="mb-2 grid grid-cols-6 gap-2">
+          {GEAR_IDS.filter((id) => GEAR[id].slot === slot).map((id) => {
+            const { name, icon, rarity } = GEAR[id]
+            const own = s.gear[id]
+            return (
+              <li key={id}>
+                {own ? (
+                  <button aria-pressed={id === picked} aria-label={`${name}, nivel ${own}${s.wearing[slot] === id ? ', en uso' : ''}`} onClick={() => setPicked(id)} className={`relative grid aspect-square w-full place-items-center rounded-xl bg-linear-160 text-white shadow-[inset_0_1px_0_#ffffff80] ${TINT[rarity]} ${id === picked ? 'ring-3 ring-white' : ''}`}>
+                    <Icon name={icon} className="size-7 drop-shadow-[0_2px_2px_#0006]" />
+                    {own > 1 && <span className="absolute right-0.5 bottom-0 text-xs font-extrabold [text-shadow:0_1px_2px_#000]">{own}</span>}
+                    {s.wearing[slot] === id && <span className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full bg-gold text-ember"><Icon name="check" className="size-3" /></span>}
+                  </button>
+                ) : (
+                  <span className="grid aspect-square place-items-center rounded-xl border-2 border-dashed border-rule text-rule"><Icon name="lock" className="size-4" /><span className="sr-only">Pieza sin descubrir</span></span>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      ))}
+      {picked && level > 0 && (
+        <div className="tile flex items-center gap-3 p-3 leading-tight">
+          <p className="min-w-0 flex-1"><span className="block font-extrabold">{GEAR[picked].name}{level > 1 && `, nivel ${level}`}</span><span className="text-sm text-soft">{GEAR[picked].desc(gearPower(level))}.</span></p>
+          <button className={`${on ? 'btn-line' : 'btn-gold'} px-4`} onClick={act(() => wear(s, picked))}>{on ? 'Quitar' : 'Usar'}</button>
+        </div>
+      )}
+    </>
+  )
+}
+
 export function GuildPanel() {
   const s = game.save
   const hero = sim.heroOf(s)
@@ -356,6 +398,7 @@ export function GuildPanel() {
         })}
       </ul>
       <p className="mt-2 text-soft">{hero ? `${HEROES[hero].desc}. Pelea con la fuerza de tu mejor torre: toca su retrato, junto a la velocidad, y luego a dónde va.` : 'Uno de ellos bajará a pelear donde lo mandes.'}</p>
+      {hero && !s.daily && <Gear />}
       </>}
       <H3>Mejoras</H3>
       <p className="mb-3 text-soft">Mejora todas las torres. Se reinicia al ascender.</p>

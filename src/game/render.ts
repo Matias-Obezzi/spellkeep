@@ -1,8 +1,9 @@
 import { EL_COLOR, TOWER_SCALE, drawEnemy, drawHero, drawProjectile, drawScene, drawTower, glow, wear, type Scene } from './art.ts'
 import { FIELDS, H, HEROES, HERO_AURA, METEOR_RADIUS, POWER_WINDUP, SLOTS, W, actOf, fieldOf, pointAt, type Field, type SpellId, type TowerId } from './content.ts'
 import { rowOf } from './cards.ts'
+import { EMBER_RADIUS } from './gear.ts'
 import { fmt } from './format.ts'
-import { getMods, heroOf, maxLives, rowNear, towerAt, towerStats, type Game } from './sim.ts'
+import { getMods, maxLives, rowNear, squad, towerAt, towerStats, type Game } from './sim.ts'
 
 interface Particle { x: number; y: number; vx: number; vy: number; g: number; r: number; life: number; max: number; color: string; lit: boolean }
 interface Float { x: number; y: number; vx: number; text: string; color: string; size: number; life: number; max: number; crit: boolean }
@@ -304,9 +305,15 @@ export class Renderer {
       c.lineWidth = 3
       c.setLineDash([8, 8])
       c.beginPath()
-      c.arc(g.hero.x, g.hero.y, HERO_AURA, 0, TAU)
+      c.arc(g.heroes[0].x, g.heroes[0].y, HERO_AURA, 0, TAU)
       c.stroke()
       c.setLineDash([])
+    }
+
+    for (const f of g.embers) {
+      const k = Math.min(1, f.left)
+      glow(c, '#ff7a2a', f.x, f.y, EMBER_RADIUS * (0.8 + 0.1 * Math.sin(t * 12 + f.x)), 0.55 * k)
+      if (Math.random() < dt * 5) this.burst(f.x, f.y, 1, '#ffb13c', 24, 4, 0.5, true, -110)
     }
 
     // Painter's order by foot position, so towers and enemies overlap correctly.
@@ -332,8 +339,10 @@ export class Renderer {
       if (e.burnT > 0 && Math.random() < dt * 6) this.burst(e.x, e.y - 8, 1, '#ff8a3c', 20, 3, 0.4, true, -90)
       if (e.bleedT > 0 && Math.random() < dt * 5) this.burst(e.x, e.y, 1, '#c0243a', 25, 2, 0.4)
     }
-    const hero = heroOf(s)
-    if (hero) things.push({ y: g.hero.y, draw: () => drawHero(c, hero, g.hero, t, Math.max(0, 1 - (1 / HEROES[hero].attack.rate - g.hero.cool) * 5)) })
+    for (const [i, id] of squad(s).entries()) {
+      const h = g.heroes[i]
+      things.push({ y: h.y, draw: () => drawHero(c, id, h, t, Math.max(0, 1 - (1 / HEROES[id].attack.rate - h.cool) * 5)) })
+    }
     things.sort((a, b) => a.y - b.y).forEach((x) => x.draw())
     this.drawFormations(s, m, true)
     if (hint !== undefined && view.selected === null) {

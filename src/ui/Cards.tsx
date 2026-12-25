@@ -10,7 +10,7 @@ import { Cost, Icon, type IconName } from './Icon.tsx'
 import { Modal } from './Modals.tsx'
 import { SPELL_LOOK } from './Spells.tsx'
 
-const TINT: Record<Rarity, string> = {
+export const TINT: Record<Rarity, string> = {
   common: 'from-[#5aa2ff] to-[#3044c8]',
   rare: 'from-[#ff6fb1] to-[#8a2be2]',
   legend: 'from-[#ffe14d] to-[#ff5a1f]',

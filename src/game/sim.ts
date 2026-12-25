@@ -12,6 +12,7 @@ import { DAILY_RAMP, DAILY_START, seeded } from './daily.ts'
 import { EVENT_EVERY, EVENT_WAIT, dealsOf, drawEvent, eventOf, type Visit } from './events.ts'
 import { SKINS, SKIN_IDS } from './skins.ts'
 import { debuts } from './guide.ts'
+import { BELL_EVERY, EMBER_RADIUS, GEAR, gainGear, worn } from './gear.ts'
 import { BASE_LIVES, START_GOLD, newRun, newSave, type Planned, type Run, type Save, type Tower } from './state.ts'
 
 export interface Enemy {
@@ -75,6 +76,18 @@ export interface Golden {
   vy: number
   ttl: number
 }
+export interface Hero {
+  x: number
+  y: number
+  tx: number
+  ty: number
+  face: 1 | -1
+  walking: boolean
+  cool: number
+  mendIn: number
+  emberIn: number
+  bellIn: number
+}
 export type BuffId = 'dmg' | 'gold' | 'haste'
 export type Fx =
   | { k: 'hit'; x: number; y: number; dmg: number; crit: boolean; el: Element }
@@ -132,7 +145,10 @@ export interface Game {
   summary: Summary | null
   /** The daily run ended. */
   over: boolean
-  hero: { x: number; y: number; tx: number; ty: number; face: 1 | -1; walking: boolean; cool: number; mendIn: number }
+  /** Where each member of the squad stands, in its order. */
+  heroes: Hero[]
+  /** Fire left on the ground by a hero with a torch. */
+  embers: { x: number; y: number; left: number; burn: number }[]
   toasts: { id: number; text: string; until: number }[]
   rng: () => number
 }
@@ -142,17 +158,17 @@ const SPEED = 62
 const STATUS_TIME = 3
 
 /** A hero waits by the castle until sent somewhere. */
-function atGate(s: Save): Game['hero'] {
+function atGate(s: Save): Hero {
   const field = fieldOf(s)
   const [x, y] = pointAt(field, field.len - 80)
-  return { x, y, tx: x, ty: y, face: -1, walking: false, cool: 0, mendIn: BRAM_MEND }
+  return { x, y, tx: x, ty: y, face: -1, walking: false, cool: 0, mendIn: BRAM_MEND, emberIn: 0, bellIn: 0 }
 }
 export function createGame(save: Save = newSave(), rng: () => number = Math.random): Game {
   const g: Game = {
     save, enemies: [], shots: [], queue: [], goldPerHp: 0, clock: 0, fighting: false, hurt: false, timer: WAVE_PAUSE,
     cooldown: SLOTS.map(() => 0), aim: SLOTS.map(() => 0), buffs: { dmg: 0, gold: 0, haste: 0 }, golden: [],
     spellIn: { meteor: 0, frost: 0, fury: 0 }, fury: { row: -1, left: 0 }, hushed: { row: -1, left: 0 },
-    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, over: false, toasts: [], rng, hero: atGate(save),
+    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, over: false, toasts: [], rng, heroes: [atGate(save)], embers: [],
   }
   checkDecisions(g)
   return g
@@ -612,6 +628,7 @@ function clearField(g: Game) {
   g.enemies = []
   g.shots = []
   g.queue = []
+  g.embers = []
   g.hushed.left = 0
   g.fighting = false
   g.hurt = false
@@ -631,7 +648,7 @@ function resetRun(g: Game, skip = 0) {
   for (let w = 1; w <= skip; w++) s.gold += waveGold(w)
   s.cards.pending = s.challenge === 'bare' ? 0 : Math.floor(skip / CARD_EVERY)
   s.lives = maxLives(m)
-  g.hero = atGate(s)
+  g.heroes = [atGate(s)]
 }
 function rebirth(g: Game) {
   const id = SKIN_IDS[++g.save.rebirths]
@@ -824,6 +841,7 @@ export function collectGolden(g: Game, item: Golden, manual = true) {
     label(r.name)
     toast(g, `Reliquia: ${r.name}, nivel ${level} (${r.desc})`)
     say(g, 'first_relic')
+    if (heroOf(g.save) && !g.save.daily && (!Object.keys(g.save.gear).length || g.rng() < 0.5)) foundGear(g)
     return
   }
   const roll = Math.floor(g.rng() * 4)
@@ -835,6 +853,13 @@ export function collectGolden(g: Game, item: Golden, manual = true) {
     g.buffs[id] = 25
     label(text)
   }
+}
+export function foundGear(g: Game) {
+  const id = gainGear(g.save, g.rng)
+  if (!id) return
+  const level = g.save.gear[id]!
+  toast(g, `Equipo para el héroe: ${GEAR[id].name}${level > 1 ? `, nivel ${level}` : '. Míralo en Gremio'}`)
+  say(g, 'first_gear')
 }
 export const missionGold = (g: Game, id: MissionId) => Math.ceil(waveGold(g.save.wave) * missionOf(id).pay * getMods(g).gold)
 /** Pays a finished mission and deals another in its place. */
@@ -1034,22 +1059,50 @@ export const heroOf = (s: Save) => (heroOpen(s, s.hero) ? s.hero : null)
 export function chooseHero(g: Game, id: HeroId) {
   if (heroOpen(g.save, id)) g.save.hero = id
 }
-export function sendHero(g: Game, x: number, y: number) {
-  if (!heroOf(g.save)) return
-  g.hero.tx = Math.min(W - 20, Math.max(20, x))
-  g.hero.ty = Math.min(H - 20, Math.max(fieldOf(g.save).top, y))
+/** Everyone fighting on the field. */
+export const squad = (s: Save): HeroId[] => [heroOf(s)].filter((id) => id !== null)
+export function sendHero(g: Game, x: number, y: number, i = 0) {
+  if (!squad(g.save)[i]) return
+  g.heroes[i].tx = Math.min(W - 20, Math.max(20, x))
+  g.heroes[i].ty = Math.min(H - 20, Math.max(fieldOf(g.save).top, y))
 }
-const besideHero = (g: Game, id: HeroId, x: number, y: number) => heroOf(g.save) === id && Math.hypot(g.hero.x - x, g.hero.y - y) <= HERO_AURA
-function heroTurn(g: Game, dt: number, m: Mods) {
-  const id = heroOf(g.save)
-  if (!id) return
-  const h = g.hero
+/** Whether that hero, or any of them, stands within reach of a point. */
+const besideHero = (g: Game, id: HeroId | null, x: number, y: number) =>
+  squad(g.save).some((who, i) => (!id || who === id) && Math.hypot(g.heroes[i].x - x, g.heroes[i].y - y) <= HERO_AURA)
+/** Damage per second of the strongest tower. */
+const bestTower = (s: Save, m: Mods) => Math.max(5, ...s.towers.map((t) => {
+  const { dmg, rate } = towerStats(t, m)
+  return dmg * rate
+}))
+function burnGround(g: Game, dt: number) {
+  g.embers = g.embers.filter((f) => (f.left -= dt) > 0)
+  for (const f of g.embers) for (const e of g.enemies) if (inRange(e, f.x, f.y, EMBER_RADIUS)) {
+    e.burn = Math.max(e.burnT > 0 ? e.burn : 0, f.burn)
+    e.burnT = Math.max(e.burnT, 1)
+  }
+}
+/** One blow, with whatever the weapon and the charm add to it. */
+function heroHit(g: Game, e: Enemy, a: Attack, m: Mods) {
+  const s = g.save
+  if (e.hp <= 0) return
+  hit(g, e, a, m)
+  if (e.hp > 0 && e.type !== 'boss' && e.hp < e.maxHp * 0.12 * worn(s, 'dagger')) {
+    e.hp = 0
+    kill(g, e, m)
+  }
+  if (e.hp > 0) return
+  earn(g, e.gold * m.gold * worn(s, 'purse'))
+  for (const id of SPELL_IDS) g.spellIn[id] = Math.max(0, g.spellIn[id] - 0.4 * worn(s, 'sand'))
+}
+function heroTurn(g: Game, h: Hero, id: HeroId, dt: number, m: Mods) {
+  const s = g.save
   const [dx, dy] = [h.tx - h.x, h.ty - h.y]
   const left = Math.hypot(dx, dy)
-  h.walking = left > HERO_SPEED * dt
+  const speed = HERO_SPEED * (1 + 0.7 * worn(s, 'boots')) * dt
+  h.walking = left > speed
   if (h.walking) {
-    h.x += (dx / left) * HERO_SPEED * dt
-    h.y += (dy / left) * HERO_SPEED * dt
+    h.x += (dx / left) * speed
+    h.y += (dy / left) * speed
     if (Math.abs(dx) > 2) h.face = dx < 0 ? -1 : 1
   } else [h.x, h.y] = [h.tx, h.ty]
   if (id === 'alchemist_bram' && g.fighting && (h.mendIn -= dt) <= 0) {
@@ -1059,25 +1112,41 @@ function heroTurn(g: Game, dt: number, m: Mods) {
       emit(g, { k: 'text', x: h.x, y: h.y - 44, text: '+1 muralla', color: '#6df0a0' })
     }
   }
+  if (worn(s, 'torch') && (h.emberIn -= dt) <= 0) {
+    h.emberIn = h.walking ? 0.22 : 1.5
+    g.embers.push({ x: h.x, y: h.y + 8, left: 5, burn: 0.5 * worn(s, 'torch') * bestTower(s, m) })
+  }
+  h.bellIn = Math.max(0, h.bellIn - dt)
+  if (worn(s, 'bell') && !h.bellIn) {
+    const boss = g.enemies.find((e) => e.windup > 0 && Math.hypot(e.x - h.x, e.y - h.y) <= HERO_AURA)
+    if (boss) {
+      h.bellIn = BELL_EVERY / worn(s, 'bell')
+      interrupt(g, boss)
+    }
+  }
   h.cool = Math.max(0, h.cool - dt)
   if (h.cool > 0) return
-  const { attack } = HEROES[id]
+  const attack = { ...HEROES[id].attack }
+  attack.range *= 1 + 0.35 * worn(s, 'pike')
   const near = g.enemies.filter((e) => inRange(e, h.x, h.y, attack.range))
   if (!near.length) return
   const [first] = near
   h.cool = 1 / attack.rate
   if (Math.abs(first.x - h.x) > 2) h.face = first.x < h.x ? -1 : 1
-  const best = Math.max(5, ...g.save.towers.map((t) => {
-    const { dmg, rate } = towerStats(t, m)
-    return dmg * rate
-  }))
-  const a = { ...attack, dmg: (attack.dmg * best) / attack.rate, crit: attack.crit + m.crit }
+  const a: Attack = {
+    ...attack, dmg: (attack.dmg * bestTower(s, m) * (1 + 0.4 * worn(s, 'blade'))) / attack.rate, crit: attack.crit + m.crit + 0.2 * worn(s, 'tin'), push: 14 * worn(s, 'hammer'),
+  }
   if (a.kind === 'aura') emit(g, { k: 'aura', x: h.x, y: h.y, r: a.range, el: a.element })
   if (a.splash) emit(g, { k: 'boom', x: first.x, y: first.y, r: a.splash, el: a.element })
   const hits = a.kind === 'aura' ? near : a.splash ? g.enemies.filter((e) => inRange(e, first.x, first.y, a.splash)) : near.slice(0, a.targets)
   for (const e of hits) {
     if (a.kind === 'beam') emit(g, { k: 'beam', pts: [[h.x, h.y - 26], [e.x, e.y - 6]], el: a.element })
-    hit(g, e, a, m)
+    heroHit(g, e, a, m)
+  }
+  if (worn(s, 'thunder')) {
+    const next = g.enemies.filter((e) => !hits.includes(e) && inRange(e, first.x, first.y, 130)).slice(0, 4)
+    if (next.length) emit(g, { k: 'chain', pts: [[first.x, first.y - 6], ...next.map((e): [number, number] => [e.x, e.y - 6])], el: 'bolt' })
+    for (const e of next) heroHit(g, e, { ...a, element: 'bolt', dmg: a.dmg * 0.5 * worn(s, 'thunder') }, m)
   }
   g.enemies = g.enemies.filter((e) => e.hp > 0)
 }
@@ -1201,12 +1270,14 @@ export function step(g: Game, dt: number) {
   if (s.lives <= 0) return breach(g)
   g.enemies = g.enemies.filter((e) => e.hp > 0).sort((a, b) => b.dist - a.dist)
 
-  heroTurn(g, dt, m)
+  burnGround(g, dt)
+  for (const [i, id] of squad(s).entries()) heroTurn(g, g.heroes[i], id, dt, m)
   for (const t of s.towers) {
     g.cooldown[t.slot] -= dt
     if (g.cooldown[t.slot] > 0 || (g.hushed.left > 0 && rowOf(t.slot) === g.hushed.row)) continue
     const a = towerStats(t, m)
     if (besideHero(g, 'captain_mara', ...SLOTS[t.slot])) a.rate *= 1 + MARA_RATE
+    if (worn(s, 'crown') && besideHero(g, null, ...SLOTS[t.slot])) a.dmg *= 1 + 0.3 * worn(s, 'crown')
     // Carry the overshoot so fast towers aren't capped by the frame rate; idle towers stay ready.
     const again = m.rules.again && g.rng() < 0.25 * m.rules.again ? 0.12 : 1 / a.rate
     g.cooldown[t.slot] = fire(g, t, a, m) ? Math.max(-dt, g.cooldown[t.slot]) + Math.min(again, 1 / a.rate) : 0
