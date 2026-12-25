@@ -1,5 +1,5 @@
-import { EL_COLOR, drawEnemy, drawProjectile, drawScene, drawTower, glow, type Scene } from './art.ts'
-import { H, PATH_LEN, SLOTS, W, actOf, bossName, pointAt, type TowerId } from './content.ts'
+import { EL_COLOR, TOWER_SCALE, drawEnemy, drawProjectile, drawScene, drawTower, glow, type Scene } from './art.ts'
+import { H, PATH, PATH_LEN, SLOTS, W, actOf, pointAt, type TowerId } from './content.ts'
 import { fmt } from './format.ts'
 import { getMods, maxLives, towerAt, towerStats, type Fx, type Game } from './sim.ts'
 
@@ -13,7 +13,13 @@ export interface View {
   placing: TowerId | null
   hover: number | null
 }
+/** CSS pixels the interface takes from each side. `cover*` is a panel that slides over the map. */
+export interface Layout { top: number; left: number; bottom: number; coverRight: number; coverBottom: number }
+
 const TAU = Math.PI * 2
+const FIT_TOP = -14
+const FIT_H = H + 14
+const MAX_ZOOM = 1.5
 const MAX_PARTICLES = 450
 const MAX_FLOATS = 60
 
@@ -32,20 +38,51 @@ export class Renderer {
   private t = 0
   private calm = matchMedia('(prefers-reduced-motion: reduce)')
   private canvas: HTMLCanvasElement
+  private layout: () => Layout
+  private dpr = 1
+  /** World to CSS pixels: `px = x + wx * k - pan`. The painted background is `over` wider than the screen so it can pan. */
+  private cam = { k: 1, x: 0, y: 0, panX: 0, panY: 0, overX: 0, overY: 0 }
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, layout: () => Layout) {
     this.canvas = canvas
+    this.layout = layout
     this.ctx = canvas.getContext('2d', { alpha: false })!
   }
 
-  /** Matches the backing store to the displayed size, capped at 2x density. */
-  resize() {
-    const w = Math.max(1, Math.round(this.canvas.clientWidth * Math.min(2, devicePixelRatio)))
-    if (this.canvas.width !== w) {
-      this.canvas.width = w
-      this.canvas.height = Math.round((w * H) / W)
+  /** Fits the map in the free part of the screen, and slides it out from under an open panel. */
+  resize(dt: number, selected: number | null) {
+    const { cam } = this
+    const w = Math.max(1, this.canvas.clientWidth)
+    const h = Math.max(1, this.canvas.clientHeight)
+    const l = this.layout()
+    const freeH = h - l.top - l.bottom
+    const k = Math.max(0.2, Math.min(MAX_ZOOM, (w - l.left) / W, freeH / FIT_H))
+    const x = l.left + (w - l.left - W * k) / 2
+    const y = l.top + (freeH - FIT_H * k) / 2 - FIT_TOP * k
+    const dpr = Math.min(2, devicePixelRatio)
+    const [pw, ph] = [Math.round(w * dpr), Math.round(h * dpr)]
+    if (this.canvas.width !== pw || this.canvas.height !== ph || cam.k !== k || cam.x !== x || cam.y !== y) {
+      if (this.canvas.width !== pw) this.canvas.width = pw
+      if (this.canvas.height !== ph) this.canvas.height = ph
+      this.dpr = dpr
+      Object.assign(cam, { k, x, y, overX: w > h ? 260 : 0, overY: w > h ? 0 : h * 0.45 })
       this.bgKey = ''
     }
+    const wantX = l.coverRight ? x + W * k + 12 - (w - l.coverRight) : 0
+    const wantY = l.coverBottom && selected !== null ? y + SLOTS[selected][1] * k - (l.top + h - l.coverBottom) / 2 : 0
+    const ease = this.calm.matches ? 1 : 1 - Math.exp(-dt * 12)
+    const slide = (pan: number, want: number, over: number) => Math.min(over, pan + (Math.max(0, Math.min(over, want)) - pan) * ease)
+    cam.panX = slide(cam.panX, wantX, cam.overX)
+    cam.panY = slide(cam.panY, wantY, cam.overY)
+  }
+  /** Map units per CSS pixel, for finger-sized targets. */
+  get unit() {
+    return 1 / this.cam.k
+  }
+  toWorld(clientX: number, clientY: number): [number, number] {
+    const { k, x, y, panX, panY } = this.cam
+    const r = this.canvas.getBoundingClientRect()
+    return [(clientX - r.left - x + panX) / k, (clientY - r.top - y + panY) / k]
   }
 
   private burst(x: number, y: number, n: number, color: string, speed: number, r: number, life: number, lit = false, g = 220) {
@@ -62,7 +99,9 @@ export class Renderer {
     if (this.floats.length > MAX_FLOATS * 1.5) this.floats.shift()
   }
   private bump(v: number) {
-    if (!this.calm.matches) this.shake = Math.min(9, Math.max(this.shake, v))
+    if (this.calm.matches) return
+    this.shake = Math.min(9, Math.max(this.shake, v))
+    if (v >= 4) navigator.vibrate?.(v * 5)
   }
 
   consume(fx: Fx[]) {
@@ -70,7 +109,7 @@ export class Renderer {
       switch (f.k) {
         case 'hit':
           if (f.crit) this.float(f.x, f.y, fmt(f.dmg) + '!', '#ffdf5a', 17, true, 0.95)
-          else if (this.floats.length < 28) this.float(f.x, f.y, fmt(f.dmg), EL_COLOR[f.el], 11)
+          else if (this.floats.length < 28 * Math.min(1, this.cam.k)) this.float(f.x, f.y, fmt(f.dmg), EL_COLOR[f.el], 11)
           this.burst(f.x, f.y + 8, f.crit ? 6 : 2, EL_COLOR[f.el], 90, 2, 0.35, f.el !== 'phys')
           break
         case 'boom':
@@ -109,7 +148,7 @@ export class Renderer {
           break
         case 'leak':
           this.bump(4)
-          this.burst(870, 270, 10, '#ff5a5a', 130, 3, 0.5)
+          this.burst(...PATH[PATH.length - 1], 10, '#ff5a5a', 130, 3, 0.5)
           break
         case 'breach':
           this.bump(9)
@@ -132,26 +171,29 @@ export class Renderer {
     this.t += dt
     const { ctx: c, t } = this
     const s = g.save
-    const scale = this.canvas.width / W
+    const { cam, dpr } = this
     const m = getMods(g)
     const hurt = s.lives < maxLives(m) * 0.5
     const scene: Scene = { act: actOf(s.wave), flags: s.storyFlags, hurt }
-    const key = `${scene.act}|${scene.flags}|${hurt}|${this.canvas.width}`
+    const key = `${scene.act}|${scene.flags}|${hurt}`
     if (key !== this.bgKey) {
       this.bgKey = key
-      this.bg.width = this.canvas.width
-      this.bg.height = this.canvas.height
+      this.bg.width = this.canvas.width + cam.overX * dpr
+      this.bg.height = this.canvas.height + cam.overY * dpr
       const b = this.bg.getContext('2d')!
-      b.scale(scale, scale)
-      drawScene(b, scene)
+      b.setTransform(cam.k * dpr, 0, 0, cam.k * dpr, cam.x * dpr, cam.y * dpr)
+      drawScene(b, scene, {
+        x0: -cam.x / cam.k, y0: -cam.y / cam.k,
+        x1: (this.bg.width / dpr - cam.x) / cam.k, y1: (this.bg.height / dpr - cam.y) / cam.k,
+      })
     }
     this.shake = Math.max(0, this.shake - dt * 22)
     const ox = (Math.random() - 0.5) * this.shake
     const oy = (Math.random() - 0.5) * this.shake
     c.setTransform(1, 0, 0, 1, 0, 0)
-    c.drawImage(this.bg, 0, 0)
-    c.setTransform(scale, 0, 0, scale, ox * scale, oy * scale)
-    if (this.shake) c.drawImage(this.bg, 0, 0, W, H)
+    c.drawImage(this.bg, -cam.panX * dpr, -cam.panY * dpr)
+    if (this.shake) c.drawImage(this.bg, (ox - cam.panX) * dpr, (oy - cam.panY) * dpr)
+    c.setTransform(cam.k * dpr, 0, 0, cam.k * dpr, (cam.x - cam.panX + ox) * dpr, (cam.y - cam.panY + oy) * dpr)
     c.lineCap = c.lineJoin = 'round'
 
     this.drawSelection(g, view, m)
@@ -166,6 +208,7 @@ export class Renderer {
         draw: () => {
           c.save()
           c.translate(x, y)
+          c.scale(TOWER_SCALE, TOWER_SCALE)
           drawTower(c, tw.type, tw.level, tw.branch, g.aim[tw.slot], t + tw.slot, this.kick[tw.slot])
           c.restore()
         },
@@ -243,28 +286,23 @@ export class Renderer {
         glow(c, i % 2 ? '#8fd8ff' : '#d48bff', x, H - ((t * 14 + i * 83) % H), 5 + (i % 3) * 2, 0.7)
       }
 
-    const boss = g.enemies.find((e) => e.type === 'boss')
-    if (boss) {
-      c.fillStyle = '#0b0a10cc'
-      c.fillRect(W / 2 - 202, 16, 404, 20)
-      c.fillStyle = boss.hp < boss.maxHp * 0.3 ? '#ff5a3c' : '#c0243a'
-      c.fillRect(W / 2 - 200, 18, 400 * Math.max(0, boss.hp / boss.maxHp), 16)
-      this.text(bossName(boss.wave), W / 2, 31, '#fff3d6', 14)
-    }
+    // Screen-wide tints.
+    const [w, h] = [this.canvas.width, this.canvas.height]
+    c.setTransform(1, 0, 0, 1, 0, 0)
     if (hurt) {
-      const v = c.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, W * 0.62)
+      const v = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.4, w / 2, h / 2, Math.hypot(w, h) / 2)
       v.addColorStop(0, '#c0182a00')
       v.addColorStop(1, '#c0182a')
-      c.globalAlpha = 0.3 + 0.1 * Math.sin(t * 3)
+      c.globalAlpha = 0.4 + 0.12 * Math.sin(t * 3)
       c.fillStyle = v
-      c.fillRect(0, 0, W, H)
+      c.fillRect(0, 0, w, h)
       c.globalAlpha = 1
     }
     if (this.flash > 0) {
       this.flash -= dt * 1.4
       c.globalAlpha = Math.max(0, Math.min(this.calm.matches ? 0.25 : 0.8, this.flash))
       c.fillStyle = this.flashColor
-      c.fillRect(-20, -20, W + 40, H + 40)
+      c.fillRect(0, 0, w, h)
       c.globalAlpha = 1
     }
   }
@@ -280,7 +318,7 @@ export class Renderer {
       c.lineWidth = on ? 3 : 2
       c.globalAlpha = on ? 1 : 0.5 + 0.3 * Math.sin(t * 4 + i)
       c.beginPath()
-      c.ellipse(x, y + 2, 24, 12, 0, 0, TAU)
+      c.ellipse(x, y + 3, 32, 15, 0, 0, TAU)
       c.stroke()
       c.globalAlpha = 1
       const tower = towerAt(g.save, i) ?? (view.placing && on ? { type: view.placing, slot: i, level: 1, branch: null, spent: 0 } : null)
@@ -296,6 +334,7 @@ export class Renderer {
         c.save()
         c.globalAlpha = 0.6
         c.translate(x, y)
+        c.scale(TOWER_SCALE, TOWER_SCALE)
         drawTower(c, tower.type, 1, null, -0.5, t)
         c.restore()
       }
@@ -365,6 +404,7 @@ export class Renderer {
 
   private text(text: string, x: number, y: number, color: string, size: number) {
     const c = this.ctx
+    size *= Math.max(1, Math.min(1.7, this.unit)) // stays readable on a phone
     c.font = `800 ${size}px 'Alegreya Sans', sans-serif`
     c.textAlign = 'center'
     c.lineWidth = Math.max(2.5, size / 5)

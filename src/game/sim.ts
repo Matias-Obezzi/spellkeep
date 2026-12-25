@@ -1,5 +1,5 @@
 import {
-  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, ENEMIES, GUILD, H, PATH_LEN, RELICS, SLOTS, TOWERS, W, enemyHp, fragmentsFor,
+  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, ENEMIES, GUILD, H, PATH, PATH_LEN, RELICS, SLOTS, TOWERS, W, enemyHp, fragmentsFor,
   nodeCost, pointAt, waveGold, waveGroups, type Attack, type AstralId, type Element, type EnemyId, type GuildId,
   type ModKey, type TowerId,
 } from './content.ts'
@@ -255,10 +255,7 @@ export function say(g: Game, key: string, repeat = false) {
   const lines = narrative.dialogues[key]
   if (!lines || (!repeat && s.seenDialogues.includes(key))) return
   if (!s.seenDialogues.includes(key)) s.seenDialogues.push(key)
-  const vars: Record<string, number> = { wave: s.wave, kills: s.stats.kills, breaches: s.breaches }
-  for (const l of lines)
-    if (!l.requiresFlag || s.storyFlags.includes(l.requiresFlag))
-      g.dialogue.push({ ...l, text: l.text.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? '')) })
+  g.dialogue.push(...lines.filter((l) => !l.requiresFlag || s.storyFlags.includes(l.requiresFlag)))
 }
 function checkDecisions(g: Game) {
   const s = g.save
@@ -529,11 +526,11 @@ function fire(g: Game, t: Tower, a: Attack, m: Mods) {
     for (const e of targets) hit(g, e, a, m, true)
   } else if (a.kind === 'beam') {
     for (const e of targets) {
-      emit(g, { k: 'beam', pts: [[x, y - 26], [e.x, e.y]], el: a.element })
+      emit(g, { k: 'beam', pts: [[x, y - 40], [e.x, e.y]], el: a.element })
       hit(g, e, a, m, true)
     }
   } else if (a.kind === 'chain') {
-    const pts: [number, number][] = [[x, y - 26]]
+    const pts: [number, number][] = [[x, y - 50]]
     const done = new Set<Enemy>()
     let e: Enemy | undefined = first
     while (e && done.size <= a.jumps) {
@@ -554,7 +551,7 @@ function fire(g: Game, t: Tower, a: Attack, m: Mods) {
       const dur = a.kind === 'lob' ? 0.35 + d / 420 + i * 0.12 : d / 520
       const [px, py] = a.kind === 'lob' ? pointAt(e.dist + enemySpeed(e) * dur) : [e.x, e.y]
       g.shots.push({
-        from: t.type, atk: a, target: a.kind === 'shot' ? e : null, x, y: y - 14, sx: x, sy: y - 14,
+        from: t.type, atk: a, target: a.kind === 'shot' ? e : null, x, y: y - 22, sx: x, sy: y - 22,
         tx: px + (g.rng() - 0.5) * spread, ty: py + (g.rng() - 0.5) * spread, t: 0, dur,
       })
     }
@@ -587,7 +584,7 @@ export function step(g: Game, dt: number) {
     const hp = enemyHp(s.wave) * def.hp
     g.enemies.push({
       type, wave: s.wave, hp, maxHp: hp, armor: def.armor, gold: type === 'boss' ? waveGold(s.wave) * 2 : def.hp * g.goldPerHp,
-      dist: 0, lane: type === 'boss' ? 0 : (g.rng() - 0.5) * 18, x: -30, y: 120,
+      dist: 0, lane: type === 'boss' ? 0 : (g.rng() - 0.5) * 18, x: PATH[0][0], y: PATH[0][1],
       slow: 0, slowT: 0, bleed: 0, bleedT: 0, burn: 0, burnT: 0, flash: 0,
     })
   }
@@ -649,7 +646,7 @@ export function step(g: Game, dt: number) {
   if (g.goldenIn <= 0) {
     g.goldenIn = 55 + g.rng() * 60
     const left = g.rng() < 0.5
-    g.golden.push({ kind: 'meteor', x: left ? 20 : W - 20, y: 60 + g.rng() * (H - 260), vx: (left ? 1 : -1) * 75, vy: 16, ttl: 12 })
+    g.golden.push({ kind: 'meteor', x: left ? 20 : W - 20, y: 60 + g.rng() * (H - 260), vx: (left ? 1 : -1) * 46, vy: 14, ttl: 12 })
     say(g, 'first_meteor')
   }
   for (const c of [...g.golden]) {

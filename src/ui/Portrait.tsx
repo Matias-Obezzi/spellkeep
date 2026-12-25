@@ -9,11 +9,11 @@ const FACES: Record<Emotion, Face> = {
   euphoric: { browY: -5, browTilt: -3, eye: 1, smile: 9, happy: true },
   tired: { browY: 1, browTilt: -7, eye: 0.5, smile: -1, bags: true },
 }
-interface Look { bg: [string, string]; skin: string; shade: string; brow: string; iris: string; lip: string; jaw: number; back: ReactNode; body: ReactNode; front: ReactNode }
+interface Look { skin: string; shade: string; brow: string; iris: string; lip: string; jaw: number; back: ReactNode; body: ReactNode; front: ReactNode }
 
 const LOOKS: Record<SpeakerId, Look> = {
   captain_mara: {
-    bg: ['#8a4b32', '#3b1f1a'], skin: '#d99a6c', shade: '#b97849', brow: '#2a1712', iris: '#4a6b3a', lip: '#a14b3f', jaw: 40,
+    skin: '#d99a6c', shade: '#b97849', brow: '#2a1712', iris: '#4a6b3a', lip: '#a14b3f', jaw: 40,
     back: <path d="M56 88c-6-52 24-70 46-70s52 16 44 72c-2 22-4 34-12 44H68c-8-10-10-28-12-46z" fill="#2f1a14" />,
     body: (
       <>
@@ -34,7 +34,7 @@ const LOOKS: Record<SpeakerId, Look> = {
     ),
   },
   alchemist_bram: {
-    bg: ['#6f6033', '#2c2718'], skin: '#e0a883', shade: '#c08058', brow: '#8a4a26', iris: '#5b4a2f', lip: '#9c5444', jaw: 46,
+    skin: '#e0a883', shade: '#c08058', brow: '#8a4a26', iris: '#5b4a2f', lip: '#9c5444', jaw: 46,
     back: <path d="M50 96c-2-46 22-66 50-66s54 20 50 66c-2 12-6 18-10 22H60c-6-6-9-12-10-22z" fill="#8a4a26" />,
     body: (
       <>
@@ -65,7 +65,7 @@ const LOOKS: Record<SpeakerId, Look> = {
     ),
   },
   archmage_lyra: {
-    bg: ['#4a3a8c', '#17112f'], skin: '#8d5a3f', shade: '#6f422c', brow: '#d8d4ea', iris: '#b06be8', lip: '#6d2f3a', jaw: 37,
+    skin: '#8d5a3f', shade: '#6f422c', brow: '#d8d4ea', iris: '#b06be8', lip: '#6d2f3a', jaw: 37,
     back: (
       <>
         <path d="M34 200C22 90 50 18 100 18s78 72 66 182z" fill="#2c2364" />
@@ -92,7 +92,7 @@ const LOOKS: Record<SpeakerId, Look> = {
     ),
   },
   chronicler_tomas: {
-    bg: ['#3f6b5c', '#182a26'], skin: '#eec39c', shade: '#d09d72', brow: '#5a3a20', iris: '#5a3f28', lip: '#b56a58', jaw: 36,
+    skin: '#eec39c', shade: '#d09d72', brow: '#5a3a20', iris: '#5a3f28', lip: '#b56a58', jaw: 36,
     back: <path d="M54 92C46 46 70 26 100 26s56 20 46 66l-8 20H62z" fill="#5a3a20" />,
     body: (
       <>
@@ -126,7 +126,6 @@ const LOOKS: Record<SpeakerId, Look> = {
 export function Portrait({ who, emotion, className }: { who: SpeakerId; emotion: Emotion; className?: string }) {
   const k = LOOKS[who]
   const f = FACES[emotion]
-  const id = `bg-${who}`
   const eye = (x: number, side: 1 | -1) => (
     <g key={x}>
       {f.happy ? (
@@ -149,13 +148,6 @@ export function Portrait({ who, emotion, className }: { who: SpeakerId; emotion:
   )
   return (
     <svg viewBox="0 0 200 220" className={className} aria-hidden="true" preserveAspectRatio="xMidYMax slice">
-      <defs>
-        <radialGradient id={id} cx="50%" cy="35%" r="80%">
-          <stop offset="0" stopColor={k.bg[0]} />
-          <stop offset="1" stopColor={k.bg[1]} />
-        </radialGradient>
-      </defs>
-      <rect width="200" height="220" fill={`url(#${id})`} />
       {k.back}
       <path d="M84 130h32v32q-16 14-32 0z" fill={k.shade} />
       {k.body}

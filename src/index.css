@@ -1,58 +1,70 @@
 @import 'tailwindcss';
 
-/* The panel ages with the story: parchment, then sooty vellum, then arcane indigo. */
+/* Portrait is the base layout. `wide` is anything wider than tall: desktop, or a phone on its side. */
+@custom-variant wide (@media (min-aspect-ratio: 1/1));
+@custom-variant tall (@media not (min-aspect-ratio: 1/1));
+
+/* Enamel tints age with the story: border petrol, sooty copper, arcane indigo. */
 :root {
-  --panel: #ead9b5;
-  --card: #f5e9cd;
-  --ink: #2d211a;
-  --soft: #6b5643;
-  --rule: #c9b185;
-  --accent: #8e2a23;
-  --on-accent: #fff4e0;
-  --good: #3c6b2f;
-  --link: var(--accent);
+  --panel: #143238;
+  --card: #1f484f;
+  --line: #081a1e;
+  --rule: #35686f;
+  --soft: #aecac5;
+  --accent: #cf3a26;
+  --on-accent: #fff6e6;
 }
 [data-act='2'] {
-  --panel: #d3bf9b;
-  --card: #e2d0ac;
-  --ink: #261a13;
-  --soft: #5e4836;
-  --rule: #ad9068;
-  --accent: #a3431a;
-  --good: #35602a;
+  --panel: #38211c;
+  --card: #523127;
+  --line: #1a0d0a;
+  --rule: #7d4e3e;
+  --soft: #dcbda8;
+  --accent: #ff8a3c;
+  --on-accent: #2a120a;
 }
 [data-act='3'] {
-  --panel: #241d3f;
-  --card: #322a55;
-  --ink: #efe9ff;
-  --soft: #b8abdc;
-  --rule: #51467f;
-  --accent: #a75be0;
+  --panel: #231a4a;
+  --card: #37296d;
+  --line: #0f0928;
+  --rule: #5b49a8;
+  --soft: #c0b5ec;
+  --accent: #9136e8;
   --on-accent: #ffffff;
-  --good: #7fdcb0;
-  --link: #d3a6ff;
 }
 @theme inline {
-  --font-display: 'Cinzel', serif;
+  --font-display: 'Grenze Gotisch', serif;
   --font-sans: 'Alegreya Sans', system-ui, sans-serif;
   --color-panel: var(--panel);
   --color-card: var(--card);
-  --color-ink: var(--ink);
-  --color-soft: var(--soft);
+  --color-line: var(--line);
   --color-rule: var(--rule);
+  --color-soft: var(--soft);
   --color-accent: var(--accent);
   --color-on-accent: var(--on-accent);
-  --color-good: var(--good);
-  --color-link: var(--link);
-  --color-stone: #1d1a22;
-  --color-stone-2: #2c2833;
-  --color-bone: #f1e6cf;
-  --color-gold: #ffd76a;
-  --animate-rise: rise 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  --color-bone: #f7eeda;
+  --color-gold: #ffcf4a;
+  --color-ember: #3a2305;
+  --color-good: #8fe39a;
+  --color-shard: #d9b0ff;
+  --color-wall: #ff8d7c;
+  --animate-rise: rise 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.25);
+  --animate-sheet: sheet 0.26s cubic-bezier(0.2, 0.9, 0.3, 1);
+  --animate-beckon: beckon 1.4s ease-in-out infinite;
   @keyframes rise {
     from {
       opacity: 0;
-      transform: translateY(14px);
+      transform: translateY(16px) scale(0.96);
+    }
+  }
+  @keyframes sheet {
+    from {
+      transform: translateY(60%);
+    }
+  }
+  @keyframes beckon {
+    50% {
+      transform: scale(1.06);
     }
   }
 }
@@ -62,14 +74,21 @@
   body,
   #root {
     height: 100%;
+    overflow: hidden;
     overscroll-behavior: none;
   }
   body {
-    @apply bg-stone font-sans text-bone;
+    @apply bg-line font-sans text-bone;
     font-variant-numeric: lining-nums tabular-nums;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    user-select: none;
   }
   button {
-    @apply cursor-pointer touch-manipulation select-none disabled:cursor-not-allowed;
+    @apply cursor-pointer touch-manipulation disabled:cursor-not-allowed;
+  }
+  textarea {
+    user-select: text;
   }
   :focus-visible {
     outline: 3px solid var(--color-gold);
@@ -79,27 +98,62 @@
     @apply m-auto;
   }
 }
+/* Chunky keys: a dark lip that sinks when pressed. */
+@utility key {
+  @apply rounded-xl border-2 border-line font-extrabold;
+  box-shadow:
+    inset 0 2px 0 #ffffff38,
+    inset 0 -4px 0 #0000003d,
+    0 2px 0 var(--line);
+  transition:
+    transform 0.08s,
+    filter 0.15s;
+  &:enabled:hover {
+    filter: brightness(1.1);
+  }
+  &:enabled:active {
+    transform: translateY(2px);
+    box-shadow: inset 0 2px 0 #0000002e;
+  }
+  &:disabled {
+    filter: saturate(0.35) brightness(0.72);
+  }
+}
 @utility btn {
-  @apply min-h-10 rounded-md bg-accent px-3 py-1.5 font-bold text-on-accent transition-[filter,transform] enabled:hover:brightness-115 enabled:active:translate-y-px disabled:opacity-45;
+  @apply key min-h-12 bg-accent px-4 py-2 text-on-accent;
+}
+@utility btn-gold {
+  @apply key min-h-12 bg-gold px-4 py-2 text-ember;
 }
 @utility btn-line {
-  @apply min-h-10 rounded-md border border-rule bg-card px-3 py-1.5 font-bold text-ink transition-[filter,transform] enabled:hover:brightness-105 enabled:active:translate-y-px disabled:opacity-45;
+  @apply key min-h-12 bg-card px-4 py-2 text-bone;
 }
-@utility btn-stone {
-  @apply min-h-10 min-w-10 rounded-md bg-stone-2 px-3 py-1.5 font-bold text-bone transition-[filter] enabled:hover:brightness-130 disabled:opacity-45;
+/* Floating HUD pieces that sit straight on the map. */
+@utility pill {
+  @apply flex min-h-10 items-center gap-1.5 rounded-xl border-2 border-line bg-panel/92 px-2.5 text-lg leading-none font-extrabold;
+  box-shadow: inset 0 2px 0 #ffffff1f;
 }
-@utility stage {
-  container-type: size;
-  & canvas {
-    width: min(100cqw, 160cqh);
-    aspect-ratio: 960 / 600;
-  }
+@utility tile {
+  @apply rounded-xl border-2 border-line bg-card;
+  box-shadow: inset 0 2px 0 #ffffff1a;
+}
+@utility no-bar {
+  scrollbar-width: none;
+}
+@utility outlined {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 6px var(--line);
+}
+/* Characters are cut out like stickers, so they stand on any map. */
+@utility sticker {
+  filter: drop-shadow(0 0 1px #f7eeda) drop-shadow(0 0 1.5px #f7eeda) drop-shadow(0 3px 4px #0008);
 }
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
   ::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

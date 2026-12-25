@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { narrative } from '../data/narrative.ts'
 import { mouthLevel, speak, stopVoice } from '../game/audio.ts'
 import { game, refresh, useGame } from '../game/loop.ts'
+import { Icon } from './Icon.tsx'
 import { Portrait } from './Portrait.tsx'
 
-/** Shows the head of the dialogue queue. Never pauses the battle; advances by itself. */
+/** Shows the head of the dialogue queue. Never pauses the battle; advances by itself or with a tap. */
 export function Dialogue({ className = '' }: { className?: string }) {
   useGame()
   const line = game.dialogue[0]
@@ -38,21 +39,20 @@ export function Dialogue({ className = '' }: { className?: string }) {
     game.dialogue.splice(0, n)
     refresh()
   }
-  const link = 'min-h-8 underline-offset-4 hover:underline'
+  const more = game.dialogue.length > 1
+  const tool = 'relative z-10 grid size-11 place-items-center text-soft hover:text-bone'
   return (
-    <section aria-label={`Diálogo de ${who.name}`} className={`flex overflow-hidden rounded-xl border-2 border-rule bg-panel text-ink shadow-2xl shadow-black/50 ${className}`}>
-      <div ref={face} key={line.speaker} className="animate-rise w-24 shrink-0 self-stretch border-r-2 border-rule sm:w-32">
-        <Portrait who={line.speaker} emotion={line.emotion} className="h-full max-h-44 min-h-28 w-full" />
-      </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1 px-3 py-2">
-        <p className="leading-tight">
-          <span className="font-display text-base">{who.name}</span> <span className="text-sm text-soft">{who.role}</span>
-        </p>
-        <p aria-live="polite" className="flex-1 text-lg leading-snug">{line.text}</p>
-        <div className="flex flex-wrap gap-x-4 text-sm font-bold text-link">
-          <button className={link} onClick={() => skip(1)}>{game.dialogue.length > 1 ? 'Siguiente' : 'Cerrar'}</button>
-          <button className={link} onClick={() => setTake(take + 1)}>Repetir</button>
-          {game.dialogue.length > 1 && <button className={link} onClick={() => skip(Infinity)}>Saltar todo</button>}
+    <section aria-label={`Diálogo de ${who.name}`} className={`pt-10 ${className}`}>
+      <div className="relative min-h-28 rounded-2xl border-2 border-line bg-panel/96 pl-30 shadow-[inset_0_2px_0_#ffffff24,0_8px_24px_#0008]">
+        <div ref={face} key={line.speaker} className="sticker absolute bottom-0 left-0 w-30 animate-rise overflow-hidden rounded-bl-2xl">
+          <Portrait who={line.speaker} emotion={line.emotion} className="block w-full" />
+        </div>
+        <p className="absolute -top-4 left-28 rounded-lg border-2 border-line bg-accent px-3 pb-0.5 font-display text-xl leading-6 font-extrabold text-on-accent">{who.name}</p>
+        <p aria-live="polite" className="pt-4 pr-3 text-lg leading-snug">{line.text}</p>
+        <button className="absolute inset-0 rounded-2xl" aria-label={more ? 'Siguiente' : 'Cerrar'} onClick={() => skip(1)} />
+        <div className="flex justify-end">
+          <button className={tool} aria-label="Repetir" onClick={() => setTake(take + 1)}><Icon name="repeat" className="size-4.5" /></button>
+          {more && <button className={tool} aria-label="Saltar todo" onClick={() => skip(Infinity)}><Icon name="skip" className="size-4.5" /></button>}
         </div>
       </div>
     </section>

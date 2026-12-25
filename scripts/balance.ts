@@ -17,7 +17,7 @@ function shop() {
     const m = sim.getMods(g)
     const total = s.towers.reduce((n, t) => n + dps(sim.towerStats(t, m)), 0) || 1
     const picks: { v: number; cost: number; go: () => unknown }[] = []
-    const slot = SLOTS.map((p, i) => ({ i, d: Math.hypot(p[0] - 400, p[1] - 270) }))
+    const slot = SLOTS.map((p, i) => ({ i, d: Math.hypot(p[0] - 300, p[1] - 330) }))
       .filter((x) => !sim.towerAt(s, x.i))
       .sort((a, b) => a.d - b.d)[0]?.i
     if (slot !== undefined)

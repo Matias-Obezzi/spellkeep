@@ -112,7 +112,7 @@ export function startLoop(renderer: Renderer): () => void {
         for (let i = 0; i < n; i++) step(game, total / n)
       }
     }
-    renderer.resize()
+    renderer.resize(dt, ui.view.selected)
     renderer.consume(game.fx)
     playFx(game.fx)
     game.fx.length = 0

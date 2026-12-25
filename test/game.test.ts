@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import { endingReady, narrative } from '../src/data/narrative.ts'
-import { PATH, SLOTS, TOWERS, TOWER_IDS } from '../src/game/content.ts'
+import { PATH, PATH_LEN, SLOTS, pointAt, TOWERS, TOWER_IDS } from '../src/game/content.ts'
 import { fmt } from '../src/game/format.ts'
 import * as sim from '../src/game/sim.ts'
 import { exportSave, importSave, newSave, parseSave, type Save } from '../src/game/state.ts'
@@ -31,10 +31,20 @@ test('narrative data is consistent and every voiced line has its audio file', ()
     assert.ok(narrative.characters[line.speaker], line.id)
     assert.ok(['neutral', 'alert', 'serious', 'euphoric', 'tired'].includes(line.emotion), line.id)
     if (line.requiresFlag) assert.ok(flags.includes(line.requiresFlag), line.id)
-    if (narrative.characters[line.speaker].voiceProfile.engine !== 'web_speech') assert.ok(existsSync(`public${line.audioUrl}`), `audio de ${line.id}`)
+    assert.ok(existsSync(`public${line.audioUrl}`), `audio de ${line.id}`)
   }
   for (const d of narrative.decisions) for (const o of d.options) assert.ok(narrative.dialogues[`after_${o.id}`], o.id)
   for (const e of narrative.endings) assert.ok(narrative.dialogues[e.id], e.id)
+})
+
+test('build plots stay clear of the road and of each other', () => {
+  for (const [i, [x, y]] of SLOTS.entries()) {
+    for (let d = 0; d <= PATH_LEN; d += 5) {
+      const [px, py] = pointAt(d)
+      assert.ok(Math.hypot(px - x, py - y) > 50, `slot ${i} on the road`)
+    }
+    for (const [a, b] of SLOTS.slice(i + 1)) assert.ok(Math.hypot(a - x, b - y) > 60, `slot ${i} overlaps`)
+  }
 })
 
 test('every ending is reachable through real decisions', () => {

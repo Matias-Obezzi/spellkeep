@@ -1,10 +1,13 @@
 // Procedural drawings shared by the battlefield and the UI icons. No state in here.
-import { ENEMIES, H, PATH, SLOTS, W, type Element, type TowerId } from './content.ts'
+import { ENEMIES, H, PATH, SLOTS, W, type Element, type EnemyId, type TowerId } from './content.ts'
 import type { Enemy } from './sim.ts'
 
 type Ctx = CanvasRenderingContext2D
 export const EL_COLOR: Record<Element, string> = { phys: '#f6e6c4', fire: '#ff8a3c', ice: '#8fd8ff', bolt: '#ffe66d', arcane: '#d48bff' }
 const TAU = Math.PI * 2
+/** Sprites are drawn oversized: the whole map has to read on a phone. */
+export const TOWER_SCALE = 1.35
+const ENEMY_SCALE = 1.3
 
 const poly = (c: Ctx, color: string, ...p: number[]) => {
   c.fillStyle = color
@@ -250,6 +253,23 @@ export function towerIcon(type: TowerId, branch: 0 | 1 | null = null): string {
   return url
 }
 
+export function enemyIcon(type: EnemyId, wave = 10): string {
+  const key = `${type}${type === 'boss' ? wave : ''}`
+  let url = icons.get(key)
+  if (!url) {
+    const cv = document.createElement('canvas')
+    cv.width = cv.height = 96
+    const c = cv.getContext('2d')!
+    const k = 26 / (ENEMIES[type].radius * ENEMY_SCALE)
+    c.translate(46, type === 'boss' ? 66 : 62)
+    c.scale(k, k)
+    drawEnemy(c, { type, wave, hp: 1, maxHp: 1, x: 0, y: 0, lane: 0, flash: 0, slowT: 0, burnT: 0, bleedT: 0 } as Enemy, 0.4, 1)
+    url = cv.toDataURL()
+    icons.set(key, url)
+  }
+  return url
+}
+
 export function drawProjectile(c: Ctx, from: TowerId, el: Element, angle: number, k: number) {
   c.save()
   c.rotate(angle)
@@ -274,7 +294,7 @@ export function drawProjectile(c: Ctx, from: TowerId, el: Element, angle: number
 // --- Enemies ---
 export function drawEnemy(c: Ctx, e: Enemy, t: number, facing: number) {
   const def = ENEMIES[e.type]
-  const r = def.radius
+  const r = def.radius * ENEMY_SCALE
   const phase = t * 9 * def.speed + e.lane
   const bob = Math.abs(Math.sin(phase)) * r * 0.18
   c.save()
@@ -414,114 +434,126 @@ function house(c: Ctx, x: number, y: number, s: number, burnt: boolean, dark: bo
   c.restore()
 }
 
-export function drawScene(c: Ctx, scene: Scene) {
+export interface Bounds { x0: number; y0: number; x1: number; y1: number }
+/** Paints the battlefield plus as much countryside as the screen shows around it. */
+export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
   const p = PALETTE[scene.act]
   const has = (f: string) => scene.flags.includes(f)
   let seed = 42
   const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32
 
-  const g = c.createLinearGradient(0, 0, W, H)
+  const bw = b.x1 - b.x0
+  const bh = b.y1 - b.y0
+  const g = c.createLinearGradient(0, b.y0, 0, b.y1)
   g.addColorStop(0, p.grass[0])
   g.addColorStop(1, p.grass[1])
   c.fillStyle = g
-  c.fillRect(0, 0, W, H)
-  for (let i = 0; i < 26; i++) {
-    c.globalAlpha = 0.12
-    disc(c, i % 2 ? '#000' : p.tuft, rnd() * W, rnd() * H, 40 + rnd() * 80, 20 + rnd() * 40)
+  c.fillRect(b.x0, b.y0, bw, bh)
+  /** Visits a fixed world grid with its own seed per cell, so scenery stays put on any screen size. */
+  const scatter = (cell: number, salt: number, put: (x: number, y: number) => void) => {
+    for (let i = Math.floor(b.x0 / cell) - 1; i <= b.x1 / cell; i++)
+      for (let j = Math.floor(b.y0 / cell) - 1; j <= b.y1 / cell + 1; j++) {
+        seed = ((i * 73856093) ^ (j * 19349663) ^ (salt * 83492791)) >>> 0
+        rnd()
+        rnd()
+        put((i + rnd()) * cell, (j + rnd()) * cell)
+      }
   }
-  c.globalAlpha = 1
-  for (let i = 0; i < 420; i++) {
-    const x = rnd() * W
-    const y = rnd() * H
-    line(c, p.tuft, 1.2, x - 2, y, x - 3, y - 4)
-    line(c, p.tuft, 1.2, x, y, x + 1, y - 5)
-  }
+  scatter(130, 1, (x, y) => {
+    c.globalAlpha = 0.13
+    disc(c, rnd() < 0.5 ? '#000' : p.tuft, x, y, 40 + rnd() * 70, 20 + rnd() * 35)
+    c.globalAlpha = 1
+  })
+  scatter(34, 2, (x, y) => {
+    line(c, p.tuft, 1.4, x - 2, y, x - 3, y - 5)
+    line(c, p.tuft, 1.4, x, y, x + 1, y - 6)
+  })
 
-  // Road
+  // Road, prolonged to the edge of the screen
+  const road = [PATH[0][0], b.y0 - 60, ...PATH.flat()]
   c.lineJoin = c.lineCap = 'round'
-  for (const [color, w] of [['#0003', 54], [p.edge, 48], [p.road, 40]] as const) line(c, color, w, ...PATH.flat())
-  for (let i = 0; i < 900; i++) {
-    const x = rnd() * W
-    const y = rnd() * H
-    if (distToRoad(x, y) < 17) disc(c, rnd() < 0.5 ? '#0000001c' : '#ffffff1c', x, y, 1 + rnd() * 3, 1 + rnd() * 2)
-  }
+  for (const [color, w] of [['#0003', 60], [p.edge, 54], [p.road, 45]] as const) line(c, color, w, ...road)
+  scatter(15, 3, (x, y) => {
+    if (distToRoad(x, y) < 19) disc(c, rnd() < 0.5 ? '#0000001c' : '#ffffff20', x, y, 1 + rnd() * 3.5, 1 + rnd() * 2)
+  })
   if (scene.act === 3) {
     c.setLineDash([3, 26])
-    line(c, '#e879f999', 4, ...PATH.flat())
+    line(c, '#e879f999', 4, ...road)
     c.setLineDash([])
   }
 
   // Corruption: cracks in Act II, open rifts in Act III.
   if (scene.act > 1)
-    for (let i = 0; i < (scene.act === 2 ? 5 : 11); i++) {
-      let x = 40 + rnd() * (W - 80)
-      let y = 40 + rnd() * (H - 80)
-      if (distToRoad(x, y) < 50) continue
+    scatter(scene.act === 2 ? 210 : 140, 4, (x, y) => {
+      if (distToRoad(x, y) < 40 || SLOTS.some((q) => Math.hypot(q[0] - x - 25, q[1] - y) < 48)) return
       const pts = [x, y]
-      for (let k = 0; k < 5; k++) pts.push((x += 6 + rnd() * 12), (y += (rnd() - 0.5) * 22))
+      for (let k = 0; k < 5; k++) pts.push((x += 6 + rnd() * 10), (y += (rnd() - 0.5) * 20))
       line(c, '#120a1c', scene.act * 2.5, ...pts)
-      line(c, scene.act === 2 ? '#ff7a2a88' : '#e879f9', 1.6, ...pts)
-      if (scene.act === 3) glow(c, '#c026d3', pts[4], pts[5], 34, 0.4)
-    }
+      line(c, scene.act === 2 ? '#ff7a2a88' : '#e879f9', 1.8, ...pts)
+      if (scene.act === 3) glow(c, '#c026d3', pts[4], pts[5], 36, 0.45)
+    })
 
-  // Trees, away from the road, the build plots and the buildings.
-  for (let i = 0; i < 260; i++) {
-    const x = rnd() * W
-    const y = rnd() * H
-    const s = 0.7 + rnd() * 0.6
-    if (distToRoad(x, y) < 48 || SLOTS.some((q) => Math.hypot(q[0] - x, q[1] - y) < 46)) continue
-    if ((x > 630 && y < 175) || (x > 790 && y > 120) || (x < 190 && y > 520)) continue
+  // Trees, away from the road, the build plots and the buildings. Denser outside the battlefield.
+  scatter(46, 5, (x, y) => {
+    const out = x < -10 || x > W + 10 || y < -20 || y > H + 20
+    const s = 0.8 + rnd() * 0.6
+    const bare = rnd() < 0.3
+    if (rnd() > (out ? 0.8 : 0.45)) return
+    if (Math.abs(x - PATH[0][0]) < 48 && y < 110) return
+    if (distToRoad(x, y) < 46 || SLOTS.some((q) => Math.abs(q[0] - x) < 42 && y > q[1] - 58 && y < q[1] + 52)) return
+    if ((x > 30 && x < 335 && y > -20 && y < 95) || (x > 385 && x < 605 && y > 520 && y < 775)) return
     disc(c, '#0003', x, y + 2, 13 * s, 5 * s)
     box(c, p.trunk, x - 2 * s, y - 10 * s, 4 * s, 12 * s)
-    if (scene.act === 2 && i % 3 === 0) line(c, p.trunk, 2, x, y - 8, x - 7, y - 22, x, y - 12, x + 7, y - 24)
+    if (scene.act === 2 && bare) line(c, p.trunk, 2.4, x, y - 8, x - 7, y - 22, x, y - 12, x + 7, y - 24)
     else {
       poly(c, p.leaf[0], x - 13 * s, y - 7 * s, x, y - 36 * s, x + 13 * s, y - 7 * s)
       poly(c, p.leaf[1], x - 10 * s, y - 18 * s, x, y - 42 * s, x + 4 * s, y - 18 * s)
     }
-  }
+  })
+  seed = 42
 
   // The suburb: its fate is the first decision.
   const burnt = has('scorched_bridge')
   if (burnt) {
-    disc(c, '#1a1512aa', 745, 100, 105, 48)
-    disc(c, '#0c0a09', 745, 104, 46, 20)
-    for (let i = 0; i < 7; i++) glow(c, '#8fd8ff', 700 + rnd() * 90, 80 + rnd() * 45, 9, 0.9)
+    disc(c, '#1a1512aa', 180, 40, 150, 42)
+    disc(c, '#0c0a09', 180, 42, 52, 19)
+    for (let i = 0; i < 7; i++) glow(c, '#8fd8ff', 135 + rnd() * 90, 28 + rnd() * 30, 10, 0.9)
   }
-  for (const [x, y, s] of [[675, 72, 1], [722, 58, 0.9], [772, 74, 1.05], [690, 128, 1.05], [742, 140, 1], [800, 128, 0.95]])
-    if (!burnt || y !== 74) house(c, x, y, s, burnt, scene.act > 1 || has('saved_suburb'))
+  for (const [x, y, s] of [[66, 36, 1.1], [122, 24, 1], [180, 34, 1.15], [240, 22, 1], [296, 36, 1.1], [92, 72, 1.1], [152, 76, 1.05], [214, 74, 1.1], [270, 76, 1.05]])
+    if (!burnt || x !== 180) house(c, x, y, s, burnt, scene.act > 1 || has('saved_suburb'))
 
   // The vein under the graveyard.
   if (scene.act > 1 || has('vein_open') || has('vein_sealed')) {
-    for (let i = 0; i < 6; i++) box(c, '#8b8791', 28 + (i % 3) * 38, 540 + Math.floor(i / 3) * 26, 9, 13, 4)
+    for (let i = 0; i < 8; i++) box(c, '#8b8791', 440 + (i % 4) * 38, 716 + Math.floor(i / 4) * 24, 10, 14, 4)
     if (has('vein_open'))
-      for (let i = 0; i < 8; i++) {
-        const x = 30 + rnd() * 130
-        const y = 548 + rnd() * 34
-        poly(c, '#7be3ff', x - 4, y, x, y - 18 - rnd() * 10, x + 4, y)
-        glow(c, '#38bdf8', x, y - 8, 20, 0.6)
+      for (let i = 0; i < 9; i++) {
+        const x = 432 + rnd() * 145
+        const y = 728 + rnd() * 28
+        poly(c, '#7be3ff', x - 5, y, x, y - 20 - rnd() * 12, x + 5, y)
+        glow(c, '#38bdf8', x, y - 8, 22, 0.6)
       }
     if (has('vein_sealed')) {
       c.strokeStyle = '#ffd76a'
-      c.lineWidth = 2
+      c.lineWidth = 2.5
       for (const r of [22, 30]) {
         c.beginPath()
-        c.ellipse(85, 562, r * 1.6, r * 0.7, 0, 0, TAU)
+        c.ellipse(502, 732, r * 2, r * 0.8, 0, 0, TAU)
         c.stroke()
       }
     }
   }
   // Refugees camped by the walls.
   if (has('gates_open'))
-    for (const [x, y] of [[838, 400], [876, 424], [916, 396], [850, 462], [900, 470]]) {
+    for (const [x, y] of [[566, 560], [588, 592], [560, 616], [586, 648], [564, 680]]) {
       disc(c, '#0003', x, y + 1, 17, 5)
       poly(c, '#c9b184', x - 15, y, x, y - 22, x + 15, y)
       poly(c, '#7a6440', x - 4, y, x, y - 13, x + 4, y)
     }
-  if (has('gates_shut')) for (let i = 0; i < 7; i++) poly(c, '#4a3220', 836 + i * 16, 372, 840 + i * 16, 344, 844 + i * 16, 372)
+  if (has('gates_shut')) for (let i = 0; i < 8; i++) poly(c, '#4a3220', 398 + i * 17, 712, 403 + i * 17, 680, 408 + i * 17, 712)
 
   // The keep
   c.save()
-  c.translate(890, 262)
+  c.translate(478, 634)
   disc(c, '#0004', 0, 62, 78, 20)
   const wall = scene.act === 3 ? ['#6f6790', '#554d78', '#8f86b4'] : ['#9a95a0', '#77727d', '#bab5bf']
   const banner = has('crown_taken') ? '#7a1fa0' : has('crown_refused') ? '#2f6f9f' : '#b8372f'
@@ -553,14 +585,17 @@ export function drawScene(c: Ctx, scene: Scene) {
   c.restore()
 
   for (const [x, y] of SLOTS) {
-    disc(c, '#0003', x, y + 5, 23, 11)
-    disc(c, scene.act === 3 ? '#5b5380' : '#8a7a5e', x, y + 3, 21, 10)
-    disc(c, scene.act === 3 ? '#746ba0' : '#a89676', x, y + 1.5, 18, 8)
+    disc(c, '#0003', x, y + 6, 30, 14)
+    disc(c, scene.act === 3 ? '#5b5380' : '#8a7a5e', x, y + 4, 28, 13)
+    disc(c, scene.act === 3 ? '#746ba0' : '#a89676', x, y + 2, 24, 10.5)
   }
 
-  const v = c.createRadialGradient(W / 2, H / 2, H * 0.45, W / 2, H / 2, W * 0.68)
+  const mx = (b.x0 + b.x1) / 2
+  const my = (b.y0 + b.y1) / 2
+  const far = Math.hypot(bw, bh) / 2
+  const v = c.createRadialGradient(mx, my, far * 0.45, mx, my, far)
   v.addColorStop(0, '#0000')
-  v.addColorStop(1, scene.act === 3 ? '#0d0620b0' : '#0a0a0a80')
+  v.addColorStop(1, scene.act === 3 ? '#0d0620c0' : '#0a0a0a90')
   c.fillStyle = v
-  c.fillRect(0, 0, W, H)
+  c.fillRect(b.x0, b.y0, bw, bh)
 }

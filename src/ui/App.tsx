@@ -1,26 +1,29 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { narrative } from '../data/narrative.ts'
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { endingReady, narrative } from '../data/narrative.ts'
+import { enemyIcon } from '../game/art.ts'
 import { setAudioPrefs, unlockAudio } from '../game/audio.ts'
-import { ENEMIES, H, SLOTS, TOWER_IDS, W, actOf, bossName, waveGroups } from '../game/content.ts'
+import { ASTRAL, ENEMIES, GUILD, SLOTS, TOWERS, TOWER_IDS, actOf, bossName, nodeCost, waveGroups, type Node } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
 import { act, game, hasProgress, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
 import * as sim from '../game/sim.ts'
-import { DEBUG } from '../game/state.ts'
+import { DEBUG, type Tower } from '../game/state.ts'
 import { DebugPanel } from './Debug.tsx'
 import { Dialogue } from './Dialogue.tsx'
+import { Icon, type IconName } from './Icon.tsx'
 import { ConfirmModal, DecisionModal, EndingModal, OfflineModal, type Ask } from './Modals.tsx'
 import { BuildPanel, ChroniclePanel, GuildPanel, PrestigePanel, StatsPanel } from './Panels.tsx'
 
-const TABS = [
-  ['build', 'Construir', BuildPanel],
-  ['guild', 'Gremio', GuildPanel],
-  ['story', 'Crónica', ChroniclePanel],
-  ['prestige', 'Prestigio', PrestigePanel],
-  ['stats', 'Estadísticas', StatsPanel],
-] as const
-type Tab = (typeof TABS)[number][0]
+const PANELS = {
+  build: { title: 'Construir', Panel: BuildPanel },
+  guild: { title: 'Gremio', Panel: GuildPanel },
+  story: { title: 'Crónica', Panel: ChroniclePanel },
+  prestige: { title: 'Astral', Panel: PrestigePanel },
+  stats: { title: 'Tu partida', Panel: StatsPanel },
+}
+type Tab = keyof typeof PANELS
 
+const clearView = () => (ui.view = { selected: null, placing: null, hover: null })
 const setSpeed = (n: number) => act(() => (game.save.speed = n))
 const togglePause = act(() => (ui.paused = !ui.paused))
 const toggleMute = act(() => {
@@ -29,10 +32,6 @@ const toggleMute = act(() => {
 })
 const nextWave = act(() => !ui.paused && sim.callWave(game))
 
-function pointOnMap(e: PointerEvent<HTMLCanvasElement>) {
-  const r = e.currentTarget.getBoundingClientRect()
-  return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H]
-}
 /** Index of the closest point within `max`, or null. */
 function nearest(points: readonly (readonly [number, number])[], [x, y]: number[], max: number) {
   let best: number | null = null
@@ -42,17 +41,46 @@ function nearest(points: readonly (readonly [number, number])[], [x, y]: number[
   }
   return best
 }
+const towerName = (t: Tower) => (t.branch === null ? TOWERS[t.type] : TOWERS[t.type].branches[t.branch]).name
+const canBuy = <Id extends string>(nodes: Node<Id>[], levels: Partial<Record<Id, number>>, budget: number) =>
+  nodes.some((n) => {
+    const level = levels[n.id] ?? 0
+    return level < n.max && nodeCost(n, level) <= budget && (!n.needs || (levels[n.needs[0]] ?? 0) >= n.needs[1])
+  })
 
 export function App() {
   useGame()
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [tab, setTab] = useState<Tab>('build')
-  const [open, setOpen] = useState(true)
+  const renderer = useRef<Renderer>(null)
+  const hud = useRef<HTMLElement>(null)
+  const tools = useRef<HTMLDivElement>(null)
+  const sheet = useRef<HTMLElement>(null)
+  const dock = useRef<HTMLElement>(null)
+  const [tab, setTab] = useState<Tab | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
   const s = game.save
   const { view } = ui
 
-  useEffect(() => startLoop(new Renderer(canvas.current!)), [])
+  useEffect(() => {
+    renderer.current = new Renderer(canvas.current!, () => {
+      const wide = innerWidth >= innerHeight
+      const [top, docked] = [hud.current!.offsetHeight, dock.current!]
+      const cover = sheet.current
+      return wide
+        ? { top, left: docked.offsetWidth, bottom: 8, coverRight: cover?.offsetWidth ?? 0, coverBottom: 0 }
+        : {
+            top, left: 0, bottom: docked.offsetHeight + tools.current!.offsetHeight,
+            coverRight: 0, coverBottom: cover ? cover.offsetHeight + docked.offsetHeight : 0,
+          }
+    })
+    return startLoop(renderer.current)
+  }, [])
+
+  const close = () => {
+    clearView()
+    setTab(null)
+    refresh()
+  }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
@@ -61,7 +89,7 @@ export function App() {
       else if (['1', '2', '3'].includes(e.key)) setSpeed(+e.key)()
       else if (e.key === 'p') togglePause()
       else if (e.key === 'm') toggleMute()
-      else if (e.key === 'Escape') act(() => (ui.view = { selected: null, placing: null, hover: null }))()
+      else if (e.key === 'Escape') close()
       else return
       e.preventDefault()
     }
@@ -72,125 +100,178 @@ export function App() {
   const pickSlot = (slot: number | null) => {
     if (slot !== null && view.placing && !sim.towerAt(s, slot)) {
       sim.build(game, slot, view.placing)
-      if (s.gold < sim.buildCost(s, view.placing, sim.getMods(game))) view.placing = null
-    } else {
-      view.selected = view.selected === slot ? null : slot
-      view.placing = null
-      if (slot !== null) {
-        setTab('build')
-        setOpen(true)
-      }
+      if (s.gold < sim.buildCost(s, view.placing, sim.getMods(game))) close()
+      else refresh()
+    } else if (slot === null || view.selected === slot) close()
+    else {
+      ui.view = { selected: slot, placing: null, hover: null }
+      setTab('build')
+      refresh()
     }
-    refresh()
   }
   const onTap = (e: PointerEvent<HTMLCanvasElement>) => {
-    const p = pointOnMap(e)
-    // Fingers need a bigger target than a mouse on a scaled-down map.
-    const reach = Math.max(38, (22 * W) / e.currentTarget.clientWidth)
-    const gold = nearest(game.golden.map((g) => [g.x, g.y] as const), p, reach + 8)
+    const r = renderer.current!
+    const p = r.toWorld(e.clientX, e.clientY)
+    // Fingers need at least a 44px target, whatever the map scale.
+    const reach = Math.max(38, 24 * r.unit)
+    const gold = nearest(game.golden.map((g) => [g.x, g.y] as const), p, reach + 10)
     if (gold !== null) act(() => sim.collectGolden(game, game.golden[gold]))()
     else pickSlot(nearest(SLOTS, p, reach))
   }
 
   const lives = sim.maxLives(sim.getMods(game))
-  const Panel = TABS.find((t) => t[0] === tab)![2]
-  const nextUp = game.fighting ? s.wave + 1 : s.wave
-  const foes = waveGroups(nextUp).map((f) => (f.type === 'boss' ? bossName(nextUp) : `${ENEMIES[f.type].name} ×${f.count}`)).join(', ')
+  const boss = game.enemies.find((e) => e.type === 'boss')
   const buffs = ([['dmg', 'Daño ×2'], ['gold', 'Oro ×2'], ['haste', 'Frenesí']] as const).filter(([k]) => game.buffs[k] > 0)
-  const callable = sim.canCallWave(game)
+  const open = tab !== null && !view.placing
+  const tower = tab === 'build' && view.selected !== null ? sim.towerAt(s, view.selected) : undefined
+  const swipe = useRef(0)
+
+  const dockItem = ({ id, icon, label, news = false }: { id: Tab; icon: IconName; label: string; news?: boolean }) =>
+    dockTab({
+    icon, label, news, on: open && tab === id,
+    onClick: () => {
+      clearView()
+      setTab(open && tab === id ? null : id)
+      refresh()
+    },
+  })
 
   return (
-    <div data-act={actOf(s.wave)} className="flex h-dvh flex-col lg:flex-row">
-      <main inert={!ui.playing} className="flex min-h-0 min-w-0 flex-col max-lg:shrink-0 lg:flex-1">
-        <header className="flex flex-wrap items-center gap-x-5 px-3 py-2">
-          <h1 className="font-display text-xl max-sm:sr-only">Spellkeep</h1>
-          <Stat label="Oleada" value={String(s.wave)} />
-          <Stat label="Oro" value={fmt(s.gold)} className="text-gold" />
-          <Stat label="Muralla" value={`${s.lives}/${lives}`} className={s.lives < lives / 2 ? 'text-[#ff8c7a]' : ''} />
-          {(s.fragments > 0 || s.prestige > 0) && <Stat label="Fragmentos" value={fmt(s.fragments)} className="text-[#d9b8ff]" />}
-          <span className="ml-auto flex gap-3 text-sm font-bold text-gold">
-            {buffs.map(([k, label]) => <span key={k}>{label} {Math.ceil(game.buffs[k])} s</span>)}
-          </span>
+    <div data-act={actOf(s.wave)} className="fixed inset-0 overflow-hidden">
+      <div inert={!ui.playing}>
+        <canvas
+          ref={canvas}
+          tabIndex={0}
+          role="application"
+          aria-label="Campo de batalla. Flechas para recorrer los solares, Enter para construir la torre elegida."
+          className={`absolute inset-0 size-full touch-none ${view.placing ? 'cursor-crosshair' : 'cursor-pointer'}`}
+          onPointerUp={onTap}
+          onPointerMove={(e) => {
+            if (e.pointerType === 'mouse') view.hover = nearest(SLOTS, renderer.current!.toWorld(e.clientX, e.clientY), 38)
+          }}
+          onPointerLeave={() => (view.hover = null)}
+          onKeyDown={(e) => {
+            const dir = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+            if (dir) {
+              e.preventDefault()
+              const slot = ((view.selected ?? (dir > 0 ? -1 : 0)) + dir + SLOTS.length) % SLOTS.length
+              view.selected = slot
+              if (!view.placing) setTab('build')
+              refresh()
+            } else if (e.key === 'Enter' && view.selected !== null && view.placing) pickSlot(view.selected)
+          }}
+        />
+
+        <header
+          ref={hud}
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-1.5 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] *:pointer-events-auto wide:pl-24"
+        >
+          <h1 className="sr-only">Spellkeep</h1>
+          <Stat icon="coin" label="Oro" value={fmt(s.gold)} className="text-gold" />
+          <Stat icon="wall" label="Muralla" value={`${s.lives}/${lives}`} className={s.lives < lives / 2 ? 'text-wall' : ''} />
+          {(s.fragments > 0 || s.prestige > 0) && <Stat icon="shard" label="Fragmentos" value={fmt(s.fragments)} className="text-shard" />}
+          <span className="flex-1" />
+          <button className="key grid size-11 place-items-center bg-card" aria-label={ui.paused ? 'Seguir' : 'Pausar'} onClick={togglePause}>
+            <Icon name={ui.paused ? 'play' : 'pause'} />
+          </button>
+          <button
+            className="key grid size-11 place-items-center bg-card"
+            aria-label="Partida y sonido"
+            onClick={() => {
+              clearView()
+              setTab(tab === 'stats' ? null : 'stats')
+            }}
+          >
+            <Icon name="gear" className="size-6" />
+          </button>
         </header>
 
-        <div className="stage relative grid place-items-center max-lg:aspect-[960/600] max-lg:max-h-[52dvh] lg:min-h-0 lg:flex-1">
-          <canvas
-            ref={canvas}
-            tabIndex={0}
-            role="application"
-            aria-label="Campo de batalla. Flechas para recorrer los solares, Enter para construir la torre elegida."
-            className={`touch-manipulation rounded-md ${view.placing ? 'cursor-crosshair' : 'cursor-pointer'}`}
-            onPointerUp={onTap}
-            onPointerMove={(e) => {
-              if (e.pointerType === 'mouse') view.hover = nearest(SLOTS, pointOnMap(e), 38)
-            }}
-            onPointerLeave={() => (view.hover = null)}
-            onKeyDown={(e) => {
-              const dir = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
-              if (dir) {
-                e.preventDefault()
-                view.selected = ((view.selected ?? (dir > 0 ? -1 : 0)) + dir + SLOTS.length) % SLOTS.length
-                refresh()
-              } else if (e.key === 'Enter' && view.selected !== null && view.placing) pickSlot(view.selected)
-            }}
-          />
-          {!s.towers.length && ui.playing && !game.dialogue.length && (
-            <p className="pointer-events-none absolute top-3 rounded-lg bg-stone/85 px-4 py-2 text-center text-lg">
-              Toca un solar junto al camino y levanta tu primera torre.
+        {/* Everything that hangs under the HUD. */}
+        <div className={`pointer-events-none absolute inset-x-3 top-[calc(3.9rem+env(safe-area-inset-top))] z-10 flex flex-col items-center gap-2 wide:left-25 ${open ? 'wide:right-[calc(min(23rem,46vw)+0.75rem)]' : ''}`}>
+          {boss && (
+            <div role="img" aria-label={`Vida de ${bossName(boss.wave)}`} className="w-full max-w-sm text-center">
+              <p className="outlined font-display text-2xl leading-none font-extrabold">{bossName(boss.wave)}</p>
+              <div className="mt-1 h-4 overflow-hidden rounded-full border-2 border-line bg-line">
+                <div className="h-full rounded-full bg-linear-to-b from-[#ff7a5c] to-[#c21f2f] transition-[width] duration-150" style={{ width: `${Math.max(0, boss.hp / boss.maxHp) * 100}%` }} />
+              </div>
+            </div>
+          )}
+          {buffs.length > 0 && (
+            <p className="flex gap-2">
+              {buffs.map(([k, label]) => <span key={k} className="pill min-h-8 bg-gold text-base text-ember">{label} {Math.ceil(game.buffs[k])} s</span>)}
             </p>
           )}
-          {ui.paused && <p className="pointer-events-none absolute rounded-lg bg-stone/85 px-6 py-3 font-display text-2xl">En pausa</p>}
-          <div role="status" className="pointer-events-none absolute top-2 right-2 grid max-w-[min(20rem,70%)] gap-2">
-            {game.toasts.map((t) => <p key={t.id} className="animate-rise rounded-lg bg-stone/90 px-3 py-2 leading-tight font-bold text-gold">{t.text}</p>)}
-          </div>
-          {ui.playing && !game.ending && !game.decision && (
-            <Dialogue className="z-10 max-lg:fixed max-lg:inset-x-2 max-lg:bottom-2 lg:absolute lg:bottom-3 lg:w-[min(38rem,94%)]" />
+          {view.placing ? (
+            <p className="pill pointer-events-auto animate-rise pr-1 text-base">
+              Toca un solar para {TOWERS[view.placing].name}
+              <button aria-label="Cancelar" className="grid size-10 place-items-center" onClick={close}><Icon name="close" className="size-4" /></button>
+            </p>
+          ) : (
+            ui.playing && !s.towers.length && !open && !game.dialogue.length && <p className="pill animate-rise text-base">Toca un solar y levanta tu primera torre</p>
           )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-          <button className="btn-stone bg-gold text-stone max-sm:w-full" disabled={!callable || ui.paused} onClick={nextWave}>
-            {game.fighting ? 'Adelantar oleada' : `Llamar oleada ${s.wave}`}
-            {callable && <span className="font-medium"> +{fmt(sim.callBonus(game))} oro</span>}
-          </button>
-          <div role="group" aria-label="Velocidad" className="flex gap-1">
-            {[1, 2, 3].map((n) => (
-              <button key={n} aria-pressed={s.speed === n} onClick={setSpeed(n)} className={`btn-stone ${s.speed === n ? 'bg-bone text-stone' : ''}`}>x{n}</button>
-            ))}
+          {ui.paused && <p className="outlined font-display text-5xl font-extrabold">En pausa</p>}
+          <div role="status" className="grid justify-items-center gap-1.5">
+            {game.toasts.map((t) => <p key={t.id} className="pill animate-rise py-2 text-center text-base text-gold">{t.text}</p>)}
           </div>
-          <button className="btn-stone" onClick={togglePause}>{ui.paused ? 'Seguir' : 'Pausar'}</button>
-          <button className="btn-stone" onClick={toggleMute}>{s.audioPrefs.muted ? 'Con sonido' : 'Silenciar'}</button>
-          <p className="min-w-0 flex-1 text-sm leading-tight text-bone/75 max-sm:hidden">
-            {!game.fighting && s.towers.length > 0 && `Empieza en ${Math.ceil(game.timer)} s. `}
-            {game.fighting ? 'Después: ' : 'Viene: '}
-            {foes}
-          </p>
         </div>
-      </main>
 
-      <aside inert={!ui.playing} className={`flex min-h-0 flex-col bg-panel text-ink transition-colors duration-1000 lg:w-[26rem] ${open ? 'max-lg:flex-1' : ''}`}>
-        <nav role="tablist" aria-label="Paneles" className="flex shrink-0 overflow-x-auto border-b-2 border-rule">
-          {TABS.map(([id, label]) => {
-            const on = tab === id && open
-            return (
-              <button
-                key={id}
-                role="tab"
-                aria-selected={on}
-                // On small screens the active tab folds the panel away; on desktop it is always open.
-                onClick={() => {
-                  setOpen(!on || innerWidth >= 1024)
-                  setTab(id)
-                }}
-                className={`min-h-11 flex-1 px-2 font-bold whitespace-nowrap ${on ? 'bg-accent text-on-accent' : 'hover:bg-card'}`}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col">
+          <div ref={tools} className={`flex items-end justify-between gap-2 p-2 *:pointer-events-auto wide:pl-24 ${open ? 'invisible *:pointer-events-none! wide:visible' : ''}`}>
+            <Scouts />
+            <button className="key min-h-11 min-w-14 bg-card px-3 text-lg wide:mr-auto" aria-label={`Velocidad ×${s.speed}. Cambiar`} onClick={setSpeed((s.speed % 3) + 1)}>
+              ×{s.speed}
+            </button>
+          </div>
+
+          {open && (
+            <section
+              ref={sheet}
+              key={tab}
+              aria-label={PANELS[tab].title}
+              className="pointer-events-auto flex max-h-[56dvh] animate-sheet flex-col rounded-t-3xl border-t-2 border-line bg-panel shadow-[inset_0_2px_0_#ffffff24,0_-10px_30px_#0007] tall:-mb-4 wide:fixed wide:inset-y-0 wide:right-0 wide:max-h-none wide:w-[min(23rem,46vw)] wide:rounded-none wide:rounded-l-3xl wide:border-l-2"
+            >
+              {/* Drag the header down to dismiss, like any phone sheet. */}
+              <div
+                className="flex touch-none items-center gap-3 px-4 pt-3 pb-1"
+                onPointerDown={(e) => (swipe.current = e.clientY)}
+                onPointerUp={(e) => e.clientY - swipe.current > 32 && close()}
               >
-                {label}
-              </button>
-            )
-          })}
-        </nav>
-        {open && <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto p-4 leading-snug max-lg:pb-52"><Panel ask={setAsk} /></div>}
-      </aside>
+                <h2 className="flex-1 font-display text-3xl leading-none font-extrabold">
+                  {tower ? towerName(tower) : PANELS[tab].title}
+                </h2>
+                {tower && <span className="rounded-lg bg-line px-2 py-1 font-extrabold text-gold">Nv. {tower.level}</span>}
+                <button className="-mr-2 grid size-11 place-items-center text-soft" aria-label="Cerrar" onClick={close}><Icon name="close" /></button>
+              </div>
+              <div className="no-bar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-14 leading-snug wide:pb-6">
+                {(() => {
+                  const { Panel } = PANELS[tab]
+                  return <Panel ask={setAsk} close={close} />
+                })()}
+              </div>
+            </section>
+          )}
+
+          <nav
+            ref={dock}
+            aria-label="Menú"
+            className="pointer-events-auto relative grid grid-cols-[1fr_1fr_6rem_1fr_1fr] items-end border-t-2 border-line bg-panel px-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] shadow-[inset_0_2px_0_#ffffff24] wide:fixed wide:inset-y-0 wide:left-0 wide:flex wide:w-22 wide:flex-col wide:items-stretch wide:justify-center wide:gap-1 wide:border-t-0 wide:border-r-2 wide:pl-[env(safe-area-inset-left)]"
+          >
+            {dockItem({ id: 'build', icon: 'build', label: 'Construir' })}
+            {dockItem({ id: 'guild', icon: 'guild', label: 'Gremio', news: canBuy(GUILD, s.guild, s.gold) })}
+            <WaveButton />
+            {dockItem({ id: 'story', icon: 'story', label: 'Crónica', news: narrative.endings.some((e) => !s.endingsUnlocked.includes(e.id) && endingReady(e, s)) })}
+            {dockItem({ id: 'prestige', icon: 'astral', label: 'Astral', news: sim.prestigeGain(game) > 0 || canBuy(ASTRAL, s.astral, s.fragments) })}
+          </nav>
+        </div>
+
+        {ui.playing && !game.ending && !game.decision && (
+          <Dialogue
+            className={`absolute inset-x-2 z-20 mx-auto max-w-lg wide:top-auto wide:right-auto wide:bottom-16 wide:left-26 wide:w-[min(32rem,calc(54vw-7.5rem))] ${
+              open ? 'top-[calc(4rem+env(safe-area-inset-top))]' : 'bottom-[calc(8.6rem+env(safe-area-inset-bottom))]'
+            }`}
+          />
+        )}
+      </div>
 
       {DEBUG && ui.playing && <DebugPanel />}
       {!ui.playing && <Title />}
@@ -202,12 +283,70 @@ export function App() {
   )
 }
 
-const Stat = ({ label, value, className = '' }: { label: string; value: string; className?: string }) => (
-  <p className="leading-tight">
-    <span className="text-sm text-bone/70">{label} </span>
-    <strong className={`text-xl ${className}`}>{value}</strong>
+const Stat = ({ icon, label, value, className = '' }: { icon: IconName; label: string; value: string; className?: string }) => (
+  <p className={`pill ${className}`}>
+    <Icon name={icon} />
+    <span className="sr-only">{label} </span>
+    {value}
   </p>
 )
+
+/** A plain function, not a component: its buttons must keep their identity between renders. */
+const dockTab = ({ icon, label, news, on, onClick }: { icon: IconName; label: string; news: boolean; on: boolean; onClick: () => void }): ReactNode => (
+  <button
+    aria-expanded={on}
+    onClick={onClick}
+    className={`relative grid min-h-15 content-center justify-items-center gap-0.5 rounded-xl text-sm leading-none font-bold transition-colors ${on ? 'text-gold' : 'text-soft hover:text-bone'}`}
+  >
+    <span className="relative">
+      <Icon name={icon} className={`size-7 transition-transform ${on ? '-translate-y-0.5 scale-115' : ''}`} />
+      {news && <span className="absolute -top-0.5 -right-1.5 size-3 rounded-full border-2 border-panel bg-gold"><span className="sr-only">Hay novedades</span></span>}
+    </span>
+    {label}
+  </button>
+)
+
+/** The seal in the middle of the dock: calls the wave, and its ring shows what is left. */
+function WaveButton() {
+  const s = game.save
+  const callable = sim.canCallWave(game) && !ui.paused
+  const total = waveGroups(s.wave).reduce((n, g) => n + g.count, 0)
+  const left = game.fighting ? (game.queue.length + game.enemies.length) / total : s.towers.length ? game.timer / sim.WAVE_PAUSE : 1
+  return (
+    <button
+      disabled={!callable}
+      onClick={nextWave}
+      aria-label={callable ? `${game.fighting ? 'Adelantar la próxima oleada' : `Llamar la oleada ${s.wave}`}, más ${fmt(sim.callBonus(game))} de oro` : `Oleada ${s.wave} en curso`}
+      style={{ '--left': `${Math.min(1, left) * 360}deg` } as CSSProperties}
+      className={`group relative -mt-9 mb-1 grid size-24 place-items-center justify-self-center rounded-full border-2 border-line bg-[conic-gradient(var(--color-gold)_var(--left),var(--line)_0)] shadow-[0_5px_14px_#0009] transition-transform enabled:active:scale-95 wide:my-3 wide:size-20 wide:self-center ${callable && !game.fighting ? 'animate-beckon' : ''}`}
+    >
+      <span className="absolute inset-1.5 grid content-center justify-items-center rounded-full border-2 border-line bg-accent text-on-accent shadow-[inset_0_3px_0_#ffffff45,inset_0_-6px_0_#0000003d] group-disabled:bg-card group-disabled:text-soft">
+        <span className="text-sm leading-none font-bold">Oleada</span>
+        <span className="font-display text-4xl leading-none font-extrabold wide:text-3xl">{s.wave}</span>
+      </span>
+      {callable && (
+        <span className="absolute -bottom-1.5 inline-flex items-center gap-1 rounded-full border-2 border-line bg-gold px-2 text-sm leading-5 font-extrabold text-ember">
+          <Icon name={game.fighting ? 'skip' : 'play'} className="size-3" />+{fmt(sim.callBonus(game))}
+        </span>
+      )}
+    </button>
+  )
+}
+
+/** Who comes next, as faces instead of a sentence. */
+function Scouts() {
+  const next = game.fighting ? game.save.wave + 1 : game.save.wave
+  return (
+    <ul aria-label={game.fighting ? 'Después vienen' : 'Vienen'} className="pill h-11 gap-2 px-2 py-0">
+      {waveGroups(next).map((f) => (
+        <li key={f.type} className="flex items-center text-base">
+          <img src={enemyIcon(f.type, next)} alt={f.type === 'boss' ? bossName(next) : ENEMIES[f.type].name} className="size-9" />
+          {f.type !== 'boss' && `×${f.count}`}
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 function Title() {
   const begin = () => {
@@ -215,14 +354,15 @@ function Title() {
     play()
   }
   return (
-    <div className="fixed inset-0 z-30 grid place-items-center bg-linear-to-t from-stone via-stone/90 to-stone/60 p-6 text-center">
-      <div className="animate-rise max-w-xl">
-        <h1 className="font-display text-6xl tracking-tight text-gold sm:text-8xl">Spellkeep</h1>
-        <p className="mx-auto mt-3 max-w-md text-xl leading-snug text-balance">
-          Eres el último de los constructores. Defiende el reino con piedra, después con pólvora, y decide qué hacer cuando vuelva la magia.
-        </p>
-        <button autoFocus className="btn mt-7 min-h-13 px-10 text-xl" onClick={begin}>{hasProgress() ? 'Continuar' : 'Tomar el mando'}</button>
-        <p className="mt-4 text-bone/75">Con voces y sonido. {TOWER_IDS.length} torres, {narrative.endings.length} finales.</p>
+    <div className="absolute inset-0 z-30 flex flex-col items-center justify-between bg-linear-to-t from-line via-line/35 to-line/80 px-6 pt-[calc(14dvh+env(safe-area-inset-top))] pb-[calc(9dvh+env(safe-area-inset-bottom))] text-center wide:pt-[8dvh] wide:pb-[6dvh]">
+      <div className="animate-rise">
+        <h1 className="outlined font-display text-[min(23vw,8.5rem)] leading-[0.8] font-extrabold text-gold [@media(max-height:480px)]:text-7xl">Spellkeep</h1>
+        <p className="outlined mt-4 text-2xl font-extrabold">De acero a arcano</p>
+      </div>
+      <div className="w-full max-w-sm animate-rise">
+        <p className="mb-5 text-xl leading-snug text-balance">Eres el último de los constructores. Defiende el reino y decide qué hacer cuando vuelva la magia.</p>
+        <button autoFocus className="btn-gold min-h-16 w-full text-2xl" onClick={begin}>{hasProgress() ? 'Continuar' : 'Jugar'}</button>
+        <p className="mt-3 text-soft">{TOWER_IDS.length} torres, {narrative.endings.length} finales. Con voces.</p>
       </div>
     </div>
   )

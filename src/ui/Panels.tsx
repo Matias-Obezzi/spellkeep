@@ -9,14 +9,18 @@ import { fmt, fmtTime } from '../game/format.ts'
 import { act, game, replaceSave, ui } from '../game/loop.ts'
 import * as sim from '../game/sim.ts'
 import { exportSave, importSave, newSave, type Tower } from '../game/state.ts'
+import { Cost, Icon, type IconName } from './Icon.tsx'
 import type { Ask } from './Modals.tsx'
 
-type AskFn = (a: Ask) => void
-const H3 = ({ children }: { children: string }) => <h3 className="mt-5 mb-2 font-display text-lg leading-tight first:mt-0">{children}</h3>
+interface PanelProps {
+  ask: (a: Ask) => void
+  close: () => void
+}
+const H3 = ({ children }: { children: string }) => <h3 className="mt-6 mb-2 font-display text-2xl leading-none font-extrabold first:mt-0">{children}</h3>
 const Rows = ({ rows, className = '' }: { rows: [string, string][]; className?: string }) => (
   <dl className={className}>
     {rows.map(([k, v]) => (
-      <div key={k} className="flex justify-between gap-2 border-b border-rule py-1">
+      <div key={k} className="flex justify-between gap-2 border-b border-rule/60 py-1.5">
         <dt className="text-soft">{k}</dt>
         <dd className="text-right font-bold">{v}</dd>
       </div>
@@ -40,114 +44,122 @@ function traits(a: Attack) {
 }
 
 // --- Build ---
-export function BuildPanel({ ask }: { ask: AskFn }) {
+export function BuildPanel(props: PanelProps) {
   const { selected } = ui.view
   const tower = selected === null ? undefined : sim.towerAt(game.save, selected)
-  return tower ? <TowerCard t={tower} ask={ask} /> : <Shop />
+  return tower ? <TowerCard t={tower} {...props} /> : <Shop {...props} />
 }
 
-function Shop() {
+/** A tray of cards you flick through, so the map stays in sight. */
+function Shop({ close }: PanelProps) {
   const s = game.save
   const m = sim.getMods(game)
-  const { selected, placing } = ui.view
+  const { selected } = ui.view
   const next = TOWER_IDS.find((id) => !sim.isUnlocked(s, id))
+  const card = 'tall:w-40 tall:shrink-0 tall:snap-start flex tall:flex-col items-center gap-x-3 p-2 text-center wide:text-left'
   return (
-    <>
-      <p className="mb-3 text-soft">
-        {placing
-          ? `Elige un solar libre para ${TOWERS[placing].name}.`
-          : selected === null
-            ? 'Elige una torre y luego un solar, o al revés.'
-            : 'Solar elegido. ¿Qué construimos?'}
-      </p>
-      <ul className="grid gap-2">
-        {TOWER_IDS.filter((id) => sim.isUnlocked(s, id)).map((id) => {
-          const def = TOWERS[id]
-          const cost = sim.buildCost(s, id, m)
-          const on = placing === id
-          return (
-            <li key={id}>
-              <button
-                aria-pressed={on}
-                disabled={s.gold < cost && !on}
-                onClick={act(() => {
-                  if (selected !== null) sim.build(game, selected, id)
-                  else ui.view.placing = on ? null : id
-                })}
-                className={`flex w-full items-center gap-3 rounded-lg border-2 bg-card p-2 text-left transition-colors enabled:hover:border-accent disabled:opacity-55 ${on ? 'border-accent' : 'border-rule'}`}
-              >
-                <img src={towerIcon(id)} alt="" className="size-14 shrink-0" />
-                <span className="min-w-0 flex-1 leading-tight">
-                  <span className="flex justify-between gap-2 font-bold">
-                    <span className="text-lg">{def.name}</span>
-                    <span className="whitespace-nowrap">{fmt(cost)} oro</span>
-                  </span>
-                  <span className="text-soft">{def.desc}</span>
-                </span>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
+    <ul className="no-bar gap-2 tall:-mx-4 tall:flex tall:snap-x tall:scroll-px-4 tall:overflow-x-auto tall:px-4 tall:pb-1 wide:grid">
+      {TOWER_IDS.filter((id) => sim.isUnlocked(s, id)).map((id) => {
+        const cost = sim.buildCost(s, id, m)
+        return (
+          <li key={id} className="contents">
+            <button
+              disabled={s.gold < cost}
+              onClick={() => {
+                if (selected === null) act(() => (ui.view.placing = id))()
+                else {
+                  sim.build(game, selected, id)
+                  close()
+                }
+              }}
+              className={`key bg-card ${card}`}
+            >
+              <img src={towerIcon(id)} alt="" className="size-18 shrink-0 drop-shadow-[0_3px_3px_#0007]" />
+              <span className="flex min-w-0 flex-1 flex-col self-stretch">
+                <span className="text-lg leading-tight">{TOWERS[id].name}</span>
+                <span className="mb-1.5 flex-1 text-sm leading-tight font-medium text-soft">{TOWERS[id].desc}</span>
+                <Cost value={fmt(cost)} className="self-center text-lg text-gold wide:self-start" />
+              </span>
+            </button>
+          </li>
+        )
+      })}
       {next && (
-        <p className="mt-3 text-soft">
-          Próximo plano: <strong className="text-ink">{TOWERS[next].name}</strong>, en la oleada {TOWERS[next].unlockWave}.
-        </p>
+        <li className={`${card} justify-center rounded-xl border-2 border-dashed border-rule text-soft`}>
+          <Icon name="lock" className="size-8" />
+          <span className="leading-tight">
+            <span className="block font-bold text-bone">{TOWERS[next].name}</span>
+            Oleada {TOWERS[next].unlockWave}
+          </span>
+        </li>
       )}
-    </>
+    </ul>
   )
 }
 
-function TowerCard({ t, ask }: { t: Tower; ask: AskFn }) {
+const Chip = ({ icon, label, value }: { icon: IconName; label: string; value: string }) => (
+  <div className="tile flex flex-col items-center py-1.5 leading-tight">
+    <dt className="flex items-center gap-1 text-sm text-soft"><Icon name={icon} className="size-3.5" />{label}</dt>
+    <dd className="text-xl font-extrabold">{value}</dd>
+  </div>
+)
+
+function TowerCard({ t, ask, close }: PanelProps & { t: Tower }) {
   const s = game.save
   const m = sim.getMods(game)
   const def = TOWERS[t.type]
   const branch = t.branch === null ? null : def.branches[t.branch]
   const a = sim.towerStats(t, m)
   const mut = sim.mutationPlan(s, t, m)
+  const step = (t.level % 10) / 10
   return (
     <>
       <div className="flex items-center gap-3">
-        <img src={towerIcon(t.type, t.branch)} alt="" className="size-20 shrink-0 rounded-lg border-2 border-rule bg-card" />
-        <div className="min-w-0 flex-1 leading-tight">
-          <h3 className="font-display text-xl">{(branch ?? def).name}</h3>
-          <p className="text-soft">Nivel {t.level}. {(branch ?? def).desc}</p>
+        <img src={towerIcon(t.type, t.branch)} alt="" className="size-20 shrink-0 drop-shadow-[0_3px_3px_#0007]" />
+        <div className="min-w-0 flex-1">
+          <p className="leading-tight">{(branch ?? def).desc}</p>
+          <p className="mt-1 leading-tight text-soft">
+            {KIND[a.kind]}, {ELEMENT[a.element]}{traits(a) && `. ${traits(a)[0].toUpperCase()}${traits(a).slice(1)}`}.
+          </p>
         </div>
       </div>
-      <Rows
-        className="mt-3 grid grid-cols-2 gap-x-4"
-        rows={[['Daño', fmt(a.dmg)], ['Golpes/s', a.rate.toFixed(2)], ['Rango', String(Math.round(a.range))], [KIND[a.kind], ELEMENT[a.element]]]}
-      />
-      {traits(a) && <p className="mt-1 text-soft first-letter:uppercase">{traits(a)}.</p>}
+      <dl className="mt-3 grid grid-cols-3 gap-2">
+        <Chip icon="damage" label="Daño" value={fmt(a.dmg)} />
+        <Chip icon="rate" label="Por seg." value={a.rate.toFixed(2)} />
+        <Chip icon="range" label="Rango" value={String(Math.round(a.range))} />
+      </dl>
 
-      <H3>Mejorar</H3>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="mt-3 grid grid-cols-3 gap-2">
         {[1, 10, Infinity].map((n) => {
           const p = sim.upgradePlan(t, m, n, s.gold)
           return (
-            <button key={n} className="btn leading-tight" disabled={s.gold < p.cost} onClick={act(() => sim.upgrade(game, t.slot, n))}>
-              <span className="block">{n === Infinity ? `Máx. +${p.levels}` : `+${p.levels}`}</span>
-              <span className="block text-sm font-medium">{fmt(p.cost)} oro</span>
+            <button key={n} className="btn-gold px-1 leading-tight" disabled={s.gold < p.cost} onClick={act(() => sim.upgrade(game, t.slot, n))}>
+              <span className="flex items-center justify-center gap-1 text-lg"><Icon name="up" className="size-4" />{n === Infinity ? `Máx. ${p.levels}` : p.levels}</span>
+              <Cost value={fmt(p.cost)} className="font-bold" />
             </button>
           )
         })}
       </div>
-      <p className="mt-1 text-sm text-soft">Cada 10 niveles el daño salta ×1.6. Próximo salto: nivel {t.level + 10 - (t.level % 10)}.</p>
+      <div className="mt-2 flex items-center gap-2 text-sm text-soft">
+        <div className="h-2.5 flex-1 overflow-hidden rounded-full border-2 border-line bg-line"><div className="h-full bg-gold" style={{ width: `${step * 100}%` }} /></div>
+        Nivel {t.level + 10 - (t.level % 10)}: daño ×1.6
+      </div>
 
       {!branch && (
         <>
           <H3>Especialización</H3>
           <p className="mb-2 text-soft">{t.level < BRANCH_LEVEL ? `Se elige al nivel ${BRANCH_LEVEL}` : 'Elige una'}. Es definitiva.</p>
-          <div className="grid gap-2">
+          <div className="grid grid-cols-2 gap-2">
             {def.branches.map((b, i) => (
               <button
                 key={b.id}
                 disabled={t.level < BRANCH_LEVEL}
                 onClick={act(() => sim.chooseBranch(game, t.slot, i as 0 | 1))}
-                className="rounded-lg border-2 border-rule bg-card p-2 text-left leading-tight transition-colors enabled:hover:border-accent disabled:opacity-55"
+                className="key flex flex-col items-center bg-card p-2 pb-3 text-center leading-tight"
               >
-                <span className="block text-lg font-bold">{b.name}</span>
-                <span className="text-soft">{b.desc}</span>
+                <img src={towerIcon(t.type, i as 0 | 1)} alt="" className="size-14" />
+                <span className="text-lg leading-tight">{b.name}</span>
+                <span className="text-sm font-medium text-soft">{b.desc}</span>
               </button>
             ))}
           </div>
@@ -157,36 +169,35 @@ function TowerCard({ t, ask }: { t: Tower; ask: AskFn }) {
         <>
           <H3>Mutación arcana</H3>
           <button
-            className="flex w-full items-center gap-3 rounded-lg border-2 border-accent bg-card p-2 text-left leading-tight disabled:opacity-55"
+            className="btn flex w-full items-center gap-3 px-2 text-left leading-tight"
             disabled={s.gold < mut.pays}
             onClick={act(() => sim.mutate(game, t.slot))}
           >
-            <img src={towerIcon(mut.to)} alt="" className="size-14 shrink-0" />
-            <span>
-              <span className="block text-lg font-bold">{TOWERS[mut.to].name}, nivel {mut.level}</span>
-              <span className="text-soft">
-                Reinvierte el 125% de lo gastado. {mut.pays ? `Pagas ${fmt(mut.pays)} de oro.` : 'Sin costo extra.'} Pierde la especialización.
-              </span>
+            <img src={towerIcon(mut.to)} alt="" className="size-16 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-xl">{TOWERS[mut.to].name}, nivel {mut.level}</span>
+              <span className="text-sm font-medium">Reinvierte el 125% de lo gastado. Pierde la especialización.</span>
             </span>
+            {mut.pays ? <Cost value={fmt(mut.pays)} /> : 'Gratis'}
           </button>
         </>
       )}
-      <div className="mt-5 flex justify-between gap-2">
-        <button className="btn-line" onClick={act(() => (ui.view.selected = null))}>Volver</button>
-        <button
-          className="btn-line"
-          onClick={() =>
-            ask({
-              title: `¿Vender ${def.name}?`,
-              body: `Recuperas ${fmt(sim.sellValue(t))} de oro, el 70% de lo invertido.`,
-              yes: 'Vender',
-              onYes: () => void sim.sell(game, t.slot),
-            })
-          }
-        >
-          Vender
-        </button>
-      </div>
+      <button
+        className="btn-line mt-6 flex w-full items-center justify-center gap-2"
+        onClick={() =>
+          ask({
+            title: `¿Vender ${def.name}?`,
+            body: `Recuperas ${fmt(sim.sellValue(t))} de oro, el 70% de lo invertido.`,
+            yes: 'Vender',
+            onYes: () => {
+              sim.sell(game, t.slot)
+              close()
+            },
+          })
+        }
+      >
+        Vender por <Cost value={fmt(sim.sellValue(t))} className="text-gold" />
+      </button>
     </>
   )
 }
@@ -196,7 +207,7 @@ function Tree<Id extends string>({ nodes, levels, budget, unit, buy }: {
   nodes: Node<Id>[]
   levels: Partial<Record<Id, number>>
   budget: number
-  unit: string
+  unit: 'oro' | 'fragmentos'
   buy: (id: Id) => void
 }) {
   const branch = (parent?: Id) => {
@@ -211,13 +222,13 @@ function Tree<Id extends string>({ nodes, levels, budget, unit, buy }: {
           const maxed = level >= n.max
           return (
             <li key={n.id}>
-              <div className={`flex items-center gap-2 rounded-lg border border-rule bg-card p-2 leading-tight ${locked ? 'opacity-60' : ''}`}>
+              <div className={`tile flex items-center gap-2 p-2 pl-3 leading-tight ${locked ? 'opacity-60' : ''}`}>
                 <div className="min-w-0 flex-1">
-                  <p className="font-bold">{n.name}{n.max > 1 && <span className="font-medium text-soft"> {level}/{n.max}</span>}</p>
+                  <p className="text-lg leading-tight font-extrabold">{n.name}{n.max > 1 && <span className="text-base font-medium text-soft"> {level}/{n.max}</span>}</p>
                   <p className="text-soft">{locked ? `Requiere ${nodes.find((x) => x.id === n.needs![0])!.name} ${n.needs![1]}` : n.desc}</p>
                 </div>
-                <button aria-label={`Mejorar ${n.name}`} className="btn shrink-0" disabled={locked || maxed || budget < cost} onClick={act(() => buy(n.id))}>
-                  {maxed ? 'Listo' : `${fmt(cost)} ${unit}`}
+                <button aria-label={`Mejorar ${n.name}`} className={`${unit === 'oro' ? 'btn-gold' : 'btn'} min-w-21 shrink-0 px-2`} disabled={locked || maxed || budget < cost} onClick={act(() => buy(n.id))}>
+                  {maxed ? 'Listo' : <Cost value={fmt(cost)} unit={unit} />}
                 </button>
               </div>
               {branch(n.id)}
@@ -234,18 +245,23 @@ export function GuildPanel() {
   const s = game.save
   return (
     <>
-      <H3>Árbol del Gremio</H3>
       <p className="mb-3 text-soft">Mejora todas las torres. Se reinicia al ascender.</p>
       <Tree nodes={GUILD} levels={s.guild} budget={s.gold} unit="oro" buy={(id) => sim.buyGuild(game, id)} />
       <H3>Reliquias</H3>
       <p className="mb-2 text-soft">Salen del cofre de cada jefe. Son permanentes y suben de nivel al repetirse.</p>
-      <ul className="grid gap-1">
+      <ul className="grid grid-cols-2 gap-2">
         {RELICS.map((r) => {
           const l = s.relics[r.id]
           return (
-            <li key={r.id} className={`flex justify-between gap-2 border-b border-rule py-1 ${l ? '' : 'opacity-55'}`}>
-              {l ? <span><strong>{r.name}</strong> <span className="text-soft">{r.desc} por nivel</span></span> : <span>Sin descubrir</span>}
-              {l && <span className="font-bold whitespace-nowrap">Nv. {l}</span>}
+            <li key={r.id} className={l ? 'tile p-2 leading-tight' : 'grid min-h-16 place-items-center rounded-xl border-2 border-dashed border-rule text-soft'}>
+              {l ? (
+                <>
+                  <span className="flex justify-between gap-1 font-extrabold">{r.name}<span className="whitespace-nowrap text-gold">Nv. {l}</span></span>
+                  <span className="text-sm text-soft">{r.desc} por nivel</span>
+                </>
+              ) : (
+                <><Icon name="lock" className="size-6" /><span className="sr-only">Reliquia sin descubrir</span></>
+              )}
             </li>
           )
         })}
@@ -261,7 +277,7 @@ const ACTS = [
   ['Acto III: Arcano y ascensión', 'La magia vuelve desde las ruinas y las torres cambian de forma.'],
 ]
 
-export function ChroniclePanel({ ask }: { ask: AskFn }) {
+export function ChroniclePanel({ ask }: PanelProps) {
   const s = game.save
   const [title, text] = ACTS[actOf(s.wave) - 1]
   const taken = narrative.decisions.filter((d) => s.decisions[d.id])
@@ -280,9 +296,9 @@ export function ChroniclePanel({ ask }: { ask: AskFn }) {
                 <span className={v < 0 ? 'font-bold' : 'text-soft'}>{low}</span>
                 <span className={v > 0 ? 'font-bold' : 'text-soft'}>{high}</span>
               </div>
-              <div className="relative mt-1 h-2 rounded-full bg-rule">
+              <div className="relative mt-1.5 h-2.5 rounded-full bg-line">
                 <div
-                  className="absolute top-1/2 size-4 -translate-1/2 rounded-full border-2 border-panel bg-accent transition-[left]"
+                  className="absolute top-1/2 size-5 -translate-1/2 rounded-full border-2 border-line bg-gold transition-[left]"
                   style={{ left: `${50 + Math.max(-1, Math.min(1, v / 6)) * 47}%` }}
                 />
               </div>
@@ -294,7 +310,7 @@ export function ChroniclePanel({ ask }: { ask: AskFn }) {
       {taken.length ? (
         <ul className="grid gap-1">
           {taken.map((d) => (
-            <li key={d.id} className="border-b border-rule py-1">
+            <li key={d.id} className="border-b border-rule/60 py-1.5">
               <span className="text-soft">{d.title}.</span> {d.options.find((o) => o.id === s.decisions[d.id])!.label}
             </li>
           ))}
@@ -308,19 +324,19 @@ export function ChroniclePanel({ ask }: { ask: AskFn }) {
           const seen = s.endingsUnlocked.includes(e.id)
           const ready = endingReady(e, s)
           return (
-            <li key={e.id} className={`rounded-lg border-2 bg-card p-2 ${ready && !seen ? 'border-accent' : 'border-rule'}`}>
-              <p className="font-bold">{seen || ready ? e.title : `Final ${i + 1}, sin descubrir`}</p>
+            <li key={e.id} className={`tile p-3 ${ready && !seen ? 'border-gold!' : ''}`}>
+              <p className="text-lg leading-tight font-extrabold">{seen || ready ? e.title : `Final ${i + 1}, sin descubrir`}</p>
               {!seen && (
                 <ul className="my-1 text-soft">
-                  {endingChecks(e, s).map((c) => <li key={c.label} className={c.ok ? 'text-good' : ''}>{c.ok ? '✓' : '○'} {c.label}</li>)}
+                  {endingChecks(e, s).map((c) => <li key={c.label} className={`flex items-center gap-1.5 ${c.ok ? 'text-good' : ''}`}><Icon name={c.ok ? 'check' : 'lock'} className="size-3.5" />{c.label}</li>)}
                 </ul>
               )}
               {seen ? (
-                <button className="btn-line mt-1" onClick={act(() => sim.conclude(game, e.id))}>Releer epílogo</button>
+                <button className="btn-line mt-2 w-full" onClick={act(() => sim.conclude(game, e.id))}>Releer epílogo</button>
               ) : (
                 ready && (
                   <button
-                    className="btn mt-1"
+                    className="btn-gold mt-2 w-full"
                     onClick={() =>
                       ask({
                         title: e.title,
@@ -345,22 +361,21 @@ export function ChroniclePanel({ ask }: { ask: AskFn }) {
 // --- Prestige ---
 function Toggle({ label, hint, on, disabled = false, set }: { label: string; hint: string; on: boolean; disabled?: boolean; set: (v: boolean) => void }) {
   return (
-    <label className={`flex items-center justify-between gap-3 border-b border-rule py-2 leading-tight ${disabled ? 'opacity-60' : 'cursor-pointer'}`}>
+    <label className={`flex items-center justify-between gap-3 border-b border-rule/60 py-3 leading-tight ${disabled ? 'opacity-60' : 'cursor-pointer'}`}>
       <span>
         <span className="block font-bold">{label}</span>
         <span className="text-soft">{hint}</span>
       </span>
-      <input type="checkbox" className="size-6 shrink-0 accent-accent" checked={on && !disabled} disabled={disabled} onChange={(e) => act(() => set(e.target.checked))()} />
+      <input type="checkbox" className="size-7 shrink-0 accent-gold" checked={on && !disabled} disabled={disabled} onChange={(e) => act(() => set(e.target.checked))()} />
     </label>
   )
 }
-export function PrestigePanel({ ask }: { ask: AskFn }) {
+export function PrestigePanel({ ask }: PanelProps) {
   const s = game.save
   const gain = sim.prestigeGain(game)
   const autoWave = s.maxWaveEver >= AUTO_WAVE_AT
   return (
     <>
-      <H3>Ascensión</H3>
       <p className="text-soft">
         Vuelve a la oleada 1 a cambio de Fragmentos Astrales. Pierdes oro, torres y Gremio. Conservas reliquias, decisiones y árbol astral.
       </p>
@@ -372,7 +387,7 @@ export function PrestigePanel({ ask }: { ask: AskFn }) {
         )}
       </p>
       <button
-        className="btn w-full"
+        className="btn min-h-14 w-full text-xl"
         disabled={!gain}
         onClick={() =>
           ask({
@@ -389,8 +404,8 @@ export function PrestigePanel({ ask }: { ask: AskFn }) {
         Ascender
       </button>
       <H3>Árbol astral</H3>
-      <p className="mb-3">Tienes <strong>{fmt(s.fragments)}</strong> fragmentos (✦).</p>
-      <Tree nodes={ASTRAL} levels={s.astral} budget={s.fragments} unit="✦" buy={(id) => sim.buyAstral(game, id)} />
+      <p className="mb-3">Tienes <strong>{fmt(s.fragments)}</strong> fragmentos.</p>
+      <Tree nodes={ASTRAL} levels={s.astral} budget={s.fragments} unit="fragmentos" buy={(id) => sim.buyAstral(game, id)} />
       <H3>Automatización</H3>
       <Toggle
         label="Oleada automática"
@@ -412,7 +427,7 @@ export function PrestigePanel({ ask }: { ask: AskFn }) {
 }
 
 // --- Stats and settings ---
-export function StatsPanel({ ask }: { ask: AskFn }) {
+export function StatsPanel({ ask }: PanelProps) {
   const s = game.save
   const [code, setCode] = useState('')
   const [note, setNote] = useState('')
@@ -420,7 +435,7 @@ export function StatsPanel({ ask }: { ask: AskFn }) {
   const volume = (label: string, key: 'sfxVolume' | 'voVolume') => (
     <label className="block">
       {label}
-      <input type="range" min="0" max="1" step="0.05" className="block h-8 w-full accent-accent" value={s.audioPrefs[key]} onChange={(e) => audio({ [key]: +e.target.value })} />
+      <input type="range" min="0" max="1" step="0.05" className="block h-11 w-full accent-gold" value={s.audioPrefs[key]} onChange={(e) => audio({ [key]: +e.target.value })} />
     </label>
   )
   const onExport = async () => {
@@ -458,6 +473,31 @@ export function StatsPanel({ ask }: { ask: AskFn }) {
     })
   return (
     <>
+      <H3>Sonido</H3>
+      <Toggle label="Silenciar todo" hint="Efectos y voces" on={s.audioPrefs.muted} set={(v) => audio({ muted: v })} />
+      <div className="h-3" />
+      {volume('Efectos', 'sfxVolume')}
+      {volume('Voces', 'voVolume')}
+      <Toggle label="Diálogos con voz" hint="Sin voz, los textos avanzan a ritmo de lectura" on={s.audioPrefs.voEnabled} set={(v) => audio({ voEnabled: v })} />
+      <H3>Partida</H3>
+      <p className="mb-2 text-soft">Se guarda sola en este navegador. Exporta un código para llevarla a otro.</p>
+      <button className="btn-line w-full" onClick={onExport}>Exportar</button>
+      <label className="mt-3 block">
+        Código de partida
+        <textarea
+          rows={3}
+          spellCheck={false}
+          className="mt-1 w-full rounded-xl border-2 border-line bg-line/60 p-2 text-base break-all"
+          value={code}
+          onChange={(e) => {
+            setCode(e.target.value)
+            setNote('')
+          }}
+        />
+      </label>
+      <button className="btn-line w-full" disabled={!code.trim()} onClick={onImport}>Importar</button>
+      <p role="status" className="mt-1 min-h-6 font-bold">{note}</p>
+      <button className="btn w-full" onClick={onReset}>Borrar partida</button>
       <H3>Estadísticas</H3>
       <Rows
         rows={[
@@ -475,29 +515,6 @@ export function StatsPanel({ ask }: { ask: AskFn }) {
           ['Tiempo de batalla', fmtTime(s.stats.playTime)],
         ]}
       />
-      <H3>Sonido</H3>
-      {volume('Efectos', 'sfxVolume')}
-      {volume('Voces', 'voVolume')}
-      <Toggle label="Diálogos con voz" hint="Sin voz, los textos avanzan a ritmo de lectura" on={s.audioPrefs.voEnabled} set={(v) => audio({ voEnabled: v })} />
-      <H3>Partida</H3>
-      <p className="mb-2 text-soft">Se guarda sola en este navegador. Exporta un código para llevarla a otro.</p>
-      <button className="btn-line w-full" onClick={onExport}>Exportar</button>
-      <label className="mt-3 block">
-        Código de partida
-        <textarea
-          rows={3}
-          spellCheck={false}
-          className="mt-1 w-full rounded-md border border-rule bg-card p-2 text-sm break-all"
-          value={code}
-          onChange={(e) => {
-            setCode(e.target.value)
-            setNote('')
-          }}
-        />
-      </label>
-      <button className="btn-line w-full" disabled={!code.trim()} onClick={onImport}>Importar</button>
-      <p role="status" className="mt-1 min-h-6 font-bold">{note}</p>
-      <button className="btn w-full" onClick={onReset}>Borrar partida</button>
     </>
   )
 }

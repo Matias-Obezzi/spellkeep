@@ -25,12 +25,12 @@ function takeRoute(id: string) {
   }
 }
 
-const Btn = ({ label, run }: { label: string; run: () => unknown }) => <button className="btn-stone text-left" onClick={act(run)}>{label}</button>
+const Btn = ({ label, run }: { label: string; run: () => unknown }) => <button className="key min-h-10 bg-card px-2 text-left" onClick={act(run)}>{label}</button>
 
 /** Only with ?debug=1, which also uses a separate save slot. */
 export function DebugPanel() {
   return (
-    <details className="fixed top-14 left-2 z-20 max-w-64 rounded-lg bg-stone-2/95 p-2 text-sm shadow-xl">
+    <details className="fixed top-16 right-2 z-20 max-h-[70dvh] max-w-64 overflow-y-auto rounded-xl border-2 border-line bg-panel p-2 text-sm">
       <summary className="cursor-pointer font-bold text-gold">Debug</summary>
       <div className="mt-2 flex flex-wrap gap-1">
         <Btn label="Oro" run={() => (game.save.gold = Math.max(1e6, game.save.gold * 100))} />

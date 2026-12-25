@@ -1,8 +1,10 @@
 # Spellkeep
 
-Tower defense incremental para el navegador. Empiezas con arqueros y empalizadas, sigues con pólvora y terminas con obeliscos y portales de meteoritos. Seis decisiones cambian el mapa, los diálogos y cuál de los cinco finales puedes alcanzar.
+Tower defense incremental para el teléfono, que también se juega en PC. Empiezas con arqueros y empalizadas, sigues con pólvora y terminas con obeliscos y portales de meteoritos. Seis decisiones cambian el mapa, los diálogos y cuál de los cinco finales puedes alcanzar.
 
 **Jugar:** https://matias-obezzi.github.io/spellkeep/
+
+Está pensado para jugar en vertical y con el pulgar. Para tenerlo como app, ábrelo en el teléfono y elige "Agregar a pantalla de inicio". Necesita conexión para abrir.
 
 ## Desarrollo
 
@@ -27,6 +29,8 @@ Usa Vite, React, TypeScript y Tailwind CSS. El motor (`src/game/sim.ts`) no depe
 
 ## Controles
 
+En el teléfono, toca un solar para construir o una torre para mejorarla. El sello central llama la oleada y los paneles se cierran deslizando hacia abajo. En PC el menú pasa al costado y hay atajos:
+
 | Tecla | Acción |
 | --- | --- |
 | Espacio | Llamar la siguiente oleada (paga oro extra) |
@@ -44,9 +48,9 @@ Las voces son archivos MP3 generados sin conexión con motores gratuitos, sin cl
 | Capitana Mara | [Piper](https://github.com/OHF-Voice/piper1-gpl) | `es_AR-daniela-high` |
 | Maestro Bram | Piper | `es_ES-davefx-medium` |
 | Archimaga Lyra | [Kokoro](https://github.com/thewh1teagle/kokoro-onnx) | `ef_dora` |
-| Tomás | `speechSynthesis` del navegador | la mejor voz en español disponible |
+| Tomás | Kokoro | `em_alex` |
 
-Tomás habla con el navegador porque lee números de tu partida, que no se pueden grabar de antemano. Si falta un MP3, el juego usa `speechSynthesis`. Si tampoco hay una voz en español, el diálogo sigue solo con texto.
+Si falta un MP3, el juego usa `speechSynthesis` y busca una voz en español del género de cada personaje. Si no hay ninguna voz en español, el diálogo sigue solo con texto.
 
 Para regenerarlas necesitas Python y `ffmpeg`. La primera vez se descargan unos 520 MB de modelos a `.voices-cache/`.
 
@@ -84,7 +88,7 @@ La pestaña Crónica muestra los requisitos de cada ruta y cuáles cumples.
 
 ## Partida guardada
 
-Se guarda en `localStorage` cada 7 segundos y al cerrar. En Estadísticas puedes exportarla como código base64, importarla en otro navegador o borrarla. El progreso offline cuenta hasta 8 horas.
+Se guarda en `localStorage` cada 7 segundos y al cerrar. En el engranaje puedes exportarla como código base64, importarla en otro navegador o borrarla. El progreso offline cuenta hasta 8 horas.
 
 ## Despliegue
 
@@ -95,4 +99,4 @@ Cada push a `main` corre los tests y publica en GitHub Pages (`.github/workflows
 - Voz `es_AR-daniela-high`: entrenada con [OpenSLR 61](https://www.openslr.org/61/), CC BY-SA 4.0.
 - Voz `es_ES-davefx-medium`: datos CC0.
 - Kokoro-82M: Apache 2.0.
-- Tipografías Cinzel y Alegreya Sans: SIL Open Font License.
+- Tipografías Grenze Gotisch y Alegreya Sans: SIL Open Font License.
