@@ -10,6 +10,7 @@ import {
 import { fmt, fmtTime } from '../game/format.ts'
 import { act, game, noView, replaceSave, ui } from '../game/loop.ts'
 import { eventOf } from '../game/events.ts'
+import { comingUp, isOpen } from '../game/guide.ts'
 import { FEATS, FEAT_IDS, isReady, missionDone, missionOf } from '../game/goals.ts'
 import * as sim from '../game/sim.ts'
 import { SKINS, SKIN_IDS } from '../game/skins.ts'
@@ -336,6 +337,7 @@ export function GuildPanel() {
   const known = TOWER_IDS.filter((id) => s.mastery[id]).sort((a, b) => s.mastery[b]! - s.mastery[a]!)
   return (
     <>
+      {s.maxWaveEver >= 8 && <>
       <H3>Héroe</H3>
       <ul className="grid grid-cols-4 gap-2">
         {HERO_IDS.map((id) => {
@@ -354,10 +356,11 @@ export function GuildPanel() {
         })}
       </ul>
       <p className="mt-2 text-soft">{hero ? `${HEROES[hero].desc}. Pelea con la fuerza de tu mejor torre: toca su retrato, junto a la velocidad, y luego a dónde va.` : 'Uno de ellos bajará a pelear donde lo mandes.'}</p>
+      </>}
       <H3>Mejoras</H3>
       <p className="mb-3 text-soft">Mejora todas las torres. Se reinicia al ascender.</p>
       <Tree nodes={GUILD} levels={s.guild} budget={s.gold} unit="oro" buy={(id) => sim.buyGuild(game, id)} />
-      {!s.daily && <>
+      {!s.daily && s.maxWaveEver >= 5 && <>
       <H3>Maestría</H3>
       <p className="mb-2 text-soft">Cada tipo de torre aprende con lo que derrota y con cada oleada que resiste. Es permanente: +{MASTERY_DMG * 100}% de daño por nivel, hasta {MASTERY_MAX}.</p>
       {known.length > 0 ? (
@@ -371,6 +374,7 @@ export function GuildPanel() {
         </ul>
       ) : <p className="tile p-3">Todavía ninguna torre peleó.</p>}
       </>}
+      {s.maxWaveEver >= 9 && <>
       <H3>Reliquias</H3>
       <p className="mb-2 text-soft">Salen del cofre de cada jefe. Son permanentes y suben de nivel al repetirse.</p>
       <ul className="grid grid-cols-2 gap-2">
@@ -390,6 +394,7 @@ export function GuildPanel() {
           )
         })}
       </ul>
+      </>}
     </>
   )
 }
@@ -405,13 +410,14 @@ const STORY_VIEWS = { missions: 'Misiones', feats: 'Logros', story: 'Historia' }
 
 export function ChroniclePanel(props: PanelProps) {
   const s = game.save
+  const next = comingUp(s)
   // An ending within reach is the reason to come here.
   const [view, setView] = useState<keyof typeof STORY_VIEWS>(() =>
     narrative.endings.some((e) => !s.endingsUnlocked.includes(e.id) && endingReady(e, s)) && !s.event && !s.missions.some((m) => isReady(s, m)) ? 'story' : 'missions')
   return (
     <>
       <Tabs views={STORY_VIEWS} view={view} set={setView} />
-      {view === 'missions' && <><DailyCard /><Missions /></>}
+      {view === 'missions' && <>{next && <p className="mb-3 leading-snug">En la oleada <strong>{next.wave}</strong> llega: <strong>{next.what}</strong>.</p>}{isOpen(s, 'daily') && <DailyCard />}<Missions /></>}
       {view === 'feats' && <Feats />}
       {view === 'story' && <Story {...props} />}
     </>

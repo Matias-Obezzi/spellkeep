@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { playFx, setAudioPrefs, setMood, stopVoice } from './audio.ts'
 import { actOf, fieldOf } from './content.ts'
 import { dailyPrize, newDaily, today } from './daily.ts'
+import { currentLesson, lessonOf, type LessonId } from './guide.ts'
 import type { Renderer, View } from './render.ts'
 import { applyOffline, createGame, openOffer, say, step, toast, type Game } from './sim.ts'
 import { SAVE_KEY, newSave, parseSave, type Save } from './state.ts'
@@ -28,6 +29,8 @@ export const ui = {
   snubbed: false,
   /** How the daily run that just ended went. */
   result: null as null | { fragments: number; best: number; before: number },
+  /** What the guide is teaching right now. */
+  lesson: null as LessonId | null,
   offline: null as null | (ReturnType<typeof applyOffline> & { away: number }),
 }
 
@@ -191,13 +194,14 @@ export function startLoop(renderer: Renderer): () => void {
     renderer.consume(game)
     playFx(game.fx)
     game.fx.length = 0
-    renderer.draw(game, dt, ui.view)
+    renderer.draw(game, dt, ui.view, ui.lesson ? lessonOf(ui.lesson).slot?.(game.save) : undefined)
     if (now >= uiAt) {
       uiAt = now + UI_MS
       const calm = !ui.playing || ui.paused || !game.fighting || game.summary
       setMood({ act: actOf(game.save.wave), level: calm ? 0 : game.enemies.some((e) => e.type === 'boss') ? 2 : 1 })
       const live = game.toasts.filter((t) => t.until > Date.now())
       if (live.length !== game.toasts.length) game.toasts = live
+      ui.lesson = ui.playing && !game.dialogue.length ? currentLesson(game) : null
       refresh()
     }
     if (now >= saveAt) {

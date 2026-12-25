@@ -9,6 +9,7 @@ import { act, enterDaily, game, hasProgress, leaveDaily, noView, play, refresh, 
 import { Renderer } from '../game/render.ts'
 import * as sim from '../game/sim.ts'
 import { isReady } from '../game/goals.ts'
+import { OPENS, isOpen, learn, lessonOf, type Part } from '../game/guide.ts'
 import { SKIN_IDS } from '../game/skins.ts'
 import { DEBUG, type Tower } from '../game/state.ts'
 import { DailyOverModal, DailyPanel } from './Daily.tsx'
@@ -112,8 +113,10 @@ export function App() {
     refresh()
   }
   const release = (at: [number, number]) => {
-    if (view.casting === 'hero') sim.sendHero(game, ...at)
-    else sim.cast(game, view.casting!, ...at)
+    if (view.casting === 'hero') {
+      sim.sendHero(game, ...at)
+      learn(s, 'hero')
+    } else sim.cast(game, view.casting!, ...at)
     close()
   }
   useEffect(() => {
@@ -172,9 +175,11 @@ export function App() {
   const tower = tab === 'build' && view.selected !== null ? sim.towerAt(s, view.selected) : undefined
   const swipe = useRef(0)
 
+  const lesson = ui.lesson && lessonOf(ui.lesson)
   const dockItem = ({ id, icon, label, news = false }: { id: Tab; icon: IconName; label: string; news?: boolean }) =>
     dockTab({
-    icon, label, news, on: open && tab === id,
+    icon, label, news, on: open && tab === id, lit: lesson?.at === id,
+    wait: id in OPENS && !isOpen(s, id as Part) ? OPENS[id as Part] : 0,
     onClick: () => {
       clearView()
       setTab(open && tab === id ? null : id)
@@ -279,7 +284,6 @@ export function App() {
               {buffs.map(([k, label]) => <span key={k} className="pill min-h-8 bg-gold text-base text-ember">{label} {Math.ceil(game.buffs[k])} s</span>)}
             </p>
           )}
-          {ui.playing && !s.towers.length && !open && !hint && !game.dialogue.length && <p className="pill animate-rise text-base">Toca un solar y levanta tu primera torre</p>}
           {ui.paused && <p className="outlined font-display text-5xl">En pausa</p>}
           <div role="status" className="grid justify-items-center gap-1.5">
             {game.toasts.map((t) => <p key={t.id} className="pill animate-rise py-2 text-center text-base text-gold">{t.text}</p>)}
@@ -294,12 +298,17 @@ export function App() {
                 {hint}
                 <button aria-label="Cancelar" className="-my-px grid size-11 shrink-0 place-items-center" onClick={close}><Icon name="close" className="size-4" /></button>
               </p>
+            ) : lesson ? (
+              <p role="status" key={ui.lesson} className="flex min-h-11 min-w-0 animate-rise items-center rounded-2xl bg-gold pl-3 text-sm leading-tight font-extrabold text-ember shadow-[0_4px_12px_-2px_#0006]">
+                {lesson.text}
+                <button aria-label="Entendido" className="grid size-11 shrink-0 place-items-center" onClick={act(() => learn(s, ui.lesson!))}><Icon name="close" className="size-3.5" /></button>
+              </p>
             ) : <Scouts />}
             <span className="flex-1" />
-            {!view.placing && <Spells onCast={castSpell} />}
+            {!view.placing && <Spells lit={lesson?.at === 'spell'} onCast={castSpell} />}
             {!hint && (
               <>
-                <HeroButton onSend={() => castSpell('hero')} />
+                <HeroButton lit={lesson?.at === 'hero'} onSend={() => castSpell('hero')} />
                 <DeckButton onClick={() => {
                   clearView()
                   setTab(tab === 'deck' ? null : 'deck')
@@ -352,7 +361,7 @@ export function App() {
             {s.daily ? (
               <>
                 {dockItem({ id: 'daily', icon: 'flag', label: 'Reto' })}
-                {dockTab({ icon: 'close', label: 'Salir', news: false, on: false, onClick: leave })}
+                {dockTab({ icon: 'close', label: 'Salir', news: false, on: false, lit: false, wait: 0, onClick: leave })}
               </>
             ) : (
               <>
@@ -396,17 +405,19 @@ const Stat = ({ icon, label, value, className = '' }: { icon: IconName; label: s
 )
 
 /** A plain function, not a component: its buttons must keep their identity between renders. */
-const dockTab = ({ icon, label, news, on, onClick }: { icon: IconName; label: string; news: boolean; on: boolean; onClick: () => void }): ReactNode => (
+const dockTab = ({ icon, label, news, on, lit, wait, onClick }: { icon: IconName; label: string; news: boolean; on: boolean; lit: boolean; /** Wave that opens it. */ wait: number; onClick: () => void }): ReactNode => (
   <button
     aria-expanded={on}
+    aria-label={wait ? `${label}, se abre al superar la oleada ${wait}` : undefined}
+    disabled={wait > 0}
     onClick={onClick}
-    className={`relative grid min-h-15 content-center justify-items-center gap-1 rounded-2xl text-xs leading-none font-bold transition-colors ${on ? 'bg-white/12 text-gold' : 'text-soft hover:text-bone'}`}
+    className={`${lit ? 'animate-beckon ring-3 ring-gold' : ''} relative grid min-h-15 content-center justify-items-center gap-1 rounded-2xl text-xs leading-none font-bold transition-colors ${on ? 'bg-white/12 text-gold' : 'text-soft hover:text-bone'}`}
   >
     <span className="relative">
-      <Icon name={icon} className={`size-7 transition-transform ${on ? '-translate-y-0.5 scale-115' : ''}`} />
-      {news && <span className="absolute -top-0.5 -right-1.5 size-3 rounded-full border-2 border-panel bg-gold"><span className="sr-only">Hay novedades</span></span>}
+      <Icon name={wait ? 'lock' : icon} className={`size-7 transition-transform ${on ? '-translate-y-0.5 scale-115' : ''}`} />
+      {news && !wait && <span className="absolute -top-0.5 -right-1.5 size-3 rounded-full border-2 border-panel bg-gold"><span className="sr-only">Hay novedades</span></span>}
     </span>
-    {label}
+    {wait ? `Oleada ${wait}` : label}
   </button>
 )
 
@@ -466,10 +477,10 @@ function Title() {
       <div className="w-full max-w-sm animate-rise">
         <p className="mb-5 text-xl leading-snug text-balance">Eres el último de los constructores. Defiende el reino y decide qué hacer cuando vuelva la magia.</p>
         <button autoFocus className="btn-gold min-h-16 w-full text-2xl" onClick={begin}>{hasProgress() ? 'Continuar' : 'Jugar'}</button>
-        <button className="btn-line mt-2 w-full" onClick={act(() => {
+        {isOpen(game.save, 'daily') && <button className="btn-line mt-2 w-full" onClick={act(() => {
           unlockAudio()
           enterDaily()
-        })}>Reto del día</button>
+        })}>Reto del día</button>}
         <p className="mt-3 text-soft">{TOWER_IDS.length} torres, {CARD_IDS.length} cartas, {SKIN_IDS.length} apariencias, {narrative.endings.length} finales</p>
       </div>
     </div>

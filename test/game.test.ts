@@ -7,6 +7,7 @@ import { ENEMIES, FIELDS, FUSION_IDS, HERO_IDS, MASTERY_DMG, MASTERY_MAX, SLOTS,
 import { DAILY_START, dailyPrize, newDaily } from '../src/game/daily.ts'
 import { EVENT_IDS } from '../src/game/events.ts'
 import { fmt } from '../src/game/format.ts'
+import { LESSON_IDS, comingUp, currentLesson, isOpen } from '../src/game/guide.ts'
 import * as sim from '../src/game/sim.ts'
 import { SKINS } from '../src/game/skins.ts'
 import { exportSave, importSave, newSave, parseSave, type Save } from '../src/game/state.ts'
@@ -490,6 +491,27 @@ test('missions count from when they were dealt; feats pay once', () => {
   const back = parseSave(JSON.parse(JSON.stringify(s)))
   assert.deepEqual([back.feats, back.missions.length, back.stats.missions], [s.feats, 3, 1])
   assert.deepEqual(parseSave({ version: 1, missions: [{ id: 'x' }, 4], feats: ['toString'] }).missions, [])
+})
+
+test('the guide teaches one thing at a time, forgets what was done, and leaves veterans alone', () => {
+  const g = game()
+  const s = g.save
+  assert.equal(currentLesson(g), 'build')
+  sim.build(g, 4, 'archer')
+  assert.equal(currentLesson(g), 'call')
+  sim.callWave(g)
+  assert.equal(currentLesson(g), null)
+  assert.deepEqual([isOpen(s, 'guild'), isOpen(s, 'story'), comingUp(s)], [false, false, { wave: 3, what: 'el Gremio y Empalizada' }])
+  sim.debugJump(g, 3)
+  Object.assign(s, { gold: 100, stats: { ...s.stats, upgrades: 1 } })
+  assert.ok(isOpen(s, 'guild') && currentLesson(g) === 'guild')
+  sim.buyGuild(g, 'forge')
+  assert.notEqual(currentLesson(g), 'guild')
+  s.guild = {}
+  assert.notEqual(currentLesson(g), 'guild', 'learned for good')
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).lessons, s.lessons)
+  assert.deepEqual(parseSave({ version: 1, maxWaveEver: 30 }).lessons, LESSON_IDS)
+  assert.equal(comingUp({ ...s, maxWaveEver: 80 }), null)
 })
 
 test('visitors come, wait, leave, and every deal keeps the run sane', () => {

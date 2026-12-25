@@ -249,8 +249,8 @@ export class Renderer {
     }
   }
 
-  /** `dt` is real time: effects keep their pace at x3. */
-  draw(g: Game, dt: number, view: View) {
+  /** `dt` is real time: effects keep their pace at x3. `hint` is a plot the guide points at. */
+  draw(g: Game, dt: number, view: View, hint?: number) {
     this.t += dt
     const { ctx: c, t } = this
     const s = g.save
@@ -336,6 +336,20 @@ export class Renderer {
     if (hero) things.push({ y: g.hero.y, draw: () => drawHero(c, hero, g.hero, t, Math.max(0, 1 - (1 / HEROES[hero].attack.rate - g.hero.cool) * 5)) })
     things.sort((a, b) => a.y - b.y).forEach((x) => x.draw())
     this.drawFormations(s, m, true)
+    if (hint !== undefined && view.selected === null) {
+      const [x, y] = SLOTS[hint]
+      const top = y - 78 + Math.sin(t * 6) * 6
+      c.fillStyle = '#ffd23f'
+      c.strokeStyle = '#4a2500'
+      c.lineWidth = 3
+      c.beginPath()
+      c.moveTo(x - 15, top - 16)
+      c.lineTo(x + 15, top - 16)
+      c.lineTo(x, top + 6)
+      c.closePath()
+      c.stroke()
+      c.fill()
+    }
     if (g.hushed.left > 0) {
       const [a, b, y] = this.span(s, g.hushed.row)
       if (a <= b) this.text(`Apagada ${Math.ceil(g.hushed.left)} s`, (a + b) / 2, y - 6, '#d6c8ff', 15)

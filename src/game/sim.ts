@@ -1,5 +1,5 @@
 import {
-  ASTRAL, AUTO_WAVE_AT, BRAM_MEND, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GUILD, H, HEROES, HERO_AURA, HERO_SPEED, MARA_RATE, METEOR_RADIUS, METEOR_SHARE, MASTERY_DMG, POWER_EVERY, POWER_WINDUP, RELICS, SLOTS, SPELLS, SPELL_IDS, TOMAS_GOLD, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel,
+  ASTRAL, AUTO_WAVE_AT, BRAM_MEND, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GUILD, H, HEROES, HERO_AURA, HERO_IDS, HERO_SPEED, MARA_RATE, METEOR_RADIUS, METEOR_SHARE, MASTERY_DMG, POWER_EVERY, POWER_WINDUP, RELICS, SLOTS, SPELLS, SPELL_IDS, TOMAS_GOLD, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel,
   nodeCost, pointAt, waveGold, waveGroups, type Attack, type AstralId, type ChallengeId, type Element, type EnemyId, type GuildId, type HeroId, type MapId,
   type ModKey, type PowerId, type SpellId, type TowerId,
 } from './content.ts'
@@ -11,6 +11,7 @@ import { FEATS, MISSION_SLOTS, dealMission, isReady, missionOf, newFeats, type M
 import { DAILY_RAMP, DAILY_START, seeded } from './daily.ts'
 import { EVENT_EVERY, EVENT_WAIT, dealsOf, drawEvent, eventOf, type Visit } from './events.ts'
 import { SKINS, SKIN_IDS } from './skins.ts'
+import { debuts } from './guide.ts'
 import { BASE_LIVES, START_GOLD, newRun, newSave, type Planned, type Run, type Save, type Tower } from './state.ts'
 
 export interface Enemy {
@@ -699,8 +700,7 @@ export function startWave(g: Game) {
   say(g, `wave_${s.wave}`)
   say(g, `wave_${s.wave}_boss`)
   if (s.wave === 35) say(g, 'act_3')
-  if (s.wave > s.maxWaveEver)
-    for (const { type } of groups) if (ENEMIES[type].fromWave === s.wave && ENEMIES[type].note) toast(g, `${ENEMIES[type].name}: ${ENEMIES[type].note}`)
+  if (s.wave > s.maxWaveEver) for (const text of debuts(s.wave)) toast(g, text)
   for (const id of SPELL_IDS) if (s.wave > s.maxWaveEver && SPELLS[id].unlockWave === s.wave) toast(g, `Hechizo nuevo: ${SPELLS[id].name}. ${SPELLS[id].desc(spellPower(s))}`)
   if (spellOpen(s, 'meteor')) say(g, 'first_spell')
 }
@@ -731,6 +731,8 @@ function waveCleared(g: Game) {
   if (s.challenge !== 'bare') s.cards.pending += Math.max(0, Math.floor(s.wave / CARD_EVERY) - Math.floor(s.runMaxWave / CARD_EVERY))
   if (s.cards.pending) say(g, 'first_card')
   s.runMaxWave = Math.max(s.runMaxWave, s.wave)
+  // The first one introduces herself.
+  for (const id of HERO_IDS.slice(1)) if (s.maxWaveEver < HEROES[id].unlockWave && s.wave >= HEROES[id].unlockWave) toast(g, `${HEROES[id].name} puede bajar a pelear. Elige quién va en Gremio.`)
   s.maxWaveEver = Math.max(s.maxWaveEver, s.wave)
   s.mapBest[s.map] = Math.max(s.mapBest[s.map] ?? 0, s.runMaxWave)
   s.stats.streak = g.hurt ? 0 : s.stats.streak + 1

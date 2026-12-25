@@ -2,6 +2,7 @@
 
 Tower defense incremental para el teléfono, que también se juega en PC. Empiezas con arqueros y empalizadas, sigues con pólvora y terminas con obeliscos y portales de meteoritos. Seis decisiones cambian el mapa, los diálogos y cuál de los cinco finales puedes alcanzar.
 
+- **Primera hora guiada.** Gremio, Crónica y Astral se abren a medida que hacen falta, y el juego explica cada cosa una sola vez, cuando ya puedes usarla. Crónica avisa qué llega y en qué oleada.
 - **Formaciones.** Cada fila de torres puntúa como una mano: pareja, trío, full, prisma. El multiplicador se aplica a toda la fila.
 - **Mazo.** Cada 5 oleadas eliges una de tres cartas que cambian las reglas. Hay 50, caben 5 (hasta 15 con mejoras) y juegan de izquierda a derecha, así que el orden cambia el resultado. Las malditas son las más fuertes y siempre cobran algo. El mazo se pierde al ascender. Algunas cartas se desbloquean con jefes, ascensiones y finales.
 - **Hechizos.** Meteorito, Invierno y Furia se lanzan a mano, tienen recarga y se desbloquean en las oleadas 8, 16 y 24. Mientras apuntas, el tiempo corre más lento.
@@ -45,6 +46,7 @@ Usa Vite, React, TypeScript y Tailwind CSS. El motor (`src/game/sim.ts`) no depe
 | Reto del día | `src/game/daily.ts` |
 | Visitas entre oleadas | `src/game/events.ts` |
 | Misiones y logros | `src/game/goals.ts` |
+| Qué se abre en cada oleada y las explicaciones | `src/game/guide.ts` |
 | Apariencias de torres y mapa | `src/game/skins.ts` |
 | Diálogos, decisiones, finales, perfiles de voz | `src/data/narrative.json` |
 | Dibujo de torres, enemigos y escenario | `src/game/art.ts` |

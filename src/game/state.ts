@@ -1,8 +1,9 @@
 import { ASTRAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, HERO_IDS, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, TOWER_IDS, fieldOf, type AstralId, type ChallengeId, type GuildId, type HeroId, type MapId, type RelicId, type TowerId } from './content.ts'
 import { CARD_EVERY, CARD_IDS, deckSize, type CardId } from './cards.ts'
 import { FEAT_IDS, MISSION_IDS, MISSION_SLOTS, type FeatId, type MissionId } from './goals.ts'
-import { EVENT_EVERY, EVENT_IDS, EVENT_WAIT, type EventId } from './events.ts'
+import { EVENT_IDS, EVENT_WAIT, type EventId } from './events.ts'
 import { SKIN_IDS, type SkinId } from './skins.ts'
+import { LESSON_IDS, type LessonId } from './guide.ts'
 import { narrative, type Doctrine } from '../data/narrative.ts'
 
 /** ?debug=1 uses its own slot, so testing never touches a real career. */
@@ -100,6 +101,8 @@ export interface Save {
   /** decision id -> chosen option id */
   decisions: Record<string, string>
   seenDialogues: string[]
+  /** What the guide has nothing left to say about. */
+  lessons: LessonId[]
   endingsUnlocked: string[]
   audioPrefs: AudioPrefs
   speed: number
@@ -128,7 +131,8 @@ export const newSave = (): Save => ({
   mastery: {},
   cards: { deck: [], offer: [], pending: 0, rerolls: 0 },
   event: null,
-  eventAt: EVENT_EVERY[0],
+  // The first visitor ever comes when the opening quiets down.
+  eventAt: 11,
   lastEvent: null,
   omen: null,
   fused: [],
@@ -151,6 +155,7 @@ export const newSave = (): Save => ({
   doctrineScore: { orderVsAmbition: 0, peopleVsPower: 0, sealVsAscend: 0 },
   decisions: {},
   seenDialogues: [],
+  lessons: [],
   endingsUnlocked: [],
   audioPrefs: { sfxVolume: 0.5, voVolume: 0.9, musicVolume: 0.5, voEnabled: true, muted: false },
   speed: 1,
@@ -270,6 +275,8 @@ export function parseSave(data: unknown): Save {
       narrative.decisions.filter((q) => q.options.some((o) => o.id === dec[q.id])).map((q) => [q.id, dec[q.id] as string]),
     ),
     seenDialogues: strs(s.seenDialogues, Object.keys(narrative.dialogues)),
+    // Careers from before the guide already know their way around.
+    lessons: (s.lessons ? strs(s.lessons, LESSON_IDS) : int(s.maxWaveEver, 0) >= 10 ? [...LESSON_IDS] : []) as LessonId[],
     endingsUnlocked: strs(s.endingsUnlocked, narrative.endings.map((e) => e.id)),
     audioPrefs: sameKeys(s.audioPrefs, d.audioPrefs, 0, 1),
     speed: int(s.speed, 1, 1, 3),
