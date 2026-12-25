@@ -12,7 +12,7 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 
 **Jugar:** https://matias-obezzi.github.io/spellkeep/
 
-Está pensado para jugar en vertical y con el pulgar. Para tenerlo como app, ábrelo en el teléfono y elige "Agregar a pantalla de inicio". Necesita conexión para abrir.
+Está pensado para jugar en vertical y con el pulgar. Para tenerlo como app, ábrelo en el teléfono y elige "Agregar a pantalla de inicio". Después de abrirlo una vez con conexión, funciona sin ella, voces incluidas.
 
 ## Desarrollo
 
