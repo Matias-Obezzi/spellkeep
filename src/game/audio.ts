@@ -123,10 +123,14 @@ export function stopVoice() {
   clip.pause()
   synth?.cancel()
 }
-function pickVoice(lang: string) {
+const VOICE_NAMES = {
+  m: /tom[aá]s|jorge|pablo|ra[uú]l|diego|[aá]lvaro|juan|carlos|\bmale/i,
+  f: /helena|elena|laura|sabina|dalia|elvira|paulina|m[oó]nica|marisol|female/i,
+}
+function pickVoice(gender: VoiceProfile['gender']) {
   const score = (v: SpeechSynthesisVoice) =>
-    (v.lang.replace('_', '-') === lang ? 4 : 0) +
-    (/tom[aá]s|jorge|pablo|ra[uú]l|diego|[aá]lvaro|juan|male/i.test(v.name) ? 3 : 0) +
+    (VOICE_NAMES[gender].test(v.name) ? 4 : 0) +
+    (/^es.(AR|MX|US|419)/.test(v.lang) ? 2 : 0) +
     (/natural|online|google|premium|enhanced/i.test(v.name) ? 1 : 0)
   return synth?.getVoices().filter((v) => v.lang.startsWith('es')).sort((a, b) => score(b) - score(a))[0]
 }
@@ -144,12 +148,13 @@ export function speak(line: Line, profile: VoiceProfile, done: (spoke: boolean) 
   if (!prefs.voEnabled || prefs.muted || !prefs.voVolume) return finish(false)
   const useSynth = () => {
     if (id !== current || source === 'synth') return
-    const voice = pickVoice(profile.lang ?? 'es-AR')
+    const voice = pickVoice(profile.gender)
     if (!synth || !voice) return finish(false)
     const u = new SpeechSynthesisUtterance(line.text)
     u.voice = voice
     u.lang = voice.lang
-    u.pitch = profile.pitch
+    // Many devices only ship a female Spanish voice: lower it for the men.
+    u.pitch = profile.gender === 'm' && !VOICE_NAMES.m.test(voice.name) ? 0.6 : profile.pitch
     u.rate = profile.rate
     u.volume = prefs.voVolume
     u.onend = () => finish(true)
@@ -159,7 +164,6 @@ export function speak(line: Line, profile: VoiceProfile, done: (spoke: boolean) 
     // Some engines never fire onend; don't leave the dialogue waiting for them.
     setTimeout(() => finish(true), 3000 + line.text.length * 110)
   }
-  if (!line.audioUrl) return useSynth()
   clip.onended = () => finish(true)
   clip.onerror = useSynth
   clip.src = import.meta.env.BASE_URL + line.audioUrl.replace(/^\//, '')

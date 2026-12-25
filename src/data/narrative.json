@@ -5,25 +5,25 @@
       "name": "Capitana Mara",
       "role": "Jefa de la Guardia Fronteriza",
       "spriteSet": "mara",
-      "voiceProfile": { "engine": "piper", "voiceId": "es_AR-daniela-high", "pitch": 1.0, "rate": 1.03 }
+      "voiceProfile": { "engine": "piper", "voiceId": "es_AR-daniela-high", "gender": "f", "pitch": 1.0, "rate": 1.03 }
     },
     "alchemist_bram": {
       "name": "Maestro Bram",
       "role": "Ingeniero de Asedio y Pólvora",
       "spriteSet": "bram",
-      "voiceProfile": { "engine": "piper", "voiceId": "es_ES-davefx-medium", "pitch": 0.85, "rate": 0.96 }
+      "voiceProfile": { "engine": "piper", "voiceId": "es_ES-davefx-medium", "gender": "m", "pitch": 0.85, "rate": 0.96 }
     },
     "archmage_lyra": {
       "name": "Archimaga Lyra",
       "role": "Intérprete del Sello",
       "spriteSet": "lyra",
-      "voiceProfile": { "engine": "kokoro", "voiceId": "ef_dora", "pitch": 1.08, "rate": 0.98 }
+      "voiceProfile": { "engine": "kokoro", "voiceId": "ef_dora", "gender": "f", "pitch": 1.08, "rate": 0.98 }
     },
     "chronicler_tomas": {
       "name": "Tomás",
       "role": "Cronista Real",
       "spriteSet": "tomas",
-      "voiceProfile": { "engine": "web_speech", "lang": "es-AR", "pitch": 0.95, "rate": 1.08 }
+      "voiceProfile": { "engine": "kokoro", "voiceId": "em_alex", "gender": "m", "pitch": 0.95, "rate": 1.08 }
     }
   },
   "decisions": [
@@ -152,7 +152,7 @@
     "intro": [
       { "id": "d_in_1", "speaker": "captain_mara", "emotion": "neutral", "text": "Así que tú eres el último de los constructores. Te imaginaba más alto.", "audioUrl": "/audio/vo/d_in_1.mp3" },
       { "id": "d_in_2", "speaker": "captain_mara", "emotion": "serious", "text": "Levanta algo junto al camino. Un arquero alcanza para empezar. Para terminar, no lo sé.", "audioUrl": "/audio/vo/d_in_2.mp3" },
-      { "id": "d_in_3", "speaker": "chronicler_tomas", "emotion": "neutral", "text": "Tomás, cronista real. Yo anoto. Si ganas, serás historia. Si pierdes, una nota al pie." }
+      { "id": "d_in_3", "speaker": "chronicler_tomas", "emotion": "neutral", "text": "Tomás, cronista real. Yo anoto. Si ganas, serás historia. Si pierdes, una nota al pie.", "audioUrl": "/audio/vo/d_in_3.mp3" }
     ],
     "wave_5": [
       { "id": "d_w5_1", "speaker": "alchemist_bram", "emotion": "neutral", "text": "Linda empalizada. Mi abuela tenía una igual. La quemaron, claro.", "audioUrl": "/audio/vo/d_w5_1.mp3" }
@@ -197,10 +197,10 @@
     ],
     "wave_40_boss": [
       { "id": "d_w40_1", "speaker": "archmage_lyra", "emotion": "serious", "text": "Este fue un guardián del sello, como tú. Mira bien en qué se convirtió.", "audioUrl": "/audio/vo/d_w40_1.mp3" },
-      { "id": "d_w40_2", "speaker": "chronicler_tomas", "emotion": "alert", "text": "Van {kills} enemigos caídos y {breaches} brechas. Lo escribo rápido, por si acaso." }
+      { "id": "d_w40_2", "speaker": "chronicler_tomas", "emotion": "alert", "text": "Los caídos ya no me caben en la página. Lo escribo rápido, por si acaso.", "audioUrl": "/audio/vo/d_w40_2.mp3" }
     ],
     "after_refuse_crown": [
-      { "id": "d_rc_1", "speaker": "chronicler_tomas", "emotion": "euphoric", "text": "Rechazó la corona. Tuve que tachar tres páginas. Nunca taché con tanto gusto." }
+      { "id": "d_rc_1", "speaker": "chronicler_tomas", "emotion": "euphoric", "text": "Rechazó la corona. Tuve que tachar tres páginas. Nunca taché con tanto gusto.", "audioUrl": "/audio/vo/d_rc_1.mp3" }
     ],
     "after_take_crown": [
       { "id": "d_tc_1", "speaker": "captain_mara", "emotion": "serious", "text": "Majestad. Suena raro. Supongo que a los dos nos va a costar acostumbrarnos.", "audioUrl": "/audio/vo/d_tc_1.mp3" }
@@ -226,14 +226,14 @@
       { "id": "d_tt_1", "speaker": "captain_mara", "emotion": "tired", "text": "Se quedaron callados. Después alguien preguntó cuántas veces ganamos. Eso ayudó.", "audioUrl": "/audio/vo/d_tt_1.mp3" }
     ],
     "after_hide_truth": [
-      { "id": "d_ht_1", "speaker": "chronicler_tomas", "emotion": "serious", "text": "La niña dibujó mapas de cada asedio. Muy útiles. Ya no juega con los otros." }
+      { "id": "d_ht_1", "speaker": "chronicler_tomas", "emotion": "serious", "text": "La niña dibujó mapas de cada asedio. Muy útiles. Ya no juega con los otros.", "audioUrl": "/audio/vo/d_ht_1.mp3" }
     ],
     "fourth_prestige": [
       { "id": "d_p4_1", "speaker": "archmage_lyra", "emotion": "alert", "text": "Cuatro ciclos. Ya no proyectas sombra al mediodía, arquitecto. ¿Lo habías notado?", "audioUrl": "/audio/vo/d_p4_1.mp3" }
     ],
     "first_breach": [
       { "id": "d_br_1", "speaker": "captain_mara", "emotion": "alert", "text": "¡Cayó el portón! Repliegue. La piedra se vuelve a apilar, la gente no.", "audioUrl": "/audio/vo/d_br_1.mp3" },
-      { "id": "d_br_2", "speaker": "chronicler_tomas", "emotion": "neutral", "text": "Primera brecha, oleada {wave}. Prometo usar un adjetivo amable." }
+      { "id": "d_br_2", "speaker": "chronicler_tomas", "emotion": "neutral", "text": "Primera brecha. La anoto. Prometo usar un adjetivo amable.", "audioUrl": "/audio/vo/d_br_2.mp3" }
     ],
     "tenth_breach": [
       { "id": "d_bt_1", "speaker": "captain_mara", "emotion": "tired", "text": "Diez veces la levantamos. Ya no es una muralla, es una costumbre.", "audioUrl": "/audio/vo/d_bt_1.mp3" }
@@ -242,7 +242,7 @@
       { "id": "d_me_1", "speaker": "alchemist_bram", "emotion": "euphoric", "text": "¡Oro caído del cielo! Tócalo antes de que el consejo le ponga un impuesto.", "audioUrl": "/audio/vo/d_me_1.mp3" }
     ],
     "first_relic": [
-      { "id": "d_re_1", "speaker": "chronicler_tomas", "emotion": "euphoric", "text": "Una reliquia. El inventario real decía que eran un mito. Voy a corregir el inventario." }
+      { "id": "d_re_1", "speaker": "chronicler_tomas", "emotion": "euphoric", "text": "Una reliquia. El inventario real decía que eran un mito. Voy a corregir el inventario.", "audioUrl": "/audio/vo/d_re_1.mp3" }
     ],
     "offline_return": [
       { "id": "d_of_1", "speaker": "captain_mara", "emotion": "neutral", "text": "Volviste. La guardia sostuvo el camino. No preguntes por las galletas.", "audioUrl": "/audio/vo/d_of_1.mp3" }

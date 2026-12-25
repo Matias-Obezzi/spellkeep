@@ -3,8 +3,7 @@
   pip install -r scripts/requirements-voices.txt   (ademas necesita ffmpeg en el PATH)
   python scripts/gen_voices.py [--force] [id ...]
 
-Los modelos se descargan una sola vez a .voices-cache/. Los personajes con
-engine "web_speech" se omiten: hablan en el navegador.
+Los modelos se descargan una sola vez a .voices-cache/.
 """
 import json
 import subprocess
@@ -79,7 +78,7 @@ def main():
     failed = []
     for line in (l for lines in data["dialogues"].values() for l in lines):
         profile = data["characters"][line["speaker"]]["voiceProfile"]
-        if not line.get("audioUrl") or (only and line["id"] not in only):
+        if only and line["id"] not in only:
             continue
         out = ROOT / "public" / line["audioUrl"].lstrip("/")
         if out.exists() and not force and not only:

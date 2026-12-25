@@ -6,9 +6,10 @@ export type Doctrine = Record<DoctrineKey, number>
 export type SpeakerId = 'captain_mara' | 'alchemist_bram' | 'archmage_lyra' | 'chronicler_tomas'
 
 export interface VoiceProfile {
-  engine: 'piper' | 'kokoro' | 'web_speech'
-  voiceId?: string
-  lang?: string
+  engine: 'piper' | 'kokoro'
+  voiceId: string
+  /** Picks the browser voice when the recording fails to load. */
+  gender: 'f' | 'm'
   pitch: number
   rate: number
 }
@@ -23,7 +24,7 @@ export interface Line {
   speaker: SpeakerId
   emotion: Emotion
   text: string
-  audioUrl?: string
+  audioUrl: string
   requiresFlag?: string
 }
 export type Effects = Partial<
