@@ -1,4 +1,4 @@
-import { ASTRAL, FUSION_IDS, GUILD, PLAN_SLOTS, RELICS, TOWERS, fieldOf, type AstralId, type GuildId, type RelicId, type TowerId } from './content.ts'
+import { ASTRAL, CHALLENGE_IDS, FUSION_IDS, GUILD, PLAN_SLOTS, RELICS, TOWERS, fieldOf, type AstralId, type ChallengeId, type GuildId, type RelicId, type TowerId } from './content.ts'
 import { CARD_EVERY, CARD_IDS, deckSize, type CardId } from './cards.ts'
 import { SKIN_IDS, type SkinId } from './skins.ts'
 import { narrative, type Doctrine } from '../data/narrative.ts'
@@ -54,6 +54,9 @@ export interface Save {
   /** Ascensions and new careers ever: each one unlocks a skin. */
   rebirths: number
   skins: { towers: SkinId; map: SkinId }
+  /** Rule of this run, and the best wave each one was carried to. */
+  challenge: ChallengeId | null
+  trials: Partial<Record<ChallengeId, number>>
   breaches: number
   storyFlags: string[]
   doctrineScore: Doctrine
@@ -91,6 +94,8 @@ export const newSave = (): Save => ({
   ngPlus: 0,
   rebirths: 0,
   skins: { towers: 'classic', map: 'classic' },
+  challenge: null,
+  trials: {},
   breaches: 0,
   storyFlags: [],
   doctrineScore: { orderVsAmbition: 0, peopleVsPower: 0, sealVsAscend: 0 },
@@ -182,6 +187,8 @@ export function parseSave(data: unknown): Save {
     ngPlus,
     rebirths,
     skins: { towers: skin(skins.towers), map: skin(skins.map) },
+    challenge: CHALLENGE_IDS.find((id) => id === s.challenge) ?? null,
+    trials: levels(s.trials, CHALLENGE_IDS.map((id) => ({ id }))),
     breaches: int(s.breaches, 0),
     storyFlags: strs(s.storyFlags, options.map((o) => o.flag)),
     doctrineScore: sameKeys(s.doctrineScore, d.doctrineScore, -99, 99),

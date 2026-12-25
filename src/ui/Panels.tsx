@@ -4,8 +4,8 @@ import { skinPreview, towerIcon } from '../game/art.ts'
 import { setAudioPrefs } from '../game/audio.ts'
 import { formation, playHand, rowOf, rowTypes } from '../game/cards.ts'
 import {
-  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, FUSE_LEVEL, GUILD, H, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, W, actOf, fieldOf, nodeCost,
-  type Attack, type Field, type Node,
+  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, CHALLENGE_IDS, FUSE_LEVEL, GUILD, H, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, W, actOf, fieldOf, nodeCost,
+  type Attack, type ChallengeId, type Field, type Node,
 } from '../game/content.ts'
 import { fmt, fmtTime } from '../game/format.ts'
 import { act, game, noView, replaceSave, ui } from '../game/loop.ts'
@@ -13,7 +13,7 @@ import * as sim from '../game/sim.ts'
 import { SKINS, SKIN_IDS } from '../game/skins.ts'
 import { exportSave, importSave, newSave, type Planned, type Tower } from '../game/state.ts'
 import { Cost, Icon, type IconName } from './Icon.tsx'
-import type { Ask } from './Modals.tsx'
+import { Modal, type Ask } from './Modals.tsx'
 
 interface PanelProps {
   ask: (a: Ask) => void
@@ -239,6 +239,7 @@ function TowerCard({ t, ask, close }: PanelProps & { t: Tower }) {
       )}
       <button
         className="btn-line mt-6 flex w-full items-center justify-center gap-2"
+        disabled={s.challenge === 'keep'}
         onClick={() =>
           ask({
             title: `¿Vender ${def.name}?`,
@@ -251,7 +252,7 @@ function TowerCard({ t, ask, close }: PanelProps & { t: Tower }) {
           })
         }
       >
-        Vender por <Cost value={fmt(sim.sellValue(t))} className="text-gold" />
+        {s.challenge === 'keep' ? 'El desafío no deja vender' : <>Vender por <Cost value={fmt(sim.sellValue(t))} className="text-gold" /></>}
       </button>
     </>
   )
@@ -529,11 +530,52 @@ function Skins() {
   )
 }
 
+/** Last step before ascending: optionally take a rule that pays more fragments. */
+function AscendModal({ close }: { close: () => void }) {
+  const s = game.save
+  const [rule, setRule] = useState<ChallengeId | null>(null)
+  const choices: { id: ChallengeId | null; name: string; desc: string; bonus?: number }[] = [
+    { id: null, name: 'Sin desafío', desc: 'Una partida normal' },
+    ...CHALLENGE_IDS.map((id) => ({ id, ...CHALLENGES[id] })),
+  ]
+  return (
+    <Modal title="¿Reiniciar el tiempo?" onCancel={close}>
+      <p className="leading-snug">Ganas <strong>{fmt(sim.prestigeGain(game))} fragmentos</strong> y empiezas sin torres. Un desafío dura toda la próxima partida y suma fragmentos cuando vuelvas a ascender.</p>
+      <div role="radiogroup" aria-label="Desafío" className="mt-3 grid gap-1.5">
+        {choices.map(({ id, name, desc, bonus }) => (
+          <label key={name} className={`tile flex cursor-pointer items-center gap-3 px-3 py-2 leading-tight ${id === rule ? 'ring-3 ring-gold' : ''}`}>
+            <input type="radio" name="challenge" className="size-5 shrink-0 accent-gold" checked={id === rule} onChange={() => setRule(id)} />
+            <span className="min-w-0 flex-1">
+              <span className="block font-extrabold">{name}</span>
+              <span className="block text-sm text-soft">{desc}{id && s.trials[id] ? `. Tu récord: oleada ${s.trials[id]}` : ''}</span>
+            </span>
+            {bonus && <span className="font-display text-lg text-shard">+{Math.round(bonus * 100)}%</span>}
+          </label>
+        ))}
+      </div>
+      <div className="sticky -bottom-5 -mx-5 mt-3 -mb-5 grid grid-cols-2 gap-2 bg-panel p-5 pt-3">
+        <button className="btn-line" onClick={close}>Cancelar</button>
+        <button
+          className="btn"
+          onClick={act(() => {
+            close()
+            sim.prestige(game, rule)
+            ui.view = noView()
+          })}
+        >
+          Ascender
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
 const ASTRAL_VIEWS = { tree: 'Árbol', auto: 'Automático', skins: 'Apariencias' }
 
 export function PrestigePanel({ ask }: PanelProps) {
   const s = game.save
   const [view, setView] = useState<keyof typeof ASTRAL_VIEWS>('tree')
+  const [leaving, setLeaving] = useState(false)
   const gain = sim.prestigeGain(game)
   const autoWave = s.maxWaveEver >= AUTO_WAVE_AT
   const nextSkin = SKIN_IDS[s.rebirths + 1]
@@ -565,20 +607,26 @@ export function PrestigePanel({ ask }: PanelProps) {
           <button
             className="btn min-h-14 w-full text-xl"
             disabled={!gain}
-            onClick={() =>
-              ask({
-                title: '¿Reiniciar el tiempo?',
-                body: `Ganas ${fmt(gain)} fragmentos y empiezas de nuevo, sin torres.`,
-                yes: 'Ascender',
-                onYes: () => {
-                  sim.prestige(game)
-                  ui.view = noView()
-                },
-              })
-            }
+            onClick={() => setLeaving(true)}
           >
             Ascender
           </button>
+          {leaving && <AscendModal close={() => setLeaving(false)} />}
+          {s.challenge && (
+            <div className="tile mt-3 flex items-center gap-3 p-3 leading-tight">
+              <Icon name="flag" className="size-7 text-gold" />
+              <p className="min-w-0 flex-1">
+                <span className="block font-extrabold">{CHALLENGES[s.challenge].name}, +{Math.round(CHALLENGES[s.challenge].bonus * 100)}% de fragmentos</span>
+                <span className="text-sm text-soft">{CHALLENGES[s.challenge].desc}</span>
+              </p>
+              <button
+                className="btn-line px-3"
+                onClick={() => ask({ title: '¿Abandonar el desafío?', body: 'La partida sigue igual, sin la regla y sin los fragmentos extra.', yes: 'Abandonar', onYes: () => sim.abandonChallenge(game) })}
+              >
+                Dejar
+              </button>
+            </div>
+          )}
           <H3>Árbol astral</H3>
           <p className="mb-3">Tienes <strong>{fmt(s.fragments)}</strong> fragmentos.</p>
           <Tree nodes={ASTRAL} levels={s.astral} budget={s.fragments} unit="fragmentos" buy={(id) => sim.buyAstral(game, id)} />

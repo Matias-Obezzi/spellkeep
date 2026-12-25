@@ -14,7 +14,7 @@ export const SPELL_LOOK: Record<SpellId, { icon: IconName; tint: string }> = {
 export function Spells({ onCast }: { onCast: (id: SpellId) => void }) {
   const s = game.save
   const open = SPELL_IDS.filter((id) => sim.spellOpen(s, id))
-  if (!open.length) return null
+  if (!open.length || s.challenge === 'mute') return null
   return (
     <div className={`flex gap-2 transition-transform tall:absolute tall:right-2 tall:bottom-full tall:flex-col ${game.dialogue.length ? 'tall:-translate-y-32' : ''}`}>
       {open.map((id) => {

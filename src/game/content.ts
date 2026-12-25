@@ -283,14 +283,14 @@ const BOSS_NAMES = ['Vorgath, el Rompemuros', 'La Madre de Ceniza', 'Sir Aldren,
 export const bossName = (wave: number) => BOSS_NAMES[(wave / 10 - 1) % BOSS_NAMES.length]
 
 /** Deterministic composition, so the UI can preview it. */
-export function waveGroups(wave: number): { type: EnemyId; count: number }[] {
+export function waveGroups(wave: number, bosses = 1): { type: EnemyId; count: number }[] {
   const pool = (Object.keys(ENEMIES) as EnemyId[]).filter((id) => id !== 'boss' && ENEMIES[id].fromWave <= wave)
   const size = Math.min(8 + wave * 0.35, 26)
   // A new enemy always shows up on its own wave.
   const debut = pool.find((id) => ENEMIES[id].fromWave === wave)
   const picks = new Set([debut ?? pool[wave % pool.length], pool[(wave * 3 + 1) % pool.length]])
   const groups = [...picks].map((type) => ({ type, count: Math.max(2, Math.round((size / picks.size) * ENEMIES[type].count)) }))
-  return wave % 10 === 0 ? [...groups, { type: 'boss' as const, count: 1 }] : groups
+  return wave % 10 === 0 ? [...groups, { type: 'boss' as const, count: bosses }] : groups
 }
 /** Past the Ascension threshold the rift opens and growth steepens: that wall is what makes prestige worth it. */
 export const enemyHp = (wave: number) =>
@@ -372,6 +372,19 @@ export const SPELLS: Record<SpellId, SpellDef> = {
   fury: { name: 'Furia', desc: (p) => `Una fila dispara al doble por ${+(8 * p).toFixed(1)} s`, unlockWave: 24, cooldown: 34, aim: 'la fila' },
 }
 export const SPELL_IDS = Object.keys(SPELLS) as SpellId[]
+
+export type ChallengeId = 'keep' | 'mute' | 'paper' | 'duo' | 'march' | 'fire' | 'bare'
+/** A rule taken on ascending. It lasts the whole run and pays when ascending again. */
+export const CHALLENGES: Record<ChallengeId, { name: string; desc: string; bonus: number }> = {
+  mute: { name: 'Silencio rúnico', desc: 'No puedes lanzar hechizos', bonus: 0.2 },
+  keep: { name: 'Sin vuelta atrás', desc: 'No puedes vender torres ni cambiar cartas del mazo', bonus: 0.2 },
+  paper: { name: 'Muralla de papel', desc: 'La muralla tiene 5 puntos y nada la agranda', bonus: 0.3 },
+  duo: { name: 'Jefes dobles', desc: 'Los jefes vienen de a dos', bonus: 0.4 },
+  march: { name: 'Marcha forzada', desc: 'Los enemigos caminan 30% más rápido', bonus: 0.5 },
+  fire: { name: 'Solo fuego', desc: 'Las torres que no son de fuego hacen la mitad de daño', bonus: 0.5 },
+  bare: { name: 'Mano vacía', desc: 'No recibes cartas', bonus: 0.8 },
+}
+export const CHALLENGE_IDS = Object.keys(CHALLENGES) as ChallengeId[]
 
 export type RelicId = 'horn' | 'hourglass' | 'coin' | 'lens' | 'fang' | 'stone' | 'ember' | 'map'
 /** Dropped by bosses; duplicates level them up. Permanent. */

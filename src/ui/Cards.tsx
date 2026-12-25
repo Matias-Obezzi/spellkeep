@@ -60,6 +60,7 @@ export function OfferModal() {
   const id = chosen && c.offer.includes(chosen) ? chosen : null
   const full = c.deck.length >= deckSize(game.save)
   const reroll = sim.rerollCost(game.save)
+  const keep = game.save.challenge === 'keep'
   const done = (fn: () => unknown) =>
     act(() => {
       fn()
@@ -93,9 +94,9 @@ export function OfferModal() {
       </div>
 
       <p className="mt-5 mb-3 font-bold">
-        {full ? (out ? `Sale ${CARDS[out].name}: ${CARDS[out].desc.toLowerCase()}` : 'Mazo lleno: toca la carta que sale') : `Tu mazo, ${c.deck.length} de ${deckSize(game.save)}`}
+        {full && keep ? 'Mazo lleno. El desafío no deja cambiar cartas' : full ? (out ? `Sale ${CARDS[out].name}: ${CARDS[out].desc.toLowerCase()}` : 'Mazo lleno: toca la carta que sale') : `Tu mazo, ${c.deck.length} de ${deckSize(game.save)}`}
       </p>
-      <Spaces on={(x) => full && x === out} pick={setOut} />
+      <Spaces on={(x) => full && x === out} pick={(x) => !keep && setOut(x)} />
 
       <button className="btn-gold mt-5 min-h-14 text-xl" disabled={!id || (full && !out)} onClick={done(() => sim.takeCard(game, id!, full ? out : undefined))}>
         {id ? `Tomar ${CARDS[id].name}` : 'Toca una carta'}
@@ -158,7 +159,7 @@ export function DeckPanel() {
           <div className="mt-3 grid grid-cols-[1fr_1fr_1fr] gap-2">
             <button className="btn-line px-1" disabled={at === 0} onClick={act(() => sim.moveCard(game, id, -1))}>← Mover</button>
             <button className="btn-line px-1" disabled={at === deck.length - 1} onClick={act(() => sim.moveCard(game, id, 1))}>Mover →</button>
-            <button className="btn-line px-1" onClick={act(() => sim.dropCard(game, id))}>Descartar</button>
+            <button className="btn-line px-1" disabled={s.challenge === 'keep'} onClick={act(() => sim.dropCard(game, id))}>Descartar</button>
           </div>
         </div>
       ) : (

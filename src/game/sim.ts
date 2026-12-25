@@ -1,6 +1,6 @@
 import {
-  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, ENEMIES, FUSE_LEVEL, FUSION_IDS, GUILD, H, METEOR_RADIUS, METEOR_SHARE, RELICS, SLOTS, SPELLS, SPELL_IDS, TOWERS, W, enemyHp, fieldOf, fragmentsFor,
-  nodeCost, pointAt, waveGold, waveGroups, type Attack, type AstralId, type Element, type EnemyId, type GuildId,
+  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GUILD, H, METEOR_RADIUS, METEOR_SHARE, RELICS, SLOTS, SPELLS, SPELL_IDS, TOWERS, W, enemyHp, fieldOf, fragmentsFor,
+  nodeCost, pointAt, waveGold, waveGroups, type Attack, type AstralId, type ChallengeId, type Element, type EnemyId, type GuildId,
   type ModKey, type SpellId, type TowerId,
 } from './content.ts'
 import {
@@ -169,7 +169,7 @@ const astral = (s: Save, id: AstralId) => (s.astral[id] ?? 0) * ASTRAL.find((n) 
 const chosenEffects = (s: Save): Effects[] =>
   narrative.decisions.flatMap((d) => d.options.filter((o) => s.decisions[d.id] === o.id).map((o) => o.effects))
 
-export const maxLives = (m: Mods) => Math.max(5, BASE_LIVES + m.lives)
+export const maxLives = (m: Mods) => (m.save.challenge === 'paper' ? 5 : Math.max(5, BASE_LIVES + m.lives))
 
 // --- Towers ---
 export const unlockedWave = (s: Save) => Math.max(s.wave, s.maxWaveEver + 1)
@@ -203,7 +203,7 @@ export function towerStats(t: Tower, m: Mods): Attack {
   a.rate *= (b?.mult?.rate ?? 1) * m.rate * (1 + (m.rally[rowOf(t.slot)] ?? 0))
   a.range *= (b?.mult?.range ?? 1) * m.range
   a.crit = Math.min(1, a.crit + m.crit)
-  a.dmg *= playHand(a, t, m)
+  a.dmg *= playHand(a, t, m) * (m.save.challenge === 'fire' && a.element !== 'fire' ? 0.5 : 1)
   return a
 }
 
@@ -257,7 +257,7 @@ export function chooseBranch(g: Game, slot: number, branch: 0 | 1) {
 export const sellValue = (t: Tower) => Math.floor(t.spent * 0.7)
 export function sell(g: Game, slot: number) {
   const t = towerAt(g.save, slot)
-  if (!t) return false
+  if (!t || g.save.challenge === 'keep') return false
   g.save.gold += sellValue(t)
   g.save.towers = g.save.towers.filter((x) => x !== t)
   // Otherwise the plan would buy it back on the spot.
@@ -387,7 +387,7 @@ function closeOffer(g: Game) {
 export function takeCard(g: Game, id: CardId, out?: CardId) {
   const c = g.save.cards
   const at = out ? c.deck.indexOf(out) : c.deck.length
-  if (!c.offer.includes(id) || at < 0 || at >= deckSize(g.save)) return false
+  if (!c.offer.includes(id) || at < 0 || at >= deckSize(g.save) || (out && g.save.challenge === 'keep')) return false
   const before = maxLives(getMods(g))
   c.deck[at] = id
   closeOffer(g)
@@ -411,6 +411,9 @@ export function skipOffer(g: Game) {
   return true
 }
 export function dropCard(g: Game, id: CardId) {
+  if (g.save.challenge !== 'keep') removeCard(g, id)
+}
+function removeCard(g: Game, id: CardId) {
   g.save.cards.deck = g.save.cards.deck.filter((x) => x !== id)
 }
 /** Swaps a card with its neighbour: the deck plays left to right. */
@@ -428,7 +431,7 @@ export function buyGuild(g: Game, id: GuildId) {
   const level = g.save.guild[id] ?? 0
   if (level >= n.max || (n.needs && (g.save.guild[n.needs[0]] ?? 0) < n.needs[1]) || !pay(g, nodeCost(n, level))) return false
   g.save.guild[id] = level + 1
-  if (n.mod === 'lives') g.save.lives += n.per
+  if (n.mod === 'lives') g.save.lives = Math.min(g.save.lives + n.per, maxLives(getMods(g)))
   return true
 }
 export function buyAstral(g: Game, id: AstralId) {
@@ -441,7 +444,7 @@ export function buyAstral(g: Game, id: AstralId) {
   g.save.astral[id] = level + 1
   // New land goes before the old entrance: whoever is on the road keeps their place.
   for (const e of g.enemies) e.dist += fieldOf(g.save).len - before
-  if (n.mod === 'lives') g.save.lives += n.per
+  if (n.mod === 'lives') g.save.lives = Math.min(g.save.lives + n.per, maxLives(getMods(g)))
   // The first plan comes with the defense that earned it.
   if (id === 'blueprint' && !g.save.plans[0].length) g.save.plans[0] = g.save.lastBoard
   return true
@@ -503,7 +506,7 @@ export function conclude(g: Game, endingId: string) {
 export const spellPower = (s: Save) => 1 + astral(s, 'runes')
 export const spellOpen = (s: Save, id: SpellId) => unlockedWave(s) >= SPELLS[id].unlockWave
 export const spellCooldown = (s: Save, id: SpellId) => SPELLS[id].cooldown * (1 - astral(s, 'channel')) * 0.6 ** activeCards(s.cards.deck).filter((x) => x === 'runes').length
-export const canCast = (g: Game, id: SpellId) => spellOpen(g.save, id) && !g.spellIn[id] && g.enemies.length > 0 && !g.decision && !g.ending
+export const canCast = (g: Game, id: SpellId) => spellOpen(g.save, id) && g.save.challenge !== 'mute' && !g.spellIn[id] && g.enemies.length > 0 && !g.decision && !g.ending
 /** Row of the tower closest to a point, or -1 without towers. */
 export function rowNear(s: Save, x: number, y: number) {
   const far = (t: Tower) => Math.hypot(SLOTS[t.slot][0] - x, SLOTS[t.slot][1] - y)
@@ -561,24 +564,32 @@ function resetRun(g: Game, skip = 0) {
   const m = getMods(g)
   s.gold = START_GOLD + m.startGold
   for (let w = 1; w <= skip; w++) s.gold += waveGold(w)
-  s.cards.pending = Math.floor(skip / CARD_EVERY)
+  s.cards.pending = s.challenge === 'bare' ? 0 : Math.floor(skip / CARD_EVERY)
   s.lives = maxLives(m)
 }
 function rebirth(g: Game) {
   const id = SKIN_IDS[++g.save.rebirths]
   if (id) toast(g, `Nueva apariencia: ${SKINS[id].name}. Pruébala en Astral.`)
 }
-export const prestigeGain = (g: Game) => Math.floor(fragmentsFor(g.save.runMaxWave) * getMods(g).fragments)
-export function prestige(g: Game) {
+export const prestigeGain = (g: Game) => Math.floor(fragmentsFor(g.save.runMaxWave) * getMods(g).fragments * (1 + challengeBonus(g.save)))
+const challengeBonus = ({ challenge }: Save) => (challenge ? CHALLENGES[challenge].bonus : 0)
+/** Drops the rule, and its prize with it. */
+export const abandonChallenge = (g: Game) => void (g.save.challenge = null)
+/** `next` is the rule for the run that starts. */
+export function prestige(g: Game, next: ChallengeId | null = null) {
   const gain = prestigeGain(g)
   if (!gain) return false
   g.save.fragments += gain
   g.save.lastBoard = boardOf(g.save)
+  const { challenge, trials, runMaxWave } = g.save
+  if (challenge) trials[challenge] = Math.max(trials[challenge] ?? 0, runMaxWave)
+  g.save.challenge = next
   announcingEndings(g, () => g.save.prestige++)
   rebirth(g)
   resetRun(g, astral(g.save, 'vanguard'))
   emit(g, { k: 'prestige' })
   say(g, ({ 1: 'first_prestige', 2: 'second_prestige', 4: 'fourth_prestige' } as Record<number, string>)[g.save.prestige] ?? '')
+  if (next) say(g, 'first_challenge')
   checkDecisions(g)
   return true
 }
@@ -586,7 +597,7 @@ export function prestige(g: Game) {
 export function newGamePlus(g: Game) {
   const s = g.save
   Object.assign(s, {
-    ngPlus: s.ngPlus + 1, prestige: 0, breaches: 0, storyFlags: [], decisions: {}, seenDialogues: [], doctrineScore: newSave().doctrineScore,
+    ngPlus: s.ngPlus + 1, prestige: 0, challenge: null, breaches: 0, storyFlags: [], decisions: {}, seenDialogues: [], doctrineScore: newSave().doctrineScore,
   })
   g.ending = null
   g.decision = null
@@ -597,9 +608,10 @@ export function newGamePlus(g: Game) {
 }
 
 // --- Waves ---
+export const groupsOf = (s: Save, wave = s.wave) => waveGroups(wave, s.challenge === 'duo' ? 2 : 1)
 export function startWave(g: Game) {
   const s = g.save
-  const groups = waveGroups(s.wave)
+  const groups = groupsOf(s)
   let at = 0.2
   let weight = 0
   for (const grp of groups) {
@@ -646,7 +658,7 @@ function advanceWave(g: Game) {
 function waveCleared(g: Game) {
   const s = g.save
   // Waves called early are cleared together, so one clear can cross more than one mark.
-  s.cards.pending += Math.max(0, Math.floor(s.wave / CARD_EVERY) - Math.floor(s.runMaxWave / CARD_EVERY))
+  if (s.challenge !== 'bare') s.cards.pending += Math.max(0, Math.floor(s.wave / CARD_EVERY) - Math.floor(s.runMaxWave / CARD_EVERY))
   if (s.cards.pending) say(g, 'first_card')
   s.runMaxWave = Math.max(s.runMaxWave, s.wave)
   s.maxWaveEver = Math.max(s.maxWaveEver, s.wave)
@@ -659,7 +671,7 @@ function waveCleared(g: Game) {
 function breach(g: Game) {
   const s = g.save
   if (s.cards.deck.includes('phoenix')) {
-    dropCard(g, 'phoenix')
+    removeCard(g, 'phoenix')
     const m = getMods(g)
     s.lives = maxLives(m)
     for (const e of [...g.enemies]) if (e.hp > 0) strike(g, e, 1, m)
@@ -822,7 +834,7 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false) {
 }
 const inRange = (e: Enemy, x: number, y: number, r: number) => e.hp > 0 && e.dist > 0 && (e.x - x) ** 2 + (e.y - y) ** 2 <= r * r
 const enemySpeed = (e: Enemy, m: Mods) =>
-  SPEED * 1.25 ** (m.rules.rush ?? 0) * ENEMIES[e.type].speed * (e.frozen > 0 ? (e.type === 'boss' ? 0.3 : 0) : e.slowT > 0 ? 1 - e.slow : 1) * (e.type === 'boss' && e.hp < e.maxHp * 0.3 ? 1.5 : 1)
+  SPEED * 1.25 ** (m.rules.rush ?? 0) * (m.save.challenge === 'march' ? 1.3 : 1) * ENEMIES[e.type].speed * (e.frozen > 0 ? (e.type === 'boss' ? 0.3 : 0) : e.slowT > 0 ? 1 - e.slow : 1) * (e.type === 'boss' && e.hp < e.maxHp * 0.3 ? 1.5 : 1)
 
 /** `enemies` is sorted by progress, so the first in range is the most advanced. Returns false if nothing to shoot. */
 function fire(g: Game, t: Tower, a: Attack, m: Mods) {

@@ -357,6 +357,35 @@ test('new land opens plots without moving whoever is on the road, and the deck g
   assert.equal(deckSize(s), 15)
 })
 
+test('a challenge bends the run and pays on the next ascension', () => {
+  const under = (id: Save['challenge']) => {
+    const g = ascended({ vanguard: 2 })
+    assert.ok(sim.prestige(g, id))
+    g.save.gold = 1e9
+    g.save.maxWaveEver = 60
+    sim.build(g, 2, 'archer')
+    return g
+  }
+  const dmg = (g: sim.Game) => sim.towerStats(g.save.towers[0], sim.getMods(g)).dmg
+  const plain = under(null)
+  assert.equal(dmg(under('fire')) * 2, dmg(plain))
+  assert.equal(under('paper').save.lives, 5)
+  assert.deepEqual([plain.save.cards.pending, under('bare').save.cards.pending], [2, 0])
+  assert.equal(sim.sell(under('keep'), 2), false)
+  assert.equal(sim.groupsOf(under('duo').save, 10).at(-1)!.count, 2)
+  const g = under('mute')
+  sim.spawn(g, 'raider', 1, 1, 700)
+  assert.equal(sim.cast(g, 'frost'), false)
+  sim.debugJump(g, 91)
+  const paid = sim.prestigeGain(g)
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(g.save))).challenge, 'mute')
+  sim.abandonChallenge(g)
+  assert.ok(paid > sim.prestigeGain(g) * 1.18)
+  g.save.challenge = 'mute'
+  sim.prestige(g)
+  assert.deepEqual([g.save.challenge, g.save.trials.mute], [null, 90])
+})
+
 test('every rebirth unlocks a skin, and locked ones cannot be worn', () => {
   const g = ascended({})
   assert.ok(sim.prestige(g))

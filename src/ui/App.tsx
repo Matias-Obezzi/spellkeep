@@ -3,7 +3,7 @@ import { endingReady, narrative } from '../data/narrative.ts'
 import { enemyIcon } from '../game/art.ts'
 import { setAudioPrefs, unlockAudio } from '../game/audio.ts'
 import { CARD_IDS } from '../game/cards.ts'
-import { ASTRAL, ENEMIES, GUILD, TOWERS, TOWER_IDS, actOf, bossName, fieldOf, nodeCost, waveGroups, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
+import { ASTRAL, ENEMIES, GUILD, TOWERS, TOWER_IDS, actOf, bossName, fieldOf, nodeCost, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
 import { act, game, hasProgress, noView, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
@@ -369,7 +369,7 @@ const dockTab = ({ icon, label, news, on, onClick }: { icon: IconName; label: st
 function WaveButton() {
   const s = game.save
   const callable = sim.canCallWave(game) && !ui.paused
-  const total = waveGroups(s.wave).reduce((n, g) => n + g.count, 0)
+  const total = sim.groupsOf(s).reduce((n, g) => n + g.count, 0)
   const left = game.fighting ? (game.queue.length + game.enemies.length) / total : s.towers.length ? game.timer / sim.WAVE_PAUSE : 1
   return (
     <button
@@ -397,10 +397,10 @@ function Scouts() {
   const next = game.fighting ? game.save.wave + 1 : game.save.wave
   return (
     <ul aria-label={game.fighting ? 'Después vienen' : 'Vienen'} className="pill h-11 min-w-0 gap-1.5 px-2.5 py-0">
-      {waveGroups(next).map((f) => (
+      {sim.groupsOf(game.save, next).map((f) => (
         <li key={f.type} className="flex items-center text-base">
           <img src={enemyIcon(f.type, next)} alt={f.type === 'boss' ? bossName(next) : ENEMIES[f.type].name} className="size-8" />
-          {f.type !== 'boss' && `×${f.count}`}
+          {(f.type !== 'boss' || f.count > 1) && `×${f.count}`}
         </li>
       ))}
     </ul>

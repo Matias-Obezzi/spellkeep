@@ -253,6 +253,9 @@
     "first_curse": [
       { "id": "d_cu_1", "speaker": "archmage_lyra", "emotion": "serious", "text": "Esa carta verde te da lo que pides. Después cobra.", "audioUrl": "/audio/vo/d_cu_1.mp3" }
     ],
+    "first_challenge": [
+      { "id": "d_ch_1", "speaker": "chronicler_tomas", "emotion": "neutral", "text": "El consejo inventó una regla nueva para el asedio. Yo solo anoto quién tuvo la idea.", "audioUrl": "/audio/vo/d_ch_1.mp3" }
+    ],
     "first_relic": [
       { "id": "d_re_1", "speaker": "chronicler_tomas", "emotion": "euphoric", "text": "Una reliquia. El inventario real decía que eran un mito. Voy a corregir el inventario.", "audioUrl": "/audio/vo/d_re_1.mp3" }
     ],
