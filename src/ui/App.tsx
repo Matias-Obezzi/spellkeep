@@ -146,6 +146,7 @@ export function App() {
   const boss = game.enemies.find((e) => e.type === 'boss')
   const buffs = ([['dmg', 'Daño ×2'], ['gold', 'Oro ×2'], ['haste', 'Frenesí']] as const).filter(([k]) => game.buffs[k] > 0)
   const open = tab !== null && !view.placing
+  const hint = view.casting ? `${SPELLS[view.casting].name}: toca ${SPELLS[view.casting].aim}` : view.placing && `Toca un solar para ${TOWERS[view.placing].name}`
   const tower = tab === 'build' && view.selected !== null ? sim.towerAt(s, view.selected) : undefined
   const swipe = useRef(0)
 
@@ -251,19 +252,7 @@ export function App() {
               {buffs.map(([k, label]) => <span key={k} className="pill min-h-8 bg-gold text-base text-ember">{label} {Math.ceil(game.buffs[k])} s</span>)}
             </p>
           )}
-          {view.casting ? (
-            <p className="pill pointer-events-auto animate-rise pr-1 text-base">
-              {SPELLS[view.casting].name}: toca {SPELLS[view.casting].aim}
-              <button aria-label="Cancelar" className="grid size-10 place-items-center" onClick={close}><Icon name="close" className="size-4" /></button>
-            </p>
-          ) : view.placing ? (
-            <p className="pill pointer-events-auto animate-rise pr-1 text-base">
-              Toca un solar para {TOWERS[view.placing].name}
-              <button aria-label="Cancelar" className="grid size-10 place-items-center" onClick={close}><Icon name="close" className="size-4" /></button>
-            </p>
-          ) : (
-            ui.playing && !s.towers.length && !open && !game.dialogue.length && <p className="pill animate-rise text-base">Toca un solar y levanta tu primera torre</p>
-          )}
+          {ui.playing && !s.towers.length && !open && !hint && !game.dialogue.length && <p className="pill animate-rise text-base">Toca un solar y levanta tu primera torre</p>}
           {ui.paused && <p className="outlined font-display text-5xl">En pausa</p>}
           <div role="status" className="grid justify-items-center gap-1.5">
             {game.toasts.map((t) => <p key={t.id} className="pill animate-rise py-2 text-center text-base text-gold">{t.text}</p>)}
@@ -272,17 +261,27 @@ export function App() {
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col">
           <div ref={tools} className={`relative flex items-end gap-2 p-2 *:pointer-events-auto tall:pb-8.5 wide:pl-24 ${open ? 'invisible *:pointer-events-none! wide:visible' : ''}`}>
-            <Scouts />
+            {/* Down here because every plot has to stay in sight and within reach. */}
+            {hint ? (
+              <p className="pill min-h-11 min-w-0 animate-rise py-0 pr-0 text-base wide:max-w-[calc(50vw-10rem)]">
+                {hint}
+                <button aria-label="Cancelar" className="-my-px grid size-11 shrink-0 place-items-center" onClick={close}><Icon name="close" className="size-4" /></button>
+              </p>
+            ) : <Scouts />}
             <span className="flex-1" />
-            <Spells onCast={castSpell} />
-            <DeckButton onClick={() => {
-              clearView()
-              setTab(tab === 'deck' ? null : 'deck')
-              refresh()
-            }} />
-            <button className="key min-h-11 min-w-12 bg-card px-2 text-lg" aria-label={`Velocidad ×${s.speed}. Cambiar`} onClick={setSpeed((s.speed % 3) + 1)}>
-              ×{s.speed}
-            </button>
+            {!view.placing && <Spells onCast={castSpell} />}
+            {!hint && (
+              <>
+                <DeckButton onClick={() => {
+                  clearView()
+                  setTab(tab === 'deck' ? null : 'deck')
+                  refresh()
+                }} />
+                <button className="key min-h-11 min-w-12 bg-card px-2 text-lg" aria-label={`Velocidad ×${s.speed}. Cambiar`} onClick={setSpeed((s.speed % 3) + 1)}>
+                  ×{s.speed}
+                </button>
+              </>
+            )}
           </div>
 
           {open && (
