@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { playFx, setAudioPrefs, stopVoice } from './audio.ts'
-import { fieldOf } from './content.ts'
+import { playFx, setAudioPrefs, setMood, stopVoice } from './audio.ts'
+import { actOf, fieldOf } from './content.ts'
 import type { Renderer, View } from './render.ts'
 import { applyOffline, createGame, openOffer, say, step, toast, type Game } from './sim.ts'
 import { SAVE_KEY, newSave, parseSave, type Save } from './state.ts'
@@ -124,8 +124,8 @@ export function startLoop(renderer: Renderer): () => void {
       game.save.lastSeen = Date.now()
       const { pending } = game.save.cards
       ui.putOff = Math.min(ui.putOff, pending)
-      if (pending > ui.putOff && !ui.picking && !game.save.auto.wave && !game.decision && !game.ending && !ui.offline) openCards()
-      if (!ui.paused && !ui.offline && !ui.picking) {
+      if (pending > ui.putOff && !ui.picking && !game.save.auto.wave && !game.decision && !game.ending && !game.summary && !ui.offline) openCards()
+      if (!ui.paused && !ui.offline && !ui.picking && !game.summary) {
         // Aiming a spell slows time down: at x3 nobody would hit anything.
         const total = dt * (ui.view.casting ? 0.3 : game.save.speed)
         const n = Math.ceil(total / MAX_STEP)
@@ -139,6 +139,8 @@ export function startLoop(renderer: Renderer): () => void {
     renderer.draw(game, dt, ui.view)
     if (now >= uiAt) {
       uiAt = now + UI_MS
+      const calm = !ui.playing || ui.paused || !game.fighting || game.summary
+      setMood({ act: actOf(game.save.wave), level: calm ? 0 : game.enemies.some((e) => e.type === 'boss') ? 2 : 1 })
       const live = game.toasts.filter((t) => t.until > Date.now())
       if (live.length !== game.toasts.length) game.toasts = live
       refresh()

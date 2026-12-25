@@ -1,4 +1,4 @@
-import { ASTRAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, fieldOf, type AstralId, type ChallengeId, type GuildId, type MapId, type RelicId, type TowerId } from './content.ts'
+import { ASTRAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, TOWER_IDS, fieldOf, type AstralId, type ChallengeId, type GuildId, type MapId, type RelicId, type TowerId } from './content.ts'
 import { CARD_EVERY, CARD_IDS, deckSize, type CardId } from './cards.ts'
 import { FEAT_IDS, MISSION_IDS, MISSION_SLOTS, type FeatId, type MissionId } from './goals.ts'
 import { SKIN_IDS, type SkinId } from './skins.ts'
@@ -24,9 +24,22 @@ export type Planned = Pick<Tower, 'type' | 'slot' | 'branch'>
 export interface AudioPrefs {
   sfxVolume: number
   voVolume: number
+  musicVolume: number
   voEnabled: boolean
   muted: boolean
 }
+/** What this run did so far, for the summary at the end. */
+export interface Run {
+  /** Damage dealt by each kind of tower. */
+  dmg: Partial<Record<TowerId, number>>
+  kills: number
+  bosses: number
+  breaches: number
+  time: number
+  /** Record of the map when the run started. */
+  best: number
+}
+export const newRun = (best = 0): Run => ({ dmg: {}, kills: 0, bosses: 0, breaches: 0, time: 0, best })
 export interface Save {
   version: number
   gold: number
@@ -74,6 +87,7 @@ export interface Save {
   audioPrefs: AudioPrefs
   speed: number
   auto: { wave: boolean; upgrade: boolean; collect: boolean; build: boolean; guild: boolean }
+  run: Run
   stats: { kills: number; bosses: number; crits: number; synergies: number; goldEarned: number; goldenClicks: number; spells: number; upgrades: number; calls: number; fusions: number; cards: number; clean: number; streak: number; cleanBosses: number; interrupts: number; missions: number; playTime: number }
   goldRate: number
   lastSeen: number
@@ -113,9 +127,10 @@ export const newSave = (): Save => ({
   decisions: {},
   seenDialogues: [],
   endingsUnlocked: [],
-  audioPrefs: { sfxVolume: 0.5, voVolume: 0.9, voEnabled: true, muted: false },
+  audioPrefs: { sfxVolume: 0.5, voVolume: 0.9, musicVolume: 0.5, voEnabled: true, muted: false },
   speed: 1,
   auto: { wave: false, upgrade: true, collect: true, build: true, guild: true },
+  run: newRun(),
   stats: { kills: 0, bosses: 0, crits: 0, synergies: 0, goldEarned: 0, goldenClicks: 0, spells: 0, upgrades: 0, calls: 0, fusions: 0, cards: 0, clean: 0, streak: 0, cleanBosses: 0, interrupts: 0, missions: 0, playTime: 0 },
   goldRate: 0,
   lastSeen: Date.now(),
@@ -172,6 +187,8 @@ export function parseSave(data: unknown): Save {
   const cards = obj(s.cards)
   const deck = (strs(cards.deck, CARD_IDS) as CardId[]).slice(0, deckSize({ astral }))
   const missions = list(s.missions).map(obj)
+  const run = obj(s.run)
+  const damage = obj(run.dmg)
   const options = narrative.decisions.flatMap((q) => q.options)
   return {
     version: SAVE_VERSION,
@@ -219,6 +236,10 @@ export function parseSave(data: unknown): Save {
     audioPrefs: sameKeys(s.audioPrefs, d.audioPrefs, 0, 1),
     speed: int(s.speed, 1, 1, 3),
     auto: sameKeys(s.auto, d.auto),
+    run: {
+      dmg: Object.fromEntries(TOWER_IDS.map((id) => [id, num(damage[id], 0)]).filter(([, v]) => v)),
+      kills: int(run.kills, 0), bosses: int(run.bosses, 0), breaches: int(run.breaches, 0), time: num(run.time, 0), best: int(run.best, int(s.maxWaveEver, 0), 0, 4000),
+    },
     stats: sameKeys(s.stats, d.stats),
     goldRate: num(s.goldRate, 0),
     lastSeen: num(s.lastSeen, Date.now(), 0, Date.now()),

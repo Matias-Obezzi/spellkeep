@@ -767,7 +767,7 @@ export function StatsPanel({ ask }: PanelProps) {
   const [code, setCode] = useState('')
   const [note, setNote] = useState('')
   const audio = (patch: Partial<typeof s.audioPrefs>) => act(() => setAudioPrefs(Object.assign(s.audioPrefs, patch)))()
-  const volume = (label: string, key: 'sfxVolume' | 'voVolume') => (
+  const volume = (label: string, key: 'sfxVolume' | 'voVolume' | 'musicVolume') => (
     <label className="block">
       {label}
       <input type="range" min="0" max="1" step="0.05" className="block h-11 w-full accent-gold" value={s.audioPrefs[key]} onChange={(e) => audio({ [key]: +e.target.value })} />
@@ -809,8 +809,9 @@ export function StatsPanel({ ask }: PanelProps) {
   return (
     <>
       <H3>Sonido</H3>
-      <Toggle label="Silenciar todo" hint="Efectos y voces" on={s.audioPrefs.muted} set={(v) => audio({ muted: v })} />
+      <Toggle label="Silenciar todo" hint="Música, efectos y voces" on={s.audioPrefs.muted} set={(v) => audio({ muted: v })} />
       <div className="h-3" />
+      {volume('Música', 'musicVolume')}
       {volume('Efectos', 'sfxVolume')}
       {volume('Voces', 'voVolume')}
       <Toggle label="Diálogos con voz" hint="Sin voz, los textos avanzan a ritmo de lectura" on={s.audioPrefs.voEnabled} set={(v) => audio({ voEnabled: v })} />

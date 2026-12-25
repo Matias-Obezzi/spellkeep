@@ -1,14 +1,19 @@
 import type { Line, VoiceProfile } from '../data/narrative.ts'
 import type { TowerId } from './content.ts'
+import { startMusic, type Mood } from './music.ts'
 import type { Fx } from './sim.ts'
 import type { AudioPrefs } from './state.ts'
 
 let ctx: AudioContext | null = null
 let sfxBus: GainNode
 let voBus: GainNode
+let musicBus: GainNode
+/** What the score follows. */
+let mood: Mood | null = null
+export const setMood = (m: Mood | null) => void (mood = m)
 let analyser: AnalyserNode
 let noiseBuf: AudioBuffer
-let prefs: AudioPrefs = { sfxVolume: 0.5, voVolume: 0.9, voEnabled: true, muted: false }
+let prefs: AudioPrefs = { sfxVolume: 0.5, voVolume: 0.9, musicVolume: 0.5, voEnabled: true, muted: false }
 const clip = new Audio()
 
 /** Must run inside a user gesture: browsers keep audio locked until then. */
@@ -21,6 +26,9 @@ export function unlockAudio() {
     sfxBus.connect(limiter)
     voBus = ctx.createGain()
     voBus.connect(limiter)
+    musicBus = ctx.createGain()
+    musicBus.gain.value = 0
+    musicBus.connect(limiter)
     analyser = ctx.createAnalyser()
     analyser.fftSize = 256
     ctx.createMediaElementSource(clip).connect(analyser)
@@ -29,6 +37,12 @@ export function unlockAudio() {
     const d = noiseBuf.getChannelData(0)
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
     setAudioPrefs(prefs)
+    startMusic(ctx, musicBus, () => {
+      // Steps back while someone speaks.
+      const volume = prefs.muted ? 0 : prefs.musicVolume ** 2 * (source === 'none' ? 1 : 0.35)
+      musicBus.gain.setTargetAtTime(volume, ctx!.currentTime, 0.15)
+      return volume ? mood : null
+    })
   }
   void ctx.resume()
 }

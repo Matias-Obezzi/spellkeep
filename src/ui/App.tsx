@@ -15,7 +15,7 @@ import { DeckButton, DeckPanel, OfferModal } from './Cards.tsx'
 import { DebugPanel } from './Debug.tsx'
 import { Dialogue } from './Dialogue.tsx'
 import { Icon, type IconName } from './Icon.tsx'
-import { ConfirmModal, DecisionModal, EndingModal, OfflineModal, type Ask } from './Modals.tsx'
+import { ConfirmModal, DecisionModal, EndingModal, OfflineModal, SummaryModal, type Ask } from './Modals.tsx'
 import { Spells } from './Spells.tsx'
 import { BuildPanel, ChroniclePanel, GuildPanel, PrestigePanel, StatsPanel } from './Panels.tsx'
 
@@ -333,7 +333,7 @@ export function App() {
           </nav>
         </div>
 
-        {ui.playing && !game.ending && !game.decision && !ui.picking && (
+        {ui.playing && !game.ending && !game.decision && !game.summary && !ui.picking && (
           <Dialogue
             className={`absolute inset-x-2 z-20 mx-auto max-w-lg wide:top-auto wide:right-auto wide:bottom-16 wide:left-26 wide:w-[min(32rem,calc(54vw-7.5rem))] ${
               open ? 'top-[calc(4rem+env(safe-area-inset-top))]' : 'bottom-[calc(8.6rem+env(safe-area-inset-bottom))]'
@@ -344,7 +344,8 @@ export function App() {
 
       {DEBUG && ui.playing && <DebugPanel />}
       {!ui.playing && <Title />}
-      {ui.playing && game.decision && <DecisionModal key={game.decision.id} />}
+      {ui.playing && game.summary && <SummaryModal />}
+      {ui.playing && game.decision && !game.summary && <DecisionModal key={game.decision.id} />}
       {ui.picking && !game.decision && !game.ending && !ui.offline && <OfferModal />}
       {game.ending && <EndingModal key={game.ending} />}
       {ui.offline && !game.decision && <OfflineModal />}

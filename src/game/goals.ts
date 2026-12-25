@@ -1,5 +1,5 @@
 import { CARDS, FORMATIONS, formations } from './cards.ts'
-import { CHALLENGE_IDS, FUSION_IDS, RELICS, SPELLS, fieldOf } from './content.ts'
+import { CHALLENGE_IDS, FUSION_IDS, MAP_IDS, PRESTIGE_WAVE, RELICS, SPELLS, fieldOf } from './content.ts'
 import { narrative } from '../data/narrative.ts'
 import type { Save } from './state.ts'
 
@@ -78,6 +78,7 @@ export const FEATS = {
   missions: { name: 'Mandadero', desc: 'Cobra 25 misiones', prize: 4, done: (s) => s.stats.missions >= 25 },
   trial: { name: 'A contramano', desc: 'Asciende con un desafío activo', prize: 3, done: (s) => CHALLENGE_IDS.some((id) => s.trials[id]) },
   trials: { name: 'Las siete reglas', desc: 'Asciende con cada uno de los desafíos', prize: 25, done: (s) => CHALLENGE_IDS.every((id) => s.trials[id]) },
+  maps: { name: 'Cartógrafo', desc: `Supera la oleada ${PRESTIGE_WAVE} en los cuatro mapas`, prize: 8, done: (s) => MAP_IDS.every((id) => (s.mapBest[id] ?? 0) >= PRESTIGE_WAVE) },
   ending: { name: 'Punto final', desc: 'Llega a un final', prize: 5, done: (s) => s.endingsUnlocked.length > 0 },
   endings: { name: 'Todas las crónicas', desc: 'Descubre todos los finales', prize: 25, done: (s) => s.endingsUnlocked.length === narrative.endings.length },
 } satisfies Record<string, Feat>

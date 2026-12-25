@@ -1,10 +1,14 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { DOCTRINE_LABELS, narrative, type DoctrineKey, type Effects } from '../data/narrative.ts'
+import { towerIcon } from '../game/art.ts'
+import { CHALLENGES, MAPS, TOWERS, type TowerId } from '../game/content.ts'
+import { SKINS, type SkinId } from '../game/skins.ts'
 import { fmt, fmtTime } from '../game/format.ts'
 import { act, game, ui, useGame } from '../game/loop.ts'
 import { OFFLINE_CAP, decide, newGamePlus } from '../game/sim.ts'
 import { Dialogue } from './Dialogue.tsx'
 import { Icon } from './Icon.tsx'
+import { share } from './share.ts'
 
 /** Native modal dialog: focus trap and inert background come from the browser. `full` takes over the screen. */
 export function Modal({ title, children, onCancel, full }: { title: string; children: ReactNode; onCancel?: () => void; full?: boolean }) {
@@ -85,6 +89,68 @@ export function DecisionModal() {
   )
 }
 
+const Figures = ({ rows }: { rows: [string, string][] }) => (
+  <dl className="grid grid-cols-3 gap-2">
+    {rows.map(([k, v]) => (
+      <div key={k} className="tile flex flex-col-reverse px-1 py-2 text-center">
+        <dt className="text-sm leading-tight text-soft max-[350px]:text-xs">{k}</dt>
+        <dd className="text-2xl leading-tight font-extrabold">{v}</dd>
+      </div>
+    ))}
+  </dl>
+)
+/** The towers that did most of the work in a run. */
+function Heroes({ dmg }: { dmg: Partial<Record<TowerId, number>> }) {
+  const all = (Object.entries(dmg) as [TowerId, number][]).sort((a, b) => b[1] - a[1])
+  const total = all.reduce((n, [, v]) => n + v, 0)
+  if (!total) return null
+  return (
+    <>
+      <h3 className="mt-4 mb-2 font-display text-xl leading-none">Las que más daño hicieron</h3>
+      <ul className="grid gap-1.5">
+        {all.slice(0, 3).map(([id, v]) => (
+          <li key={id} className="tile flex items-center gap-2 px-2 py-1">
+            <img src={towerIcon(id)} alt="" className="size-11 shrink-0" />
+            <span className="min-w-0 flex-1 leading-tight font-extrabold">
+              {TOWERS[id].name}
+              <span className="mt-1 block h-2 overflow-hidden rounded-full bg-line"><span className="block h-full rounded-full bg-gold" style={{ width: `${(v / total) * 100}%` }} /></span>
+            </span>
+            <span className="font-display text-xl">{Math.round((v / total) * 100)}%</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+export function ShareButton({ text }: { text: string }) {
+  const [note, setNote] = useState('')
+  return (
+    <>
+      <button className="btn-line w-full" onClick={async () => setNote(await share(text))}>Compartir</button>
+      <p role="status" className="min-h-6 text-center font-bold">{note}</p>
+    </>
+  )
+}
+
+export function SummaryModal() {
+  const r = game.summary!
+  const record = r.wave > r.best
+  const close = act(() => (game.summary = null))
+  return (
+    <Modal title={`Llegaste a la oleada ${r.wave}`} onCancel={close}>
+      <p className="mb-3 text-lg leading-snug">
+        {MAPS[r.map].name}{r.challenge && `, con ${CHALLENGES[r.challenge].name}`}.{' '}
+        {record ? <strong className="text-gold">{r.best ? `Nuevo récord: antes, ${r.best}.` : 'Tu primer récord en este mapa.'}</strong> : `Tu récord aquí es ${r.best}.`}
+      </p>
+      <Figures rows={[['Fragmentos', `+${fmt(r.gain)}`], ['Enemigos', fmt(r.kills)], ['Jefes', String(r.bosses)], ['Brechas', String(r.breaches)], ['Tiempo', fmtTime(r.time)]]} />
+      <Heroes dmg={r.dmg} />
+      {r.skin && <p className="mt-3 leading-snug">Nueva apariencia: <strong>{SKINS[r.skin as SkinId].name}</strong>. Pruébala en Astral.</p>}
+      <button autoFocus className="btn-gold mt-5 mb-2 min-h-14 w-full text-xl" onClick={close}>Seguir</button>
+      <ShareButton text={`Llegué a la oleada ${r.wave} de Spellkeep en ${MAPS[r.map].name}.`} />
+    </Modal>
+  )
+}
+
 export function OfflineModal() {
   const o = ui.offline!
   const close = act(() => (ui.offline = null))
@@ -151,14 +217,7 @@ export function EndingModal() {
       <p className="text-soft">Final {i + 1} de {narrative.endings.length}. Descubiertos: {s.endingsUnlocked.length}.</p>
       <p className="my-4 text-xl leading-relaxed text-pretty">{e.epilogue}</p>
       <Dialogue className="mb-6" />
-      <dl className="grid grid-cols-3 gap-2">
-        {summary.map(([k, v]) => (
-          <div key={k} className="tile flex flex-col-reverse p-2 text-center">
-            <dt className="text-sm leading-tight text-soft">{k}</dt>
-            <dd className="text-2xl leading-tight font-extrabold">{v}</dd>
-          </div>
-        ))}
-      </dl>
+      <Figures rows={summary} />
       {chosen.length > 0 && (
         <ul className="mt-4 space-y-1.5 leading-snug">
           {chosen.map(({ d, o }) => (

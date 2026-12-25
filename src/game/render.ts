@@ -158,6 +158,8 @@ export class Renderer {
           break
         case 'combo': {
           const row = g.save.towers.filter((x) => rowOf(x.slot) === f.row).map((x) => SLOTS[x.slot])
+          // Sold or lost with the run before this frame.
+          if (!row.length) break
           const x = Math.max(150, Math.min(W - 150, row.reduce((n, p) => n + p[0], 0) / row.length))
           for (const p of row) {
             this.rings.push({ x: p[0], y: p[1], r: 60, color: '#ffd23f', life: 0.6, max: 0.6 })

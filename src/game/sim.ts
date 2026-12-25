@@ -9,7 +9,7 @@ import {
 import { endingReady, narrative, type Decision, type DoctrineKey, type Effects, type Line } from '../data/narrative.ts'
 import { FEATS, MISSION_SLOTS, dealMission, isReady, missionOf, newFeats, type MissionId } from './goals.ts'
 import { SKINS, SKIN_IDS } from './skins.ts'
-import { BASE_LIVES, START_GOLD, newSave, type Planned, type Save, type Tower } from './state.ts'
+import { BASE_LIVES, START_GOLD, newRun, newSave, type Planned, type Run, type Save, type Tower } from './state.ts'
 
 export interface Enemy {
   type: EnemyId
@@ -30,6 +30,9 @@ export interface Enemy {
   bleedT: number
   burn: number
   burnT: number
+  /** Whose bleeding and burning they are. */
+  bleedBy?: TowerId
+  burnBy?: TowerId
   flash: number
   shield: number
   /** Seconds to the next jump. */
@@ -85,6 +88,14 @@ export type Fx =
   | { k: 'combo'; row: number; name: string; power: number }
   | { k: 'windup' | 'leak' | 'breach' | 'wave' | 'bossWave' | 'golden' | 'prestige' }
 
+/** The run that just ended. */
+export interface Summary extends Run {
+  map: MapId
+  challenge: ChallengeId | null
+  wave: number
+  gain: number
+  skin: string | null
+}
 export interface Game {
   save: Save
   enemies: Enemy[]
@@ -115,6 +126,7 @@ export interface Game {
   dialogue: Line[]
   decision: Decision | null
   ending: string | null
+  summary: Summary | null
   toasts: { id: number; text: string; until: number }[]
   rng: () => number
 }
@@ -128,7 +140,7 @@ export function createGame(save: Save = newSave(), rng: () => number = Math.rand
     save, enemies: [], shots: [], queue: [], goldPerHp: 0, clock: 0, fighting: false, hurt: false, timer: WAVE_PAUSE,
     cooldown: SLOTS.map(() => 0), aim: SLOTS.map(() => 0), buffs: { dmg: 0, gold: 0, haste: 0 }, golden: [],
     spellIn: { meteor: 0, frost: 0, fury: 0 }, fury: { row: -1, left: 0 }, hushed: { row: -1, left: 0 },
-    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, toasts: [], rng,
+    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, toasts: [], rng,
   }
   checkDecisions(g)
   return g
@@ -596,7 +608,7 @@ function resetRun(g: Game, skip = 0) {
   for (const c of [...g.golden]) if (c.kind === 'chest') collectGolden(g, c, false)
   g.golden = []
   clearField(g)
-  Object.assign(s, { wave: 1 + skip, runMaxWave: skip, runBossMax: 0, towers: [], guild: {}, missions: [], goldRate: 0, cards: newSave().cards })
+  Object.assign(s, { wave: 1 + skip, runMaxWave: skip, runBossMax: 0, towers: [], guild: {}, missions: [], goldRate: 0, cards: newSave().cards, run: newRun(s.mapBest[s.map]) })
   g.rateAcc = 0
   const m = getMods(g)
   s.gold = START_GOLD + m.startGold
@@ -616,6 +628,7 @@ export const abandonChallenge = (g: Game) => void (g.save.challenge = null)
 export function prestige(g: Game, next: ChallengeId | null = null, map: MapId = g.save.map) {
   const gain = prestigeGain(g)
   if (!gain) return false
+  g.summary = { ...g.save.run, map: g.save.map, challenge: g.save.challenge, wave: g.save.runMaxWave, gain, skin: SKIN_IDS[g.save.rebirths + 1] ?? null }
   g.save.fragments += gain
   g.save.lastBoard = boardOf(g.save)
   const { challenge, trials, runMaxWave } = g.save
@@ -725,6 +738,7 @@ function breach(g: Game) {
     return toast(g, 'El Fénix ardió y la muralla volvió a levantarse.')
   }
   announcingEndings(g, () => s.breaches++)
+  s.run.breaches++
   s.stats.streak = 0
   say(g, 'first_breach')
   if (s.breaches >= 10) say(g, 'tenth_breach')
@@ -857,6 +871,7 @@ function kill(g: Game, e: Enemy, m: Mods) {
   earn(g, gold)
   g.rateAcc += gold / (g.buffs.gold > 0 ? 2 : 1)
   s.stats.kills++
+  s.run.kills++
   const boss = e.type === 'boss'
   emit(g, { k: 'die', x: e.x, y: e.y, color: ENEMIES[e.type].color, boss, gold })
   if (m.rules.blast) {
@@ -871,12 +886,17 @@ function kill(g: Game, e: Enemy, m: Mods) {
   if (spawns) for (let i = 0; i < spawns.count; i++) spawn(g, spawns.type, e.wave, 0, e.dist - 8 + i * 8, e.road)
   if (!boss) return
   s.stats.bosses++
+  s.run.bosses++
   if (e.wave > s.runBossMax) {
     s.runBossMax = e.wave
     g.golden.push({ kind: 'chest', x: Math.min(W - 40, Math.max(40, e.x)), y: e.y, vx: 0, vy: 0, ttl: 20 })
   }
 }
-export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false) {
+/** Life really taken, not overkill. */
+function credit(g: Game, by: TowerId | undefined, e: Enemy, dmg: number) {
+  if (by) g.save.run.dmg[by] = (g.save.run.dmg[by] ?? 0) + Math.min(dmg, Math.max(0, e.hp))
+}
+export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false, by?: TowerId) {
   if (e.hp <= 0) return
   const { evade } = ENEMIES[e.type]
   if (evade && g.rng() < evade) {
@@ -911,6 +931,7 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false) {
     e.shield--
     dmg *= 0.1
   }
+  credit(g, by, e, dmg)
   e.hp -= dmg
   e.flash = 0.1
   if (a.corrode) e.armor = Math.max(0, e.armor - a.corrode)
@@ -922,10 +943,12 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false) {
   if (a.bleed) {
     e.bleed = Math.max(e.bleedT > 0 ? e.bleed : 0, (a.dmg * a.bleed * m.status) / STATUS_TIME)
     e.bleedT = STATUS_TIME
+    e.bleedBy = by
   }
   if (a.burn) {
     e.burn = Math.max(e.burnT > 0 ? e.burn : 0, (a.dmg * a.burn * m.status) / STATUS_TIME)
     e.burnT = STATUS_TIME
+    e.burnBy = by
   }
   if (!quiet || crit) emit(g, { k: 'hit', x: e.x, y: e.y - 12, dmg, crit, el: a.element })
   if (e.hp <= 0) kill(g, e, m)
@@ -949,11 +972,11 @@ function fire(g: Game, t: Tower, a: Attack, m: Mods) {
   emit(g, { k: 'shot', type: t.type, slot: t.slot })
   if (a.kind === 'aura') {
     emit(g, { k: 'aura', x, y, r: a.range, el: a.element })
-    for (const e of targets) hit(g, e, a, m, true)
+    for (const e of targets) hit(g, e, a, m, true, t.type)
   } else if (a.kind === 'beam') {
     for (const e of targets) {
       emit(g, { k: 'beam', pts: [[x, y - 40], [e.x, e.y]], el: a.element })
-      hit(g, e, a, m, true)
+      hit(g, e, a, m, true, t.type)
     }
   } else if (a.kind === 'chain') {
     const pts: [number, number][] = [[x, y - 50]]
@@ -963,7 +986,7 @@ function fire(g: Game, t: Tower, a: Attack, m: Mods) {
       done.add(e)
       pts.push([e.x, e.y])
       const { x: ex, y: ey }: Enemy = e
-      hit(g, e, a, m)
+      hit(g, e, a, m, false, t.type)
       e = g.enemies.find((n) => !done.has(n) && inRange(n, ex, ey, 95))
     }
     emit(g, { k: 'chain', pts, el: a.element })
@@ -1003,6 +1026,7 @@ export function step(g: Game, dt: number) {
   const field = fieldOf(s)
   g.clock += dt
   s.stats.playTime += dt
+  s.run.time += dt
   for (const k of Object.keys(g.buffs) as BuffId[]) g.buffs[k] = Math.max(0, g.buffs[k] - dt)
   for (const id of SPELL_IDS) g.spellIn[id] = Math.max(0, g.spellIn[id] - dt)
   g.fury.left -= dt
@@ -1033,11 +1057,13 @@ export function step(g: Game, dt: number) {
     e.y = y + e.lane
     e.flash -= dt
     e.slowT -= dt
-    const dot = (e.bleedT > 0 ? e.bleed : 0) + (e.burnT > 0 ? e.burn : 0)
+    const [bleed, burn] = [e.bleedT > 0 ? e.bleed : 0, e.burnT > 0 ? e.burn : 0]
     e.bleedT -= dt
     e.burnT -= dt
-    if (dot && e.hp > 0) {
-      e.hp -= dot * dt
+    if (bleed + burn && e.hp > 0) {
+      credit(g, e.bleedBy, e, bleed * dt)
+      credit(g, e.burnBy, e, burn * dt)
+      e.hp -= (bleed + burn) * dt
       if (e.hp <= 0) kill(g, e, m)
     }
     if (e.dist >= field.len && e.hp > 0) {
@@ -1068,8 +1094,8 @@ export function step(g: Game, dt: number) {
     if (k < 1) return true
     if (p.atk.splash) {
       emit(g, { k: 'boom', x: p.tx, y: p.ty, r: p.atk.splash, el: p.atk.element })
-      for (const e of g.enemies) if (inRange(e, p.tx, p.ty, p.atk.splash)) p.strike ? strike(g, e, p.strike, m) : hit(g, e, p.atk, m)
-    } else if (p.target) hit(g, p.target, p.atk, m)
+      for (const e of g.enemies) if (inRange(e, p.tx, p.ty, p.atk.splash)) p.strike ? strike(g, e, p.strike, m) : hit(g, e, p.atk, m, false, p.from)
+    } else if (p.target) hit(g, p.target, p.atk, m, false, p.from)
     return false
   })
   g.enemies = g.enemies.filter((e) => e.hp > 0)

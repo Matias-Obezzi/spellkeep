@@ -151,6 +151,22 @@ test('ascension resets the run and keeps the permanent progress', () => {
   assert.ok(s.fragments > 0)
 })
 
+test('a run remembers which towers did the work, and ascending sums it up', () => {
+  const g = ascended({}, 5)
+  sim.build(g, 4, 'archer')
+  sim.callWave(g)
+  run(g, 20)
+  const { dmg, kills } = g.save.run
+  assert.deepEqual(Object.keys(dmg), ['archer'])
+  assert.ok(dmg.archer! > 0 && kills > 0)
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(g.save))).run, g.save.run)
+  sim.debugJump(g, 61)
+  decideAll(g)
+  assert.ok(sim.prestige(g, null, 'cross'))
+  assert.deepEqual([g.summary!.map, g.summary!.wave, g.summary!.kills, g.summary!.dmg.archer], ['valley', 60, kills, dmg.archer])
+  assert.deepEqual(g.save.run.dmg, {})
+})
+
 test('saves round-trip, and hostile imports are cleaned or rejected', () => {
   const g = game()
   sim.build(g, 3, 'archer')
