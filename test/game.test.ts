@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import { endingReady, narrative } from '../src/data/narrative.ts'
-import { CARD_IDS, activeCards, deckSize, formation } from '../src/game/cards.ts'
+import { CARD_IDS, activeCards, deckSize, formation, rowOf } from '../src/game/cards.ts'
 import { ENEMIES, FIELDS, FUSION_IDS, pointAt, TOWERS, TOWER_IDS, waveGroups } from '../src/game/content.ts'
 import { fmt } from '../src/game/format.ts'
 import * as sim from '../src/game/sim.ts'
@@ -355,6 +355,44 @@ test('new land opens plots without moving whoever is on the road, and the deck g
   assert.equal(parseSave({ ...s, astral: {} }).towers.length, 0, 'no plot, no tower')
   while (sim.buyAstral(g, 'deck'));
   assert.equal(deckSize(s), 15)
+})
+
+test('bosses warn, then use their power, unless a spell interrupts them', () => {
+  const arena = (wave: number) => {
+    const g = game()
+    g.save.maxWaveEver = 60
+    g.save.gold = 1e6
+    sim.build(g, 4, 'archer')
+    sim.spawn(g, 'boss', wave, 1, 700)
+    const [boss] = g.enemies
+    boss.hp = boss.maxHp = 1e12
+    boss.powerIn = 0
+    sim.step(g, 0.01)
+    assert.ok(boss.windup > 0)
+    const at = boss.dist
+    for (let i = 0; i < 40; i++) sim.step(g, 0.05)
+    assert.equal(boss.dist, at, 'stands still while it warns')
+    return { g, boss, at, finish: () => { for (let i = 0; i < 20; i++) sim.step(g, 0.05) } }
+  }
+  const charge = arena(10)
+  charge.finish()
+  assert.ok(charge.boss.dash > 0)
+  const brood = arena(20)
+  brood.finish()
+  assert.equal(brood.g.enemies.filter((e) => e.type === 'mite').length, 5)
+  const ward = arena(30)
+  ward.finish()
+  assert.ok(ward.boss.ward > 0)
+  const hush = arena(40)
+  hush.finish()
+  assert.ok(hush.g.hushed.left > 0 && hush.g.hushed.row === rowOf(4))
+  const rift = arena(50)
+  rift.finish()
+  assert.ok(rift.boss.dist >= rift.at + 130 && rift.g.enemies.length === 4)
+  const spoiled = arena(40)
+  assert.ok(sim.cast(spoiled.g, 'frost'))
+  spoiled.finish()
+  assert.deepEqual([spoiled.boss.windup, spoiled.g.hushed.left > 0, spoiled.g.save.stats.interrupts], [0, false, 1])
 })
 
 test('a challenge bends the run and pays on the next ascension', () => {

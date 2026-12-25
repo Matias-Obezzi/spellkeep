@@ -250,6 +250,9 @@
     "first_spell": [
       { "id": "d_sp_1", "speaker": "alchemist_bram", "emotion": "euphoric", "text": "Encontré una runa en el foso. La toqué y cayó una roca del cielo. Te toca a ti.", "audioUrl": "/audio/vo/d_sp_1.mp3" }
     ],
+    "first_power": [
+      { "id": "d_pw_1", "speaker": "captain_mara", "emotion": "alert", "text": "Se detuvo. Cuando un jefe se detiene, prepara algo. Tírale un hechizo antes de que termine.", "audioUrl": "/audio/vo/d_pw_1.mp3" }
+    ],
     "first_curse": [
       { "id": "d_cu_1", "speaker": "archmage_lyra", "emotion": "serious", "text": "Esa carta verde te da lo que pides. Después cobra.", "audioUrl": "/audio/vo/d_cu_1.mp3" }
     ],

@@ -120,6 +120,8 @@ export function playFx(fx: Fx[]) {
     else if (f.k === 'wave') chord([294, 440], 0.12, 0.35, 0.16)
     else if (f.k === 'bossWave') chord([147, 139, 110], 0.28, 0.6, 0.24, 'sawtooth')
     else if (f.k === 'breach') (noise(1.2, 0.6, 300), chord([220, 175, 131], 0.25, 0.8, 0.22, 'sawtooth'))
+    else if (f.k === 'windup') tone(90, 260, 0.9, 0.24, 'sawtooth')
+    else if (f.k === 'power') (noise(0.5, 0.45, 600), tone(200, 60, 0.5, 0.26, 'sawtooth'))
     else if (f.k === 'cast')
       if (f.id === 'meteor') tone(900, 90, 0.45, 0.2, 'sawtooth')
       else if (f.id === 'frost') (noise(0.7, 0.25, 5200, 'highpass'), chord([1568, 1319, 1047, 784], 0.07, 0.5, 0.12, 'sine'))

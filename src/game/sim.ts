@@ -1,7 +1,7 @@
 import {
-  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GUILD, H, METEOR_RADIUS, METEOR_SHARE, RELICS, SLOTS, SPELLS, SPELL_IDS, TOWERS, W, enemyHp, fieldOf, fragmentsFor,
+  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GUILD, H, METEOR_RADIUS, METEOR_SHARE, POWER_EVERY, POWER_WINDUP, RELICS, SLOTS, SPELLS, SPELL_IDS, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor,
   nodeCost, pointAt, waveGold, waveGroups, type Attack, type AstralId, type ChallengeId, type Element, type EnemyId, type GuildId,
-  type ModKey, type SpellId, type TowerId,
+  type ModKey, type PowerId, type SpellId, type TowerId,
 } from './content.ts'
 import {
   CARD_EVERY, activeCards, deckSize, CARDS, drawOffer, formation, formations, playHand, rowOf, rowTypes, type CardId, type Formation, type Rule,
@@ -35,6 +35,14 @@ export interface Enemy {
   pushed: number
   /** Seconds left of the frost spell. */
   frozen: number
+  /** Bosses only, in seconds: until the next power, winding it up (0 = not), and stopped, dashing or shielded after it. */
+  powerIn: number
+  windup: number
+  stun: number
+  dash: number
+  ward: number
+  /** Row a boss is about to switch off. */
+  row: number
 }
 export interface Projectile {
   from: TowerId
@@ -70,9 +78,10 @@ export type Fx =
   | { k: 'text'; x: number; y: number; text: string; color: string }
   | { k: 'build' | 'blink'; x: number; y: number }
   | { k: 'cast'; id: SpellId; row: number }
+  | { k: 'power'; id: PowerId; x: number; y: number; row: number }
   | { k: 'fuse'; from: number; slot: number; name: string }
   | { k: 'combo'; row: number; name: string; power: number }
-  | { k: 'leak' | 'breach' | 'wave' | 'bossWave' | 'golden' | 'prestige' }
+  | { k: 'windup' | 'leak' | 'breach' | 'wave' | 'bossWave' | 'golden' | 'prestige' }
 
 export interface Game {
   save: Save
@@ -93,6 +102,8 @@ export interface Game {
   spellIn: Record<SpellId, number>
   /** The row under the fury spell. */
   fury: { row: number; left: number }
+  /** The row a boss switched off. */
+  hushed: { row: number; left: number }
   golden: Golden[]
   goldenIn: number
   autoIn: number
@@ -114,7 +125,7 @@ export function createGame(save: Save = newSave(), rng: () => number = Math.rand
   const g: Game = {
     save, enemies: [], shots: [], queue: [], goldPerHp: 0, clock: 0, fighting: false, hurt: false, timer: WAVE_PAUSE,
     cooldown: SLOTS.map(() => 0), aim: SLOTS.map(() => 0), buffs: { dmg: 0, gold: 0, haste: 0 }, golden: [],
-    spellIn: { meteor: 0, frost: 0, fury: 0 }, fury: { row: -1, left: 0 },
+    spellIn: { meteor: 0, frost: 0, fury: 0 }, fury: { row: -1, left: 0 }, hushed: { row: -1, left: 0 },
     goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, toasts: [], rng,
   }
   checkDecisions(g)
@@ -533,6 +544,7 @@ export function cast(g: Game, id: SpellId, x = 0, y = 0) {
       e.frozen = 2.5 * power
       // Counts as chilled, so bolts punish it.
       e.slowT = Math.max(e.slowT, e.frozen)
+      interrupt(g, e)
     }
   g.spellIn[id] = spellCooldown(g.save, id)
   g.save.stats.spells++
@@ -541,9 +553,18 @@ export function cast(g: Game, id: SpellId, x = 0, y = 0) {
   emit(g, { k: 'cast', id, row })
   return true
 }
+/** A spell that lands on a boss while it winds up spoils its power. */
+function interrupt(g: Game, e: Enemy) {
+  if (e.windup <= 0) return
+  Object.assign(e, { windup: 0, powerIn: POWER_EVERY, stun: 2 })
+  g.save.stats.interrupts++
+  emit(g, { k: 'text', x: e.x, y: e.y - 60, text: '¡Interrumpido!', color: '#ffe45c' })
+}
 function strike(g: Game, e: Enemy, share: number, m: Mods) {
   const dmg = e.maxHp * share * (e.type === 'boss' ? 0.2 : 1)
   e.shield = 0
+  e.ward = 0
+  interrupt(g, e)
   e.hp -= dmg
   e.flash = 0.1
   emit(g, { k: 'hit', x: e.x, y: e.y - 12, dmg, crit: true, el: 'fire' })
@@ -555,6 +576,7 @@ function clearField(g: Game) {
   g.enemies = []
   g.shots = []
   g.queue = []
+  g.hushed.left = 0
   g.fighting = false
   g.hurt = false
   g.timer = WAVE_PAUSE
@@ -791,7 +813,31 @@ export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist =
   g.enemies.push({
     type, wave, hp, maxHp: hp, armor: def.armor, gold, dist, lane: type === 'boss' ? 0 : (g.rng() - 0.5) * 18, x, y,
     slow: 0, slowT: 0, bleed: 0, bleedT: 0, burn: 0, burnT: 0, flash: 0, shield: def.shield ?? 0, blinkIn: def.blink ?? 0, pushed: 0, frozen: 0,
+    powerIn: 5 + g.rng() * 2, windup: 0, stun: 0, dash: 0, ward: 0, row: -1,
   })
+}
+/** Bosses stop, warn, and then use the power their name carries. */
+function bossTurn(g: Game, e: Enemy, dt: number) {
+  const { id } = bossPower(e.wave)
+  if (e.windup <= 0) {
+    if ((e.powerIn -= dt) > 0) return
+    e.windup = POWER_WINDUP
+    e.row = id === 'hush' ? rowNear(g.save, e.x, e.y) : -1
+    emit(g, { k: 'windup' })
+    if (g.save.challenge !== 'mute') say(g, 'first_power')
+    return
+  }
+  if ((e.windup -= dt) > 0) return
+  e.powerIn = POWER_EVERY
+  emit(g, { k: 'power', id, x: e.x, y: e.y, row: e.row })
+  if (id === 'charge') e.dash = 1.6
+  else if (id === 'ward') e.ward = 4
+  else if (id === 'hush') g.hushed = { row: e.row, left: 5 }
+  else if (id === 'brood') for (let i = 0; i < 5; i++) spawn(g, 'mite', e.wave, 0, e.dist + 14 + i * 12)
+  else {
+    for (let i = 0; i < 3; i++) spawn(g, 'riftling', e.wave, 0, Math.max(0, e.dist - i * 14))
+    e.dist = Math.max(e.dist, Math.min(fieldOf(g.save).len - 60, e.dist + 130))
+  }
 }
 function kill(g: Game, e: Enemy, m: Mods) {
   const s = g.save
@@ -848,6 +894,7 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false) {
     e.burnT = 0
     synergy('Choque térmico', '#ffb38a')
   }
+  if (e.ward > 0) dmg *= 0.15
   if (e.shield > 0) {
     e.shield--
     dmg *= 0.1
@@ -873,7 +920,7 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false) {
 }
 const inRange = (e: Enemy, x: number, y: number, r: number) => e.hp > 0 && e.dist > 0 && (e.x - x) ** 2 + (e.y - y) ** 2 <= r * r
 const enemySpeed = (e: Enemy, m: Mods) =>
-  SPEED * 1.25 ** (m.rules.rush ?? 0) * (m.save.challenge === 'march' ? 1.3 : 1) * ENEMIES[e.type].speed * (e.frozen > 0 ? (e.type === 'boss' ? 0.3 : 0) : e.slowT > 0 ? 1 - e.slow : 1) * (e.type === 'boss' && e.hp < e.maxHp * 0.3 ? 1.5 : 1)
+  SPEED * 1.25 ** (m.rules.rush ?? 0) * (m.save.challenge === 'march' ? 1.3 : 1) * (e.windup > 0 || e.stun > 0 ? 0 : e.dash > 0 ? 4 : 1) * ENEMIES[e.type].speed * (e.frozen > 0 ? (e.type === 'boss' ? 0.3 : 0) : e.slowT > 0 ? 1 - e.slow : 1) * (e.type === 'boss' && e.hp < e.maxHp * 0.3 ? 1.5 : 1)
 
 /** `enemies` is sorted by progress, so the first in range is the most advanced. Returns false if nothing to shoot. */
 function fire(g: Game, t: Tower, a: Attack, m: Mods) {
@@ -947,6 +994,7 @@ export function step(g: Game, dt: number) {
   for (const k of Object.keys(g.buffs) as BuffId[]) g.buffs[k] = Math.max(0, g.buffs[k] - dt)
   for (const id of SPELL_IDS) g.spellIn[id] = Math.max(0, g.spellIn[id] - dt)
   g.fury.left -= dt
+  g.hushed.left -= dt
 
   while (g.queue.length && g.queue[0].at <= g.clock) {
     const { type } = g.queue.shift()!
@@ -958,6 +1006,10 @@ export function step(g: Game, dt: number) {
     const def = ENEMIES[e.type]
     const awake = !(e.frozen > 0)
     e.frozen -= dt
+    e.stun -= dt
+    e.dash -= dt
+    e.ward -= dt
+    if (awake && e.type === 'boss' && e.hp > 0) bossTurn(g, e, dt)
     if (awake && def.blink && e.dist > 40 && (e.blinkIn -= dt) <= 0) {
       e.blinkIn = def.blink
       emit(g, { k: 'blink', x: e.x, y: e.y })
@@ -988,7 +1040,7 @@ export function step(g: Game, dt: number) {
 
   for (const t of s.towers) {
     g.cooldown[t.slot] -= dt
-    if (g.cooldown[t.slot] > 0) continue
+    if (g.cooldown[t.slot] > 0 || (g.hushed.left > 0 && rowOf(t.slot) === g.hushed.row)) continue
     const a = towerStats(t, m)
     // Carry the overshoot so fast towers aren't capped by the frame rate; idle towers stay ready.
     const again = m.rules.again && g.rng() < 0.25 * m.rules.again ? 0.12 : 1 / a.rate

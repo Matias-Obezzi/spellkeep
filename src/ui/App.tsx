@@ -3,7 +3,7 @@ import { endingReady, narrative } from '../data/narrative.ts'
 import { enemyIcon } from '../game/art.ts'
 import { setAudioPrefs, unlockAudio } from '../game/audio.ts'
 import { CARD_IDS } from '../game/cards.ts'
-import { ASTRAL, ENEMIES, GUILD, TOWERS, TOWER_IDS, actOf, bossName, fieldOf, nodeCost, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
+import { ASTRAL, ENEMIES, GUILD, TOWERS, TOWER_IDS, actOf, bossName, bossPower, fieldOf, nodeCost, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
 import { act, game, hasProgress, noView, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
@@ -239,6 +239,11 @@ export function App() {
               <div className="mt-1 h-4 overflow-hidden rounded-full bg-line/70">
                 <div className="h-full rounded-full bg-linear-to-b from-[#ff9a5c] to-[#ff2f5b] transition-[width] duration-150" style={{ width: `${Math.max(0, boss.hp / boss.maxHp) * 100}%` }} />
               </div>
+              {boss.windup > 0 && (
+                <p className="pill mt-2 inline-flex min-h-8 animate-rise bg-[#d92e4a] text-base text-white">
+                  Prepara {bossPower(boss.wave).warn}{SPELL_IDS.some((id) => id !== 'fury' && sim.canCast(game, id)) && '. ¡Lánzale un hechizo!'}
+                </p>
+              )}
             </div>
           )}
           {buffs.length > 0 && (

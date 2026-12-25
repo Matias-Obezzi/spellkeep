@@ -8,9 +8,10 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Fusiones.** Dos torres de nivel 5 o más se funden en una de las 8 que no se pueden comprar, y liberan un solar. Las recetas están en la pantalla Mazo.
 - **Ascensión.** Reinicia la partida a cambio de fragmentos, que se gastan en 23 mejoras permanentes: agrandar la parcela hasta 44 solares, empezar varias oleadas más adelante, sumar espacios al mazo, reforzar los hechizos, potenciar las formaciones y más.
 - **Desafíos.** Al ascender puedes elegir una de siete reglas para la próxima partida, como jefes dobles o solo fuego. Las más duras pagan más fragmentos.
-- **Misiones y logros.** Hay tres misiones cortas a la vez, que pagan oro, y 23 logros que pagan fragmentos una sola vez. Están en Crónica.
+- **Misiones y logros.** Hay tres misiones cortas a la vez, que pagan oro, y 24 logros que pagan fragmentos una sola vez. Están en Crónica.
 - **Planos.** Con las mejoras Arquitecto espectral y Planos, el juego vuelve a comprar solo una defensa guardada, con sus especializaciones y fusiones. Hay hasta tres planos. Si vendes una torre del plano, la construcción automática se pausa.
 - **Apariencias.** Cada reinicio desbloquea una de ocho. Las torres y el mapa se eligen por separado en Astral.
+- **Jefes con poderes.** Cada uno de los cinco se detiene, avisa y usa el suyo: embiste, llama crías, se protege, apaga una fila de torres o salta. Si Meteorito o Invierno lo alcanza a tiempo, lo interrumpe.
 - **Enemigos con mañas.** Curan, se dividen, esquivan, bloquean o saltan hacia adelante. El juego avisa la primera vez que aparece cada uno.
 
 **Jugar:** https://matias-obezzi.github.io/spellkeep/

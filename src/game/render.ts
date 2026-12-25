@@ -1,5 +1,5 @@
 import { EL_COLOR, TOWER_SCALE, drawEnemy, drawProjectile, drawScene, drawTower, glow, wear, type Scene } from './art.ts'
-import { FIELDS, H, METEOR_RADIUS, SLOTS, W, actOf, fieldOf, pointAt, type Field, type SpellId, type TowerId } from './content.ts'
+import { FIELDS, H, METEOR_RADIUS, POWER_WINDUP, SLOTS, W, actOf, fieldOf, pointAt, type Field, type SpellId, type TowerId } from './content.ts'
 import { rowOf } from './cards.ts'
 import { fmt } from './format.ts'
 import { getMods, maxLives, rowNear, towerAt, towerStats, type Game } from './sim.ts'
@@ -188,6 +188,13 @@ export class Renderer {
             }
           this.bump(4)
           break
+        case 'power': {
+          const color = f.id === 'ward' ? '#ffe08a' : f.id === 'hush' ? '#a78bfa' : '#ff5a4a'
+          this.rings.push({ x: f.x, y: f.y, r: 130, color, life: 0.5, max: 0.5 })
+          this.burst(f.x, f.y, 26, color, 240, 4, 0.7, true)
+          this.bump(7)
+          break
+        }
         case 'fuse': {
           const [from, to] = [SLOTS[f.from], SLOTS[f.slot]]
           this.rays.push({ pts: [from, to], color: '#e07bff', life: 0.45, jag: true })
@@ -275,6 +282,20 @@ export class Renderer {
     this.drawSelection(g, view, m)
     this.drawFormations(s, m, false)
     if (g.fury.left > 0) this.band(s, g.fury.row, '#ff6a2b', 0.6 + 0.2 * Math.sin(t * 14))
+    if (g.hushed.left > 0) this.band(s, g.hushed.row, '#1b1030', 0.75)
+    for (const e of g.enemies) {
+      if (e.windup <= 0) continue
+      // The ring closes as the power gets ready.
+      const pulse = 0.6 + 0.4 * Math.sin(t * 16)
+      if (e.row >= 0) this.band(s, e.row, '#a78bfa', pulse)
+      c.strokeStyle = '#ff5a4a'
+      c.lineWidth = 5
+      c.globalAlpha = pulse
+      c.beginPath()
+      c.arc(e.x, e.y - 8, 34 + (e.windup / POWER_WINDUP) * 60, 0, TAU)
+      c.stroke()
+      c.globalAlpha = 1
+    }
     if (view.casting && view.aim) this.drawAim(s, view.casting, view.aim)
 
     // Painter's order by foot position, so towers and enemies overlap correctly.
@@ -302,6 +323,10 @@ export class Renderer {
     }
     things.sort((a, b) => a.y - b.y).forEach((x) => x.draw())
     this.drawFormations(s, m, true)
+    if (g.hushed.left > 0) {
+      const [a, b, y] = this.span(s, g.hushed.row)
+      if (a <= b) this.text(`Apagada ${Math.ceil(g.hushed.left)} s`, (a + b) / 2, y - 6, '#d6c8ff', 15)
+    }
 
     for (const p of g.shots) {
       const k = p.t / p.dur

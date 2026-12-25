@@ -62,6 +62,7 @@ export const FEATS = {
   wave100: { name: 'Cien noches', desc: 'Supera la oleada 100', prize: 6, done: wave(100) },
   wave150: { name: 'Leyenda del camino', desc: 'Supera la oleada 150', prize: 20, done: wave(150) },
   untouched: { name: 'Intocable', desc: 'Vence a un jefe sin perder muralla en esa oleada', prize: 1, done: (s) => s.stats.cleanBosses > 0 },
+  interrupts: { name: 'Ni lo intentes', desc: 'Interrumpe 10 poderes de jefes con hechizos', prize: 3, done: (s) => s.stats.interrupts >= 10 },
   streak: { name: 'Sin una grieta', desc: 'Despeja 30 oleadas seguidas sin perder muralla', prize: 4, done: (s) => s.stats.streak >= 30 },
   phalanx: { name: 'Orden cerrado', desc: 'Forma una Falange', prize: 2, done: (s) => rows(s, five.name) > 0 },
   prisms: { name: 'Luz blanca', desc: 'Ten tres filas con Prisma a la vez', prize: 4, done: (s) => rows(s, prism.name) >= 3 },

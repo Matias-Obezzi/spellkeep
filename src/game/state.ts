@@ -71,7 +71,7 @@ export interface Save {
   audioPrefs: AudioPrefs
   speed: number
   auto: { wave: boolean; upgrade: boolean; collect: boolean; build: boolean; guild: boolean }
-  stats: { kills: number; bosses: number; crits: number; synergies: number; goldEarned: number; goldenClicks: number; spells: number; upgrades: number; calls: number; fusions: number; cards: number; clean: number; streak: number; cleanBosses: number; missions: number; playTime: number }
+  stats: { kills: number; bosses: number; crits: number; synergies: number; goldEarned: number; goldenClicks: number; spells: number; upgrades: number; calls: number; fusions: number; cards: number; clean: number; streak: number; cleanBosses: number; interrupts: number; missions: number; playTime: number }
   goldRate: number
   lastSeen: number
 }
@@ -111,7 +111,7 @@ export const newSave = (): Save => ({
   audioPrefs: { sfxVolume: 0.5, voVolume: 0.9, voEnabled: true, muted: false },
   speed: 1,
   auto: { wave: false, upgrade: true, collect: true, build: true, guild: true },
-  stats: { kills: 0, bosses: 0, crits: 0, synergies: 0, goldEarned: 0, goldenClicks: 0, spells: 0, upgrades: 0, calls: 0, fusions: 0, cards: 0, clean: 0, streak: 0, cleanBosses: 0, missions: 0, playTime: 0 },
+  stats: { kills: 0, bosses: 0, crits: 0, synergies: 0, goldEarned: 0, goldenClicks: 0, spells: 0, upgrades: 0, calls: 0, fusions: 0, cards: 0, clean: 0, streak: 0, cleanBosses: 0, interrupts: 0, missions: 0, playTime: 0 },
   goldRate: 0,
   lastSeen: Date.now(),
 })
