@@ -14,6 +14,7 @@ const TINT: Record<Rarity, string> = {
   common: 'from-[#5aa2ff] to-[#3044c8]',
   rare: 'from-[#ff6fb1] to-[#8a2be2]',
   legend: 'from-[#ffe14d] to-[#ff5a1f]',
+  curse: 'from-[#86c06a] to-[#131b18]',
 }
 const times = (n: number) => `×${+n.toFixed(2)}`
 
@@ -145,7 +146,7 @@ export function DeckPanel() {
   const [picked, setPicked] = useState<CardId | null>(null)
   const id = picked && deck.includes(picked) ? picked : deck[0]
   const at = deck.indexOf(id)
-  const copied = id === 'mirror' ? activeCards(deck)[at] : null
+  const copied = id === 'mirror' || id === 'encore' ? activeCards(deck)[at] : null
   return (
     <>
       {pending > 0 && <button className="btn-gold mb-3 min-h-14 w-full text-lg" onClick={act(openCards)}>Elegir carta{pending > 1 && ` (${pending})`}</button>}
@@ -153,7 +154,7 @@ export function DeckPanel() {
       {id ? (
         <div className="tile mt-3 p-3 leading-tight">
           <p className="text-lg font-extrabold">{CARDS[id].name} <span className="text-sm text-soft">{RARITY[CARDS[id].rarity].name}</span></p>
-          <p className="text-soft">{CARDS[id].desc}{copied && (copied === 'mirror' ? '. Ahora no copia nada' : `. Ahora copia ${CARDS[copied].name}`)}</p>
+          <p className="text-soft">{CARDS[id].desc}{copied && (copied === id ? '. Ahora no copia nada' : `. Ahora juega ${CARDS[copied].name}`)}</p>
           <div className="mt-3 grid grid-cols-[1fr_1fr_1fr] gap-2">
             <button className="btn-line px-1" disabled={at === 0} onClick={act(() => sim.moveCard(game, id, -1))}>← Mover</button>
             <button className="btn-line px-1" disabled={at === deck.length - 1} onClick={act(() => sim.moveCard(game, id, 1))}>Mover →</button>

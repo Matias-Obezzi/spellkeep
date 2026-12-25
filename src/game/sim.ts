@@ -159,7 +159,7 @@ export function getMods(g: Pick<Game, 'save' | 'buffs'> & Partial<Pick<Game, 'fu
   for (const id of m.cards) CARDS[id].mods?.(m)
   for (const t of s.towers) {
     const { rally } = baseAttack(t)
-    if (rally) m.rally[rowOf(t.slot)] = Math.max(m.rally[rowOf(t.slot)] ?? 0, rally)
+    if (rally) m.rally[rowOf(t.slot)] = Math.max(m.rally[rowOf(t.slot)] ?? 0, rally + 0.25 * (m.rules.bard ?? 0))
   }
   if (g.fury && g.fury.left > 0) m.rally[g.fury.row] = 2 * (1 + (m.rally[g.fury.row] ?? 0)) - 1
   return m
@@ -220,7 +220,7 @@ function reforming(g: Game, slot: number, change: () => void) {
   const { name } = formation(rowTypes(g.save, row), row)
   const { power } = getMods(g).rows[row]
   if (formation(rowTypes(g.save, row), row).power <= before) return
-  emit(g, { k: 'combo', row, name, power })
+  if (power > 1) emit(g, { k: 'combo', row, name, power })
   say(g, 'first_formation')
 }
 export const startLevel = (s: Save) => 1 + astral(s, 'foundations')
@@ -377,6 +377,7 @@ export function mutate(g: Game, slot: number) {
 export function openOffer(g: Game) {
   const c = g.save.cards
   if (c.pending && !c.offer.length) c.offer = drawOffer(g.save, g.rng)
+  if (c.offer.some((id) => CARDS[id].rarity === 'curse')) say(g, 'first_curse')
   return c.offer.length > 0
 }
 function closeOffer(g: Game) {
@@ -387,9 +388,11 @@ export function takeCard(g: Game, id: CardId, out?: CardId) {
   const c = g.save.cards
   const at = out ? c.deck.indexOf(out) : c.deck.length
   if (!c.offer.includes(id) || at < 0 || at >= deckSize(g.save)) return false
+  const before = maxLives(getMods(g))
   c.deck[at] = id
   closeOffer(g)
-  g.save.lives = Math.min(g.save.lives, maxLives(getMods(g)))
+  const max = maxLives(getMods(g))
+  g.save.lives = Math.min(g.save.lives + Math.max(0, max - before), max)
   emit(g, { k: 'golden' })
   return true
 }
@@ -499,7 +502,7 @@ export function conclude(g: Game, endingId: string) {
 // --- Spells ---
 export const spellPower = (s: Save) => 1 + astral(s, 'runes')
 export const spellOpen = (s: Save, id: SpellId) => unlockedWave(s) >= SPELLS[id].unlockWave
-export const spellCooldown = (s: Save, id: SpellId) => SPELLS[id].cooldown * (1 - astral(s, 'channel'))
+export const spellCooldown = (s: Save, id: SpellId) => SPELLS[id].cooldown * (1 - astral(s, 'channel')) * 0.6 ** activeCards(s.cards.deck).filter((x) => x === 'runes').length
 export const canCast = (g: Game, id: SpellId) => spellOpen(g.save, id) && !g.spellIn[id] && g.enemies.length > 0 && !g.decision && !g.ending
 /** Row of the tower closest to a point, or -1 without towers. */
 export function rowNear(s: Save, x: number, y: number) {
@@ -524,6 +527,8 @@ export function cast(g: Game, id: SpellId, x = 0, y = 0) {
     }
   g.spellIn[id] = spellCooldown(g.save, id)
   g.save.stats.spells++
+  const { surge } = getMods(g).rules
+  if (surge) g.buffs.haste = Math.max(g.buffs.haste, 6 * surge)
   emit(g, { k: 'cast', id, row })
   return true
 }
@@ -608,6 +613,7 @@ export function startWave(g: Game) {
     at += 1
   }
   g.goldPerHp = waveGold(s.wave) / weight
+  s.lives = Math.max(1, s.lives - 2 * (getMods(g).rules.blood ?? 0))
   g.clock = 0
   g.fighting = true
   emit(g, { k: s.wave % 10 === 0 ? 'bossWave' : 'wave' })
@@ -644,12 +650,22 @@ function waveCleared(g: Game) {
   if (s.cards.pending) say(g, 'first_card')
   s.runMaxWave = Math.max(s.runMaxWave, s.wave)
   s.maxWaveEver = Math.max(s.maxWaveEver, s.wave)
-  s.lives = Math.min(maxLives(getMods(g)), s.lives + 1)
+  const m = getMods(g)
+  s.lives = Math.min(maxLives(m), s.lives + 1)
+  if (m.rules.interest) earn(g, Math.min(s.gold * 0.05, waveGold(s.wave) * 2 * m.gold) * m.rules.interest)
   if (s.runMaxWave >= 50) say(g, 'prestige_ready')
   advanceWave(g)
 }
 function breach(g: Game) {
   const s = g.save
+  if (s.cards.deck.includes('phoenix')) {
+    dropCard(g, 'phoenix')
+    const m = getMods(g)
+    s.lives = maxLives(m)
+    for (const e of [...g.enemies]) if (e.hp > 0) strike(g, e, 1, m)
+    emit(g, { k: 'breach' })
+    return toast(g, 'El Fénix ardió y la muralla volvió a levantarse.')
+  }
   announcingEndings(g, () => s.breaches++)
   say(g, 'first_breach')
   if (s.breaches >= 10) say(g, 'tenth_breach')
@@ -760,6 +776,7 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false) {
   }
   let dmg = a.dmg * (e.type === 'boss' ? m.boss : 1)
   if (m.rules.execute && e.hp < e.maxHp * 0.3) dmg *= 1 + 1.5 * m.rules.execute
+  if (m.rules.chill && (e.slowT > 0 || e.frozen > 0)) dmg *= 1 + 0.4 * m.rules.chill
   if (a.element !== 'arcane') dmg *= 1 - e.armor * (1 - a.pierce)
   const crit = g.rng() < a.crit + (e.bleedT > 0 ? 0.1 : 0)
   if (crit) {
@@ -804,8 +821,8 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false) {
   if (e.hp <= 0) kill(g, e, m)
 }
 const inRange = (e: Enemy, x: number, y: number, r: number) => e.hp > 0 && e.dist > 0 && (e.x - x) ** 2 + (e.y - y) ** 2 <= r * r
-const enemySpeed = (e: Enemy) =>
-  SPEED * ENEMIES[e.type].speed * (e.frozen > 0 ? (e.type === 'boss' ? 0.3 : 0) : e.slowT > 0 ? 1 - e.slow : 1) * (e.type === 'boss' && e.hp < e.maxHp * 0.3 ? 1.5 : 1)
+const enemySpeed = (e: Enemy, m: Mods) =>
+  SPEED * 1.25 ** (m.rules.rush ?? 0) * ENEMIES[e.type].speed * (e.frozen > 0 ? (e.type === 'boss' ? 0.3 : 0) : e.slowT > 0 ? 1 - e.slow : 1) * (e.type === 'boss' && e.hp < e.maxHp * 0.3 ? 1.5 : 1)
 
 /** `enemies` is sorted by progress, so the first in range is the most advanced. Returns false if nothing to shoot. */
 function fire(g: Game, t: Tower, a: Attack, m: Mods) {
@@ -848,7 +865,7 @@ function fire(g: Game, t: Tower, a: Attack, m: Mods) {
       const spread = i >= targets.length ? 45 : 0
       const d = Math.hypot(e.x - x, e.y - y)
       const dur = a.kind === 'lob' ? 0.35 + d / 420 + i * 0.12 : d / 520
-      const [px, py] = a.kind === 'lob' ? pointAt(fieldOf(g.save), e.dist + enemySpeed(e) * dur) : [e.x, e.y]
+      const [px, py] = a.kind === 'lob' ? pointAt(fieldOf(g.save), e.dist + enemySpeed(e, m) * dur) : [e.x, e.y]
       g.shots.push({
         from: t.type, atk: a, target: a.kind === 'shot' ? e : null, x, y: y - 22, sx: x, sy: y - 22,
         tx: px + (g.rng() - 0.5) * spread, ty: py + (g.rng() - 0.5) * spread, t: 0, dur,
@@ -886,7 +903,7 @@ export function step(g: Game, dt: number) {
   }
 
   for (const e of g.enemies) {
-    e.dist += enemySpeed(e) * dt
+    e.dist += enemySpeed(e, m) * dt
     const def = ENEMIES[e.type]
     const awake = !(e.frozen > 0)
     e.frozen -= dt

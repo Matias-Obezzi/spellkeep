@@ -1,4 +1,4 @@
-import { SLOTS, TOWERS, type Attack, type TowerId } from './content.ts'
+import { SLOTS, TOWERS, type Attack, type Element, type TowerId } from './content.ts'
 import type { Mods } from './sim.ts'
 import type { Save, Tower } from './state.ts'
 
@@ -44,9 +44,10 @@ export function formation(types: TowerId[], row: number): Formation {
     : second === 2 ? F.twoPair
     : first === 2 ? F.pair
     : { name: '', power: 1 }
-  const whole = types.length === ROW_SIZE[row] && types.length >= 3
+  const whole = isWhole(types, row)
   return { name: best.name || (whole ? 'Fila llena' : ''), power: best.power + (whole ? FULL_ROW : 0) }
 }
+const isWhole = (types: TowerId[], row: number) => types.length === ROW_SIZE[row] && types.length >= 3
 export const rowTypes = (s: Save, row: number) => s.towers.filter((t) => rowOf(t.slot) === row).map((t) => t.type)
 export const formations = (s: Save) => ROW_YS.map((_, row) => formation(rowTypes(s, row), row))
 
@@ -54,14 +55,16 @@ export const formations = (s: Save) => ROW_YS.map((_, row) => formation(rowTypes
 const DECK_SIZE = 5
 export const deckSize = (s: Pick<Save, 'astral'>) => DECK_SIZE + (s.astral.deck ?? 0)
 export const CARD_EVERY = 5
-export type Rarity = 'common' | 'rare' | 'legend'
+export type Rarity = 'common' | 'rare' | 'legend' | 'curse'
 export const RARITY: Record<Rarity, { name: string; weight: number }> = {
   common: { name: 'Común', weight: 60 },
   rare: { name: 'Rara', weight: 32 },
   legend: { name: 'Legendaria', weight: 8 },
+  /** Stronger than anything else, at a price. */
+  curse: { name: 'Maldita', weight: 20 },
 }
 /** Effects that live inside combat instead of in the tower's numbers. The value is how many copies are active. */
-export type Rule = 'execute' | 'blast' | 'again' | 'synergy'
+export type Rule = 'execute' | 'blast' | 'again' | 'synergy' | 'bard' | 'interest' | 'chill' | 'surge' | 'blood' | 'rush'
 interface Hand {
   a: Attack
   t: Tower
@@ -83,6 +86,7 @@ const ascend = (n: number) => ({ text: n > 1 ? `Asciende ${n} veces` : 'Asciende
 const ending = { text: 'Descubre un final', ok: (s: Save) => s.endingsUnlocked.length > 0 }
 const rule = (r: Rule) => (m: Mods) => void (m.rules[r] = (m.rules[r] ?? 0) + 1)
 const digits = (n: number) => String(Math.floor(Math.max(1, n))).length
+const element = (...els: Element[]) => (h: Hand) => void (els.includes(h.a.element) && (h.power += 1))
 const only = (types: TowerId[], play: (h: Hand) => void) => (h: Hand) => void (types.includes(h.t.type) && play(h))
 
 const DEFS = {
@@ -96,6 +100,14 @@ const DEFS = {
   fuse: { name: 'Mecha corta', desc: '+35% de cadencia, −10% de rango', rarity: 'common', face: 'rate', play: (h) => void ((h.a.rate *= 1.35), (h.a.range *= 0.9)) },
   miser: { name: 'Avaro', desc: 'Fuerza +0.2 por cada cifra de tu oro', rarity: 'common', face: 'chest', play: (h) => void (h.power += 0.2 * digits(h.m.save.gold)) },
   legion: { name: 'Legión', desc: 'Fuerza +0.05 por cada torre en pie', rarity: 'common', face: 'guild', play: (h) => void (h.power += 0.05 * h.m.save.towers.length) },
+  anvil: { name: 'Yunque', desc: 'Fuerza +0.03 por nivel de la torre (hasta +2)', rarity: 'common', face: 'up', play: (h) => void (h.power += Math.min(2, 0.03 * h.t.level)) },
+  coals: { name: 'Brasas', desc: 'Torres de fuego: fuerza +1', rarity: 'common', face: 'flame', play: element('fire') },
+  gale: { name: 'Temporal', desc: 'Torres de hielo y de rayo: fuerza +1', rarity: 'common', face: 'typhoon', play: element('ice', 'bolt') },
+  lens: { name: 'Lente arcana', desc: 'Torres arcanas y de ácido: fuerza +1', rarity: 'common', face: 'obelisk', play: element('arcane', 'acid') },
+  mason: { name: 'Albañiles', desc: '+10 de muralla', rarity: 'common', face: 'wall', mods: (m) => void (m.lives += 10) },
+  rampart: { name: 'Muralla viva', desc: 'Fuerza +0.04 por cada punto de muralla en pie', rarity: 'common', face: 'palisade', play: (h) => void (h.power += 0.04 * h.m.save.lives) },
+  bard: { name: 'Juglar', desc: 'Los estandartes dan 25% más de cadencia a su fila', rarity: 'common', face: 'banner', mods: rule('bard') },
+  interest: { name: 'Prestamista', desc: 'Al despejar una oleada ganas 5% de tu oro, con un tope', rarity: 'common', face: 'mint', mods: rule('interest') },
 
   hermit: { name: 'Ermitaño', desc: 'Torre sola en su fila: fuerza ×3', rarity: 'rare', face: 'mage', play: (h) => void (rowTypes(h.m.save, rowOf(h.t.slot)).length === 1 && (h.power *= 3)) },
   mirror: { name: 'Espejo', desc: 'Copia la carta de su izquierda', rarity: 'rare', face: 'mirror' },
@@ -107,12 +119,30 @@ const DEFS = {
   execute: { name: 'Verdugo', desc: 'Daño ×2.5 a enemigos con menos del 30% de vida', rarity: 'rare', face: 'damage', needs: boss(10), mods: rule('execute') },
   again: { name: 'Doble toque', desc: '25% de disparar otra vez al instante', rarity: 'rare', face: 'repeat', needs: boss(20), mods: rule('again') },
   melting: { name: 'Crisol', desc: 'Fuerza +0.5 por cada elemento distinto en el mapa', rarity: 'rare', face: 'greekfire', needs: boss(20), play: (h) => void (h.power += 0.5 * new Set(h.m.save.towers.map((t) => TOWERS[t.type].attack.element)).size) },
+  monolith: { name: 'Monocultivo', desc: 'Fuerza +0.15 por cada otra torre igual en el mapa', rarity: 'rare', face: 'colossus', play: (h) => void (h.power += 0.15 * (h.m.save.towers.filter((t) => t.type === h.t.type).length - 1)) },
+  rainbow: { name: 'Arcoíris', desc: 'Filas con Prisma o Mosaico: fuerza ×1.5', rarity: 'rare', face: 'prism', needs: boss(15), play: (h) => void ([FORMATIONS.prism.name, FORMATIONS.mosaic.name].includes(h.m.rows[rowOf(h.t.slot)].name) && (h.power *= 1.5)) },
+  ranks: { name: 'Filas cerradas', desc: 'Filas completas: fuerza ×1.6', rarity: 'rare', face: 'watch', needs: boss(10), play: (h) => void (isWhole(rowTypes(h.m.save, rowOf(h.t.slot)), rowOf(h.t.slot)) && (h.power *= 1.6)) },
+  collector: { name: 'Coleccionista', desc: 'Fuerza +0.2 por cada otra carta del mazo', rarity: 'rare', face: 'story', play: (h) => void (h.power += 0.2 * (h.m.save.cards.deck.length - 1)) },
+  gambler: { name: 'Tahúr', desc: 'Fuerza ×1.25 por cada carta legendaria o maldita del mazo', rarity: 'rare', face: 'astral', needs: boss(25), play: (h) => void (h.power *= 1.25 ** h.m.save.cards.deck.filter((id) => ['legend', 'curse'].includes(CARDS[id].rarity)).length) },
+  veteran: { name: 'Veteranos', desc: 'Fuerza +0.02 por cada oleada superada en esta ascensión', rarity: 'rare', face: 'flag', needs: boss(20), play: (h) => void (h.power += 0.02 * h.m.save.runMaxWave) },
+  runes: { name: 'Runas vivas', desc: 'Los hechizos recargan 40% más rápido', rarity: 'rare', face: 'snow', needs: boss(10) },
+  surge: { name: 'Eco rúnico', desc: 'Lanzar un hechizo da frenesí a todas las torres por 6 s', rarity: 'rare', face: 'meteor', needs: boss(10), mods: rule('surge') },
+  chill: { name: 'Hielo fino', desc: 'Los enemigos frenados o congelados reciben 40% más de daño', rarity: 'rare', face: 'glacier', needs: boss(15), mods: rule('chill') },
+  venom: { name: 'Ponzoña', desc: 'Sangrado, quemadura y sinergias hacen el doble', rarity: 'rare', face: 'caustic', needs: boss(15), mods: (m) => void (m.status *= 2) },
 
   blast: { name: 'Reacción en cadena', desc: 'Al morir, cada enemigo estalla y quita 15% de vida alrededor', rarity: 'legend', face: 'bomb', needs: boss(30), mods: rule('blast') },
   glass: { name: 'Corazón de cristal', desc: 'Fuerza ×3. La muralla queda en 5', rarity: 'legend', face: 'shard', needs: boss(20), mods: (m) => void (m.lives = -999), play: (h) => void (h.power *= 3) },
   rows: { name: 'Mariscal', desc: 'El bono de las formaciones vale el doble', rarity: 'legend', face: 'cards', needs: ascend(1), mods: (m) => void (m.rows = m.rows.map((r) => ({ ...r, power: 1 + (r.power - 1) * 2 }))) },
   crown: { name: 'Corona vacía', desc: 'Fuerza ×1, más 0.7 por cada espacio libre del mazo (hasta 6)', rarity: 'legend', face: 'crown', needs: ascend(1), play: (h) => void (h.power *= 1 + 0.7 * Math.min(6, deckSize(h.m.save) - h.m.save.cards.deck.length)) },
   perfect: { name: 'Tormenta perfecta', desc: 'Super\u00adconductor y choque térmico hacen el triple', rarity: 'legend', face: 'storm', needs: ending, mods: rule('synergy') },
+  phoenix: { name: 'Fénix', desc: 'Cuando la muralla cae, la repara y arrasa el camino. Se gasta al usarse', rarity: 'legend', face: 'wings', needs: boss(25) },
+  midas: { name: 'Rey Midas', desc: 'Fuerza ×1, más 0.1 por cada cifra de tu oro', rarity: 'legend', face: 'ingots', needs: boss(30), play: (h) => void (h.power *= 1 + 0.1 * digits(h.m.save.gold)) },
+  encore: { name: 'Bis', desc: 'Vuelve a jugar la primera carta del mazo', rarity: 'legend', face: 'music', needs: boss(20) },
+
+  pact: { name: 'Pacto de sangre', desc: 'Fuerza ×3. Cada oleada cuesta 2 de muralla', rarity: 'curse', face: 'drop', needs: boss(20), mods: rule('blood'), play: (h) => void (h.power *= 3) },
+  greed: { name: 'Codicia', desc: 'Oro ×2.5. Fuerza ×0.7', rarity: 'curse', face: 'eye', needs: boss(20), mods: (m) => void (m.gold *= 2.5), play: (h) => void (h.power *= 0.7) },
+  hollow: { name: 'Orden rota', desc: 'Fuerza ×4. Las formaciones no puntúan', rarity: 'curse', face: 'mines', needs: boss(25), mods: (m) => void (m.rows = m.rows.map(() => ({ name: '', power: 1 }))), play: (h) => void (h.power *= 4) },
+  clock: { name: 'Reloj roto', desc: 'Cadencia ×2. Los enemigos caminan 25% más rápido', rarity: 'curse', face: 'clock', needs: boss(30), mods: rule('rush'), play: (h) => void (h.a.rate *= 2) },
 } satisfies Record<string, CardDef>
 
 export type CardId = keyof typeof DEFS
@@ -120,10 +150,10 @@ export const CARDS: Record<CardId, CardDef> = DEFS
 export const CARD_IDS = Object.keys(DEFS) as CardId[]
 export const cardUnlocked = (s: Save, id: CardId) => CARDS[id].needs?.ok(s) ?? true
 
-/** The deck as it plays: each mirror becomes the card to its left. */
+/** The deck as it plays: a mirror becomes the card to its left, an encore the first one. */
 export function activeCards(deck: CardId[]): CardId[] {
   const out: CardId[] = []
-  for (const id of deck) out.push(id === 'mirror' ? (out.at(-1) ?? 'mirror') : id)
+  for (const id of deck) out.push((id === 'mirror' ? out.at(-1) : id === 'encore' ? out[0] : id) ?? id)
   return out
 }
 /** Plays the deck on a tower: changes its attack and returns its final power. */

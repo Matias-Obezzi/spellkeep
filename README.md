@@ -3,7 +3,7 @@
 Tower defense incremental para el teléfono, que también se juega en PC. Empiezas con arqueros y empalizadas, sigues con pólvora y terminas con obeliscos y portales de meteoritos. Seis decisiones cambian el mapa, los diálogos y cuál de los cinco finales puedes alcanzar.
 
 - **Formaciones.** Cada fila de torres puntúa como una mano: pareja, trío, full, prisma. El multiplicador se aplica a toda la fila.
-- **Mazo.** Cada 5 oleadas eliges una de tres cartas que cambian las reglas. Hay 25, caben 5 (hasta 15 con mejoras) y juegan de izquierda a derecha, así que el orden cambia el resultado. El mazo se pierde al ascender. Algunas cartas se desbloquean con jefes, ascensiones y finales.
+- **Mazo.** Cada 5 oleadas eliges una de tres cartas que cambian las reglas. Hay 50, caben 5 (hasta 15 con mejoras) y juegan de izquierda a derecha, así que el orden cambia el resultado. Las malditas son las más fuertes y siempre cobran algo. El mazo se pierde al ascender. Algunas cartas se desbloquean con jefes, ascensiones y finales.
 - **Hechizos.** Meteorito, Invierno y Furia se lanzan a mano, tienen recarga y se desbloquean en las oleadas 8, 16 y 24. Mientras apuntas, el tiempo corre más lento.
 - **Fusiones.** Dos torres de nivel 5 o más se funden en una de las 8 que no se pueden comprar, y liberan un solar. Las recetas están en la pantalla Mazo.
 - **Ascensión.** Reinicia la partida a cambio de fragmentos, que se gastan en 23 mejoras permanentes: agrandar la parcela hasta 44 solares, empezar varias oleadas más adelante, sumar espacios al mazo, reforzar los hechizos, potenciar las formaciones y más.

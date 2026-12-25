@@ -204,7 +204,33 @@ test('cards are offered every five waves, replaced when full, and lost on ascend
   assert.deepEqual(g.save.cards, { deck: [], offer: [], pending: 0, rerolls: 0 })
   assert.deepEqual(parseSave({ version: 1, cards: { deck: ['drum', 'drum', '__proto__'], offer: ['drum', 'nope'], pending: -4 } }).cards, { deck: ['drum'], offer: [], pending: 0, rerolls: 0 })
   assert.equal(parseSave({ version: 1, runMaxWave: 23 }).cards.pending, 4, 'older saves catch up')
-  assert.ok(CARD_IDS.length >= 25)
+  assert.equal(CARD_IDS.length, 50)
+})
+
+test('cards that act outside the tower numbers', () => {
+  const g = game()
+  const s = g.save
+  s.maxWaveEver = 60
+  s.gold = 1e6
+  sim.build(g, 2, 'archer')
+  assert.deepEqual(activeCards(['drum', 'hermit', 'encore', 'mirror']), ['drum', 'hermit', 'drum', 'drum'])
+  for (const id of CARD_IDS) {
+    s.cards.deck = [id]
+    const m = sim.getMods(g)
+    assert.ok(sim.towerStats(s.towers[0], m).dmg > 0 && sim.maxLives(m) >= 5, id)
+  }
+  s.cards = { deck: [], offer: ['mason'], pending: 1, rerolls: 0 }
+  sim.takeCard(g, 'mason')
+  assert.equal(s.lives, 30)
+  s.cards.deck = ['pact', 'runes']
+  sim.startWave(g)
+  assert.equal(s.lives, 28)
+  assert.ok(Math.abs(sim.spellCooldown(s, 'meteor') - 14.4) < 1e-9)
+  s.cards.deck = ['phoenix']
+  sim.spawn(g, 'raider', 1, 1, 700)
+  s.lives = 0
+  sim.step(g, 0.01)
+  assert.deepEqual([s.breaches, s.lives, s.cards.deck.length, g.enemies.filter((e) => e.hp > 0).length], [0, 20, 0, 0])
 })
 
 test('fusions merge two towers into one plot without printing gold', () => {
