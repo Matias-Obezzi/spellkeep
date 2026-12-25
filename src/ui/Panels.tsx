@@ -9,6 +9,7 @@ import {
 } from '../game/content.ts'
 import { fmt, fmtTime } from '../game/format.ts'
 import { act, game, noView, replaceSave, ui } from '../game/loop.ts'
+import { eventOf } from '../game/events.ts'
 import { FEATS, FEAT_IDS, isReady, missionDone, missionOf } from '../game/goals.ts'
 import * as sim from '../game/sim.ts'
 import { SKINS, SKIN_IDS } from '../game/skins.ts'
@@ -355,7 +356,7 @@ export function ChroniclePanel(props: PanelProps) {
   const s = game.save
   // An ending within reach is the reason to come here.
   const [view, setView] = useState<keyof typeof STORY_VIEWS>(() =>
-    narrative.endings.some((e) => !s.endingsUnlocked.includes(e.id) && endingReady(e, s)) && !s.missions.some((m) => isReady(s, m)) ? 'story' : 'missions')
+    narrative.endings.some((e) => !s.endingsUnlocked.includes(e.id) && endingReady(e, s)) && !s.event && !s.missions.some((m) => isReady(s, m)) ? 'story' : 'missions')
   return (
     <>
       <Tabs views={STORY_VIEWS} view={view} set={setView} />
@@ -370,6 +371,13 @@ function Missions() {
   const s = game.save
   return (
     <>
+      {s.event && (
+        <button className="btn-gold mb-4 flex min-h-14 w-full items-center gap-3 text-left leading-tight" onClick={act(() => (ui.visiting = true))}>
+          <Icon name={eventOf(s.event.id).icon} className="size-7" />
+          <span className="flex-1">{eventOf(s.event.id).name}<span className="block text-sm font-bold">Se va en {s.event.left} {s.event.left > 1 ? 'oleadas' : 'oleada'}</span></span>
+          Atender
+        </button>
+      )}
       <p className="mb-3 text-soft">Al cobrar una misión llega otra. El premio crece con la oleada.</p>
       <ul className="grid gap-2">
         {s.missions.map((m) => {

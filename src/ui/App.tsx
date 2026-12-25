@@ -15,7 +15,7 @@ import { DeckButton, DeckPanel, OfferModal } from './Cards.tsx'
 import { DebugPanel } from './Debug.tsx'
 import { Dialogue } from './Dialogue.tsx'
 import { Icon, type IconName } from './Icon.tsx'
-import { ConfirmModal, DecisionModal, EndingModal, OfflineModal, SummaryModal, type Ask } from './Modals.tsx'
+import { ConfirmModal, DecisionModal, EndingModal, OfflineModal, SummaryModal, VisitModal, type Ask } from './Modals.tsx'
 import { Spells } from './Spells.tsx'
 import { BuildPanel, ChroniclePanel, GuildPanel, PrestigePanel, StatsPanel } from './Panels.tsx'
 
@@ -253,6 +253,7 @@ export function App() {
               )}
             </div>
           )}
+          {s.omen && <p className="pill min-h-8 bg-[#8a2352] text-base text-white">Enemigos +{Math.round((s.omen.hp - 1) * 100)}% de vida: {s.omen.left} {s.omen.left > 1 ? 'oleadas' : 'oleada'}</p>}
           {buffs.length > 0 && (
             <p className="flex gap-2">
               {buffs.map(([k, label]) => <span key={k} className="pill min-h-8 bg-gold text-base text-ember">{label} {Math.ceil(game.buffs[k])} s</span>)}
@@ -327,13 +328,13 @@ export function App() {
             {dockItem({ id: 'build', icon: 'build', label: 'Construir' })}
             {dockItem({ id: 'guild', icon: 'guild', label: 'Gremio', news: canBuy(GUILD, s.guild, s.gold) })}
             <WaveButton />
-            {dockItem({ id: 'story', icon: 'story', label: 'Crónica', news: s.missions.some((m) => isReady(s, m)) || narrative.endings.some((e) => !s.endingsUnlocked.includes(e.id) && endingReady(e, s)) })}
+            {dockItem({ id: 'story', icon: 'story', label: 'Crónica', news: !!s.event || s.missions.some((m) => isReady(s, m)) || narrative.endings.some((e) => !s.endingsUnlocked.includes(e.id) && endingReady(e, s)) })}
             {dockItem({ id: 'prestige', icon: 'astral', label: 'Astral', news: sim.prestigeGain(game) > 0 || canBuy(ASTRAL, s.astral, s.fragments) })}
             </div>
           </nav>
         </div>
 
-        {ui.playing && !game.ending && !game.decision && !game.summary && !ui.picking && (
+        {ui.playing && !game.ending && !game.decision && !game.summary && !ui.picking && !ui.visiting && (
           <Dialogue
             className={`absolute inset-x-2 z-20 mx-auto max-w-lg wide:top-auto wide:right-auto wide:bottom-16 wide:left-26 wide:w-[min(32rem,calc(54vw-7.5rem))] ${
               open ? 'top-[calc(4rem+env(safe-area-inset-top))]' : 'bottom-[calc(8.6rem+env(safe-area-inset-bottom))]'
@@ -347,6 +348,7 @@ export function App() {
       {ui.playing && game.summary && <SummaryModal />}
       {ui.playing && game.decision && !game.summary && <DecisionModal key={game.decision.id} />}
       {ui.picking && !game.decision && !game.ending && !ui.offline && <OfferModal />}
+      {ui.visiting && game.save.event && !ui.picking && !game.decision && !game.ending && !game.summary && !ui.offline && <VisitModal />}
       {game.ending && <EndingModal key={game.ending} />}
       {ui.offline && !game.decision && <OfflineModal />}
       {ask && <ConfirmModal ask={ask} close={() => setAsk(null)} />}

@@ -76,6 +76,7 @@ export const FEATS = {
   synergies: { name: 'Química', desc: 'Provoca 2000 sinergias de elementos', prize: 3, done: (s) => s.stats.synergies >= 2000 },
   kills: { name: 'Diez mil', desc: 'Derrota a 10 000 enemigos', prize: 5, done: (s) => s.stats.kills >= 10000 },
   missions: { name: 'Mandadero', desc: 'Cobra 25 misiones', prize: 4, done: (s) => s.stats.missions >= 25 },
+  deals: { name: 'Puerta abierta', desc: 'Cierra 20 tratos con quienes llegan a la puerta', prize: 4, done: (s) => s.stats.deals >= 20 },
   trial: { name: 'A contramano', desc: 'Asciende con un desafío activo', prize: 3, done: (s) => CHALLENGE_IDS.some((id) => s.trials[id]) },
   trials: { name: 'Las siete reglas', desc: 'Asciende con cada uno de los desafíos', prize: 25, done: (s) => CHALLENGE_IDS.every((id) => s.trials[id]) },
   maps: { name: 'Cartógrafo', desc: `Supera la oleada ${PRESTIGE_WAVE} en los cuatro mapas`, prize: 8, done: (s) => MAP_IDS.every((id) => (s.mapBest[id] ?? 0) >= PRESTIGE_WAVE) },

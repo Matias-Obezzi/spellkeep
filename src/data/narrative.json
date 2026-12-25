@@ -259,6 +259,9 @@
     "first_challenge": [
       { "id": "d_ch_1", "speaker": "chronicler_tomas", "emotion": "neutral", "text": "El consejo inventó una regla nueva para el asedio. Yo solo anoto quién tuvo la idea.", "audioUrl": "/audio/vo/d_ch_1.mp3" }
     ],
+    "first_event": [
+      { "id": "d_vi_1", "speaker": "chronicler_tomas", "emotion": "neutral", "text": "Hay alguien en la puerta. Dice que trae un buen negocio. Todos dicen eso.", "audioUrl": "/audio/vo/d_vi_1.mp3" }
+    ],
     "first_relic": [
       { "id": "d_re_1", "speaker": "chronicler_tomas", "emotion": "euphoric", "text": "Una reliquia. El inventario real decía que eran un mito. Voy a corregir el inventario.", "audioUrl": "/audio/vo/d_re_1.mp3" }
     ],

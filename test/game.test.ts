@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { endingReady, narrative } from '../src/data/narrative.ts'
 import { CARD_IDS, activeCards, deckSize, formation, rowOf } from '../src/game/cards.ts'
 import { ENEMIES, FIELDS, FUSION_IDS, SLOTS, pointAt, TOWERS, TOWER_IDS, waveGroups } from '../src/game/content.ts'
+import { EVENT_IDS } from '../src/game/events.ts'
 import { fmt } from '../src/game/format.ts'
 import * as sim from '../src/game/sim.ts'
 import { SKINS } from '../src/game/skins.ts'
@@ -488,6 +489,38 @@ test('missions count from when they were dealt; feats pay once', () => {
   const back = parseSave(JSON.parse(JSON.stringify(s)))
   assert.deepEqual([back.feats, back.missions.length, back.stats.missions], [s.feats, 3, 1])
   assert.deepEqual(parseSave({ version: 1, missions: [{ id: 'x' }, 4], feats: ['toString'] }).missions, [])
+})
+
+test('visitors come, wait, leave, and every deal keeps the run sane', () => {
+  const g = ascended({}, 6)
+  const s = g.save
+  s.eventAt = 7
+  sim.build(g, 4, 'archer')
+  s.gold = 1e6
+  sim.upgrade(g, 4, 60)
+  sim.callWave(g)
+  while (!s.event) run(g, 1)
+  assert.equal(s.runMaxWave, 7, 'the card wave stays free')
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).event, s.event)
+  while (s.event) run(g, 1)
+  assert.ok(s.runMaxWave <= 10 && s.eventAt >= 13)
+  for (const id of EVENT_IDS)
+    for (let i = 0; i < 3; i++) {
+      s.maxWaveEver = 60
+      s.towers.length = 1
+      Object.assign(s, { gold: 1e6, lives: 15, omen: null, event: { id, left: 1 }, cards: { deck: ['drum'], offer: [], pending: 0, rerolls: 0 } })
+      const deal = sim.deals(g)[i]
+      if (!deal) continue
+      assert.ok(deal.ok && sim.takeDeal(g, i), `${id} ${i}`)
+      assert.ok(!s.event && s.gold >= 0 && s.lives > 0 && new Set(s.cards.deck).size === s.cards.deck.length)
+    }
+  assert.equal(sim.takeDeal(g, 0), false, 'nobody there')
+  s.omen = { hp: 1.6, gold: 2.5, left: 1 }
+  sim.spawn(g, 'raider', 5, 10)
+  s.omen = null
+  sim.spawn(g, 'raider', 5, 10)
+  const [cursed, plain] = g.enemies.slice(-2)
+  assert.ok(Math.abs(cursed.hp / plain.hp - 1.6) < 1e-9 && cursed.gold === 25)
 })
 
 test('every rebirth unlocks a skin, and locked ones cannot be worn', () => {

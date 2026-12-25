@@ -1,6 +1,7 @@
 import { ASTRAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, TOWER_IDS, fieldOf, type AstralId, type ChallengeId, type GuildId, type MapId, type RelicId, type TowerId } from './content.ts'
 import { CARD_EVERY, CARD_IDS, deckSize, type CardId } from './cards.ts'
 import { FEAT_IDS, MISSION_IDS, MISSION_SLOTS, type FeatId, type MissionId } from './goals.ts'
+import { EVENT_EVERY, EVENT_IDS, EVENT_WAIT, type EventId } from './events.ts'
 import { SKIN_IDS, type SkinId } from './skins.ts'
 import { narrative, type Doctrine } from '../data/narrative.ts'
 
@@ -56,6 +57,12 @@ export interface Save {
   relics: Partial<Record<RelicId, number>>
   /** Lost on Ascension. `pending` choices wait until the player opens them; `offer` is the current one. */
   cards: { deck: CardId[]; offer: CardId[]; pending: number; rerolls: number }
+  /** Who is at the gate and for how many more waves; the wave that brings the next one, and who came last. */
+  event: { id: EventId; left: number } | null
+  eventAt: number
+  lastEvent: EventId | null
+  /** A deal that makes enemies tougher, and richer, for a few waves. */
+  omen: { hp: number; gold: number; left: number } | null
   /** Recipes made at least once. */
   fused: TowerId[]
   /** Boards the game can rebuild by itself, and which one is in use. Each holds a defense per map: plots are unique across maps. */
@@ -88,7 +95,7 @@ export interface Save {
   speed: number
   auto: { wave: boolean; upgrade: boolean; collect: boolean; build: boolean; guild: boolean }
   run: Run
-  stats: { kills: number; bosses: number; crits: number; synergies: number; goldEarned: number; goldenClicks: number; spells: number; upgrades: number; calls: number; fusions: number; cards: number; clean: number; streak: number; cleanBosses: number; interrupts: number; missions: number; playTime: number }
+  stats: { kills: number; bosses: number; crits: number; synergies: number; goldEarned: number; goldenClicks: number; spells: number; upgrades: number; calls: number; fusions: number; cards: number; clean: number; streak: number; cleanBosses: number; interrupts: number; missions: number; deals: number; playTime: number }
   goldRate: number
   lastSeen: number
 }
@@ -107,6 +114,10 @@ export const newSave = (): Save => ({
   astral: {},
   relics: {},
   cards: { deck: [], offer: [], pending: 0, rerolls: 0 },
+  event: null,
+  eventAt: EVENT_EVERY[0],
+  lastEvent: null,
+  omen: null,
   fused: [],
   plans: Array.from({ length: PLAN_SLOTS }, () => []),
   plan: 0,
@@ -131,7 +142,7 @@ export const newSave = (): Save => ({
   speed: 1,
   auto: { wave: false, upgrade: true, collect: true, build: true, guild: true },
   run: newRun(),
-  stats: { kills: 0, bosses: 0, crits: 0, synergies: 0, goldEarned: 0, goldenClicks: 0, spells: 0, upgrades: 0, calls: 0, fusions: 0, cards: 0, clean: 0, streak: 0, cleanBosses: 0, interrupts: 0, missions: 0, playTime: 0 },
+  stats: { kills: 0, bosses: 0, crits: 0, synergies: 0, goldEarned: 0, goldenClicks: 0, spells: 0, upgrades: 0, calls: 0, fusions: 0, cards: 0, clean: 0, streak: 0, cleanBosses: 0, interrupts: 0, missions: 0, deals: 0, playTime: 0 },
   goldRate: 0,
   lastSeen: Date.now(),
 })
@@ -189,6 +200,9 @@ export function parseSave(data: unknown): Save {
   const missions = list(s.missions).map(obj)
   const run = obj(s.run)
   const damage = obj(run.dmg)
+  const [event, omen] = [obj(s.event), obj(s.omen)]
+  const eventId = (v: unknown) => EVENT_IDS.find((id) => id === v) ?? null
+  const visitor = eventId(event.id)
   const options = narrative.decisions.flatMap((q) => q.options)
   return {
     version: SAVE_VERSION,
@@ -210,6 +224,10 @@ export function parseSave(data: unknown): Save {
       pending: int(cards.pending, s.cards ? 0 : Math.min(10, Math.floor(int(s.runMaxWave, 0, 0, 4000) / CARD_EVERY)), 0, 999),
       rerolls: int(cards.rerolls, 0, 0, 99),
     },
+    event: visitor && { id: visitor, left: int(event.left, 1, 1, EVENT_WAIT) },
+    eventAt: int(s.eventAt, int(s.wave, 1, 1, 4000) + 2, 0, 4100),
+    lastEvent: eventId(s.lastEvent),
+    omen: s.omen ? { hp: num(omen.hp, 1, 1, 2), gold: num(omen.gold, 1, 1, 3), left: int(omen.left, 1, 1, 9) } : null,
     fused: strs(s.fused, FUSION_IDS) as TowerId[],
     plans: d.plans.map((_, i) => planned(list(s.plans)[i])),
     plan: int(s.plan, 0, 0, PLAN_SLOTS - 1),

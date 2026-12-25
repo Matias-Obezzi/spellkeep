@@ -4,10 +4,11 @@ import { towerIcon } from '../game/art.ts'
 import { CHALLENGES, MAPS, TOWERS, type TowerId } from '../game/content.ts'
 import { SKINS, type SkinId } from '../game/skins.ts'
 import { fmt, fmtTime } from '../game/format.ts'
-import { act, game, ui, useGame } from '../game/loop.ts'
-import { OFFLINE_CAP, decide, newGamePlus } from '../game/sim.ts'
+import { act, game, openCards, ui, useGame } from '../game/loop.ts'
+import { eventOf } from '../game/events.ts'
+import { OFFLINE_CAP, deals, decide, newGamePlus, takeDeal } from '../game/sim.ts'
 import { Dialogue } from './Dialogue.tsx'
-import { Icon } from './Icon.tsx'
+import { Cost, Icon } from './Icon.tsx'
 import { share } from './share.ts'
 
 /** Native modal dialog: focus trap and inert background come from the browser. `full` takes over the screen. */
@@ -147,6 +148,40 @@ export function SummaryModal() {
       {r.skin && <p className="mt-3 leading-snug">Nueva apariencia: <strong>{SKINS[r.skin as SkinId].name}</strong>. Pruébala en Astral.</p>}
       <button autoFocus className="btn-gold mt-5 mb-2 min-h-14 w-full text-xl" onClick={close}>Seguir</button>
       <ShareButton text={`Llegué a la oleada ${r.wave} de Spellkeep en ${MAPS[r.map].name}.`} />
+    </Modal>
+  )
+}
+
+export function VisitModal() {
+  const { id } = game.save.event!
+  const { name, text, icon } = eventOf(id)
+  const later = act(() => Object.assign(ui, { visiting: false, snubbed: true }))
+  return (
+    <Modal title={name} onCancel={later}>
+      <div className="mb-4 flex items-center gap-4">
+        <span className="grid size-18 shrink-0 place-items-center rounded-full bg-linear-150 from-accent-2 to-accent text-on-accent shadow-[inset_0_2px_0_#ffffff70]"><Icon name={icon} className="size-10" /></span>
+        <p className="text-lg leading-snug">{text}</p>
+      </div>
+      <div className="grid gap-2">
+        {deals(game).map((d, i) => (
+          <button
+            key={d.label}
+            disabled={!d.ok}
+            onClick={act(() => {
+              const { pending } = game.save.cards
+              ui.visiting = false
+              takeDeal(game, i)
+              if (game.save.cards.pending > pending) openCards()
+            })}
+            className="key flex items-center gap-3 bg-card px-4 pt-2 pb-3 text-left leading-tight"
+          >
+            <span className="min-w-0 flex-1"><span className="block text-lg">{d.label}</span><span className="text-sm font-medium text-soft">{d.desc}</span></span>
+            {d.cost > 0 && <Cost value={fmt(d.cost)} className="text-lg text-gold" />}
+          </button>
+        ))}
+      </div>
+      <button className="btn-line mt-4 w-full" onClick={later}>Decidir después</button>
+      <p className="mt-2 text-center text-sm text-soft">Tienes {fmt(game.save.gold)} de oro y {game.save.lives} de muralla.</p>
     </Modal>
   )
 }

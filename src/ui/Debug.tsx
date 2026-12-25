@@ -1,4 +1,5 @@
 import { endingReady, narrative } from '../data/narrative.ts'
+import { drawEvent } from '../game/events.ts'
 import { act, game, replaceSave } from '../game/loop.ts'
 import * as sim from '../game/sim.ts'
 import { DEBUG, newSave } from '../game/state.ts'
@@ -36,6 +37,7 @@ export function DebugPanel() {
         <Btn label="Oro" run={() => (game.save.gold = Math.max(1e6, game.save.gold * 100))} />
         <Btn label="+100 ✦" run={() => (game.save.fragments += 100)} />
         <Btn label="Carta" run={() => game.save.cards.pending++} />
+        <Btn label="Visita" run={() => (game.save.event = { id: drawEvent(game.save, Math.random, game.save.lastEvent ?? undefined), left: 3 })} />
         <Btn label="Meteorito" run={() => (game.goldenIn = 0)} />
         <Btn label="Brecha" run={() => (game.save.lives = 0)} />
         <Btn

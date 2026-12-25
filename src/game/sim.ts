@@ -8,6 +8,7 @@ import {
 } from './cards.ts'
 import { endingReady, narrative, type Decision, type DoctrineKey, type Effects, type Line } from '../data/narrative.ts'
 import { FEATS, MISSION_SLOTS, dealMission, isReady, missionOf, newFeats, type MissionId } from './goals.ts'
+import { EVENT_EVERY, EVENT_WAIT, dealsOf, drawEvent, eventOf, type Visit } from './events.ts'
 import { SKINS, SKIN_IDS } from './skins.ts'
 import { BASE_LIVES, START_GOLD, newRun, newSave, type Planned, type Run, type Save, type Tower } from './state.ts'
 
@@ -608,7 +609,7 @@ function resetRun(g: Game, skip = 0) {
   for (const c of [...g.golden]) if (c.kind === 'chest') collectGolden(g, c, false)
   g.golden = []
   clearField(g)
-  Object.assign(s, { wave: 1 + skip, runMaxWave: skip, runBossMax: 0, towers: [], guild: {}, missions: [], goldRate: 0, cards: newSave().cards, run: newRun(s.mapBest[s.map]) })
+  Object.assign(s, { wave: 1 + skip, runMaxWave: skip, runBossMax: 0, towers: [], guild: {}, missions: [], goldRate: 0, cards: newSave().cards, event: null, omen: null, eventAt: skip + EVENT_EVERY[0], run: newRun(s.mapBest[s.map]) })
   g.rateAcc = 0
   const m = getMods(g)
   s.gold = START_GOLD + m.startGold
@@ -702,6 +703,8 @@ export function callWave(g: Game) {
   return true
 }
 function advanceWave(g: Game) {
+  const { omen } = g.save
+  if (omen && --omen.left <= 0) g.save.omen = null
   g.save.wave++
   g.fighting = false
   g.timer = WAVE_PAUSE
@@ -725,7 +728,38 @@ function waveCleared(g: Game) {
   s.lives = Math.min(maxLives(m), s.lives + 1)
   if (m.rules.interest) earn(g, Math.min(s.gold * 0.05, waveGold(s.wave) * 2 * m.gold) * m.rules.interest)
   if (s.runMaxWave >= 50) say(g, 'prestige_ready')
+  visits(g)
   advanceWave(g)
+}
+/** Brings a visitor to the gate, or takes away the one who got tired of waiting. */
+function visits(g: Game) {
+  const s = g.save
+  if (s.event) {
+    if (--s.event.left <= 0) s.event = null
+  } else if (s.wave >= s.eventAt && s.wave % CARD_EVERY) {
+    // Card waves already interrupt enough.
+    const id = drawEvent(s, g.rng, s.lastEvent ?? undefined)
+    s.event = { id, left: EVENT_WAIT }
+    s.lastEvent = id
+    s.eventAt = s.wave + EVENT_EVERY[0] + Math.floor(g.rng() * (EVENT_EVERY[1] - EVENT_EVERY[0] + 1))
+    toast(g, `${eventOf(id).name} espera en la puerta. ${s.auto.wave ? 'Atiéndelo en Crónica.' : ''}`.trim())
+    say(g, 'first_event')
+  }
+}
+const visit = (g: Game): Visit => {
+  const m = getMods(g)
+  return { g, m, maxLives: maxLives(m), earn: (n) => earn(g, n) }
+}
+export const deals = (g: Game) => (g.save.event ? dealsOf(g.save.event.id, visit(g)) : [])
+export function takeDeal(g: Game, i: number) {
+  const deal = deals(g)[i]
+  if (!deal?.ok || !pay(g, deal.cost)) return false
+  g.save.event = null
+  g.save.stats.deals++
+  const news = deal.go(visit(g))
+  if (news) toast(g, news)
+  emit(g, { k: 'golden' })
+  return true
 }
 function breach(g: Game) {
   const s = g.save
@@ -832,7 +866,9 @@ function bountyAt(s: Save, e: Enemy, m: Mods) {
 }
 export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist = 0, road = 0) {
   const def = ENEMIES[type]
-  const hp = enemyHp(wave) * def.hp
+  const { omen } = g.save
+  const hp = enemyHp(wave) * def.hp * (omen?.hp ?? 1)
+  gold *= omen?.gold ?? 1
   const field = fieldOf(g.save)
   dist = Math.max(field.roads[road].from, dist)
   const [x, y] = pointAt(field, dist, road)

@@ -21,6 +21,10 @@ export const ui = {
   picking: false,
   /** Offers the player left for later; only a newer one opens by itself. */
   putOff: 0,
+  /** Someone at the gate has the player's attention: the battle waits. */
+  visiting: false,
+  /** The player left them waiting. */
+  snubbed: false,
   offline: null as null | (ReturnType<typeof applyOffline> & { away: number }),
 }
 
@@ -57,7 +61,7 @@ export function replaceSave(save: Save) {
   stopVoice()
   Object.assign(game, createGame(save))
   ui.view = noView()
-  Object.assign(ui, { offline: null, picking: false, putOff: 0 })
+  Object.assign(ui, { offline: null, picking: false, putOff: 0, visiting: false, snubbed: false })
   setAudioPrefs(save.audioPrefs)
   persist()
   refresh()
@@ -125,7 +129,9 @@ export function startLoop(renderer: Renderer): () => void {
       const { pending } = game.save.cards
       ui.putOff = Math.min(ui.putOff, pending)
       if (pending > ui.putOff && !ui.picking && !game.save.auto.wave && !game.decision && !game.ending && !game.summary && !ui.offline) openCards()
-      if (!ui.paused && !ui.offline && !ui.picking && !game.summary) {
+      if (!game.save.event) Object.assign(ui, { visiting: false, snubbed: false })
+      else if (!ui.snubbed && !ui.picking && !game.save.auto.wave && !game.decision && !game.ending && !game.summary && !ui.offline) ui.visiting = true
+      if (!ui.paused && !ui.visiting && !ui.offline && !ui.picking && !game.summary) {
         // Aiming a spell slows time down: at x3 nobody would hit anything.
         const total = dt * (ui.view.casting ? 0.3 : game.save.speed)
         const n = Math.ceil(total / MAX_STEP)

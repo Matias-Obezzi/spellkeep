@@ -98,6 +98,7 @@ while (s.prestige < target && t < 3600 * 40) {
   next = t + 3 // a player shops every few seconds, not every frame
   cards()
   shop()
+  if (s.event) sim.takeDeal(g, sim.deals(g).findIndex((d) => d.ok))
   if (!g.fighting) sim.callWave(g)
   const lead = g.enemies[0]
   if (lead) {
