@@ -12,6 +12,7 @@ import { DAILY_RAMP, DAILY_START, seeded } from './daily.ts'
 import { EVENT_EVERY, EVENT_WAIT, dealsOf, drawEvent, eventOf, type Visit } from './events.ts'
 import { SKINS, SKIN_IDS } from './skins.ts'
 import { HORN_EVERY, PARTS, PART_GOLD, PART_HP, PART_IDS, PHASE_STEP, SHIELDED, TITAN_GOLD, isSiege, phaseOf, powerWave, siegeRules, titanHp, type PartId } from './siege.ts'
+import { BEASTS, WEAK_DMG, beastOf, lookOf, lore, partsOf, type BeastId } from './bestiary.ts'
 import { debuts } from './guide.ts'
 import { BELL_EVERY, EMBER_RADIUS, GEAR, gainGear, worn } from './gear.ts'
 import { BASE_LIVES, START_GOLD, newRun, newSave, type Planned, type Run, type Save, type Tower } from './state.ts'
@@ -990,6 +991,16 @@ function bossTurn(g: Game, e: Enemy, dt: number) {
     e.dist = Math.max(e.dist, Math.min(fieldOf(g.save).len - 60, e.dist + 130))
   }
 }
+function study(g: Game, id: BeastId) {
+  const s = g.save
+  if (s.daily) return
+  const before = partsOf(s, id)
+  s.slain[id] = (s.slain[id] ?? 0) + 1
+  const parts = partsOf(s, id)
+  if (parts === before) return
+  toast(g, `Bestiario: ${lookOf(id).name}, parte ${parts} de 3. Le pegas más fuerte`)
+  say(g, 'first_page')
+}
 function kill(g: Game, e: Enemy, m: Mods) {
   const s = g.save
   const gold = e.gold * m.gold * (1 + bountyAt(s, e, m) + (besideHero(g, 'chronicler_tomas', e.x, e.y) ? TOMAS_GOLD : 0))
@@ -997,6 +1008,7 @@ function kill(g: Game, e: Enemy, m: Mods) {
   g.rateAcc += gold / (g.buffs.gold > 0 ? 2 : 1)
   s.stats.kills++
   s.run.kills++
+  study(g, beastOf(e.type, e.wave))
   const boss = e.type === 'boss'
   emit(g, { k: 'die', x: e.x, y: e.y, color: ENEMIES[e.type].color, boss, gold })
   if (m.rules.blast) {
@@ -1040,7 +1052,9 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false, by?: T
     if (!quiet && g.rng() < 0.3) emit(g, { k: 'text', x: e.x, y: e.y - 16, text: 'Esquiva', color: '#c4b8ff' })
     return
   }
-  let dmg = a.dmg * (e.type === 'boss' ? m.boss : 1)
+  const beast = beastOf(e.type, e.wave)
+  // A titan has its own weakness.
+  let dmg = a.dmg * (e.type === 'boss' ? m.boss : 1) * (1 + lore(g.save, beast)) * (!e.parts && a.element === BEASTS[beast].weak ? 1 + WEAK_DMG : 1)
   if (m.rules.execute && e.hp < e.maxHp * 0.3) dmg *= 1 + 1.5 * m.rules.execute
   if (m.rules.chill && (e.slowT > 0 || e.frozen > 0)) dmg *= 1 + 0.4 * m.rules.chill
   if (a.element !== 'arcane') dmg *= 1 - e.armor * (1 - a.pierce)

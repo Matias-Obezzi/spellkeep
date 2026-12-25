@@ -1,5 +1,5 @@
 // Procedural drawings shared by the battlefield and the UI icons. The only state is the skin in use.
-import { ENEMIES, FIELDS, H, SLOTS, W, type Element, type EnemyId, type Field, type HeroId, type Point, type TowerId } from './content.ts'
+import { ENEMIES, bossIndex, FIELDS, H, SLOTS, W, type Element, type EnemyId, type Field, type HeroId, type Point, type TowerId } from './content.ts'
 import type { Enemy, Hero } from './sim.ts'
 import { SKINS, type Land, type SkinId } from './skins.ts'
 
@@ -677,8 +677,8 @@ export function drawEnemy(c: Ctx, e: Enemy, t: number, facing: number) {
       break
     }
     case 'boss': {
-      const act = e.wave >= 35 ? 2 : e.wave >= 15 ? 1 : 0
-      const [armor, dark, light] = [['#6b2a24', '#3b1512', '#ffb13c'], ['#3f4a5c', '#1f2733', '#ff6a1f'], ['#43246b', '#1f0f38', '#e879f9']][act]
+      const who = bossIndex(e.wave)
+      const [armor, dark, light] = [['#6b2a24', '#3b1512', '#ffb13c'], ['#57504f', '#2b2627', '#ff6a1f'], ['#3f5a7c', '#1f2c42', '#8fd8ff'], ['#4d6b52', '#22352a', '#c8f56a'], ['#43246b', '#1f0f38', '#e879f9']][who]
       glow(c, light, 0, -r * 0.4, r * 2.1, 0.45 + 0.15 * Math.sin(t * 4))
       legs(dark)
       poly(c, dark, -r * 1.05, r * 0.7, -r * 0.7, -r * 0.7, r * 0.5, -r * 0.7, r * 0.3, r * 0.6)
@@ -687,8 +687,26 @@ export function drawEnemy(c: Ctx, e: Enemy, t: number, facing: number) {
       disc(c, armor, r * 0.7, -r * 0.6, r * 0.36)
       box(c, light, -r * 0.1, -r * 0.6, r * 0.2, r * 0.7, 2)
       disc(c, dark, r * 0.05, -r * 1.1, r * 0.42)
-      poly(c, '#e8dcc0', -r * 0.3, -r * 1.25, -r * 0.85, -r * 1.85, -r * 0.05, -r * 1.45)
-      poly(c, '#e8dcc0', r * 0.35, -r * 1.25, r * 0.9, -r * 1.85, r * 0.15, -r * 1.45)
+      if (who === 0) {
+        poly(c, '#e8dcc0', -r * 0.3, -r * 1.25, -r * 0.85, -r * 1.85, -r * 0.05, -r * 1.45)
+        poly(c, '#e8dcc0', r * 0.35, -r * 1.25, r * 0.9, -r * 1.85, r * 0.15, -r * 1.45)
+      } else if (who === 1) {
+        // A hood, and embers around it.
+        poly(c, armor, -r * 0.55, -r * 0.7, -r * 0.45, -r * 1.45, r * 0.1, -r * 1.8, r * 0.5, -r * 1.3, r * 0.1, -r * 1.35, -r * 0.15, -r * 0.9)
+        for (let i = 0; i < 3; i++) glow(c, light, Math.cos(t * 1.5 + i * 2.1) * r, -r * 1.2 + Math.sin(t * 2 + i * 2.1) * r * 0.4, r * 0.35, 0.9)
+      } else if (who === 2) {
+        // A plume on the helmet.
+        disc(c, '#aab3d0', r * 0.05, -r * 1.2, r * 0.42, r * 0.3)
+        poly(c, '#d8433a', r * 0.15, -r * 1.35, -r * 0.2, -r * 2, -r * 0.95, -r * 1.7, -r * 0.4, -r * 1.35)
+      } else if (who === 3) {
+        // The Seal he kept, as a halo.
+        c.strokeStyle = light
+        c.lineWidth = r * 0.1
+        c.beginPath()
+        c.arc(r * 0.05, -r * 1.2, r * 0.7, 0, Math.PI * 2)
+        c.stroke()
+        for (let i = 0; i < 4; i++) disc(c, light, r * 0.05 + Math.cos(t + i * 1.57) * r * 0.7, -r * 1.2 + Math.sin(t + i * 1.57) * r * 0.7, r * 0.12)
+      } else for (const x of [-0.42, -0.12, 0.18, 0.48]) poly(c, light, r * (x - 0.1), -r * 1.35, r * x * 1.6, -r * (x === -0.42 || x === 0.48 ? 1.75 : 2), r * (x + 0.12), -r * 1.35)
       box(c, light, -r * 0.12, -r * 1.15, r * 0.42, 3, 1)
       line(c, '#aab3d0', 5, r * 0.8, r * 0.4, r * 1.2, -r * 1.3)
       poly(c, '#c7ccd6', r * 0.9, -r * 1.5, r * 1.7, -r * 1.2, r * 1.1, -r * 0.75)

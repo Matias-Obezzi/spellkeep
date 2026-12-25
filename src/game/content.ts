@@ -286,7 +286,7 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
   stalker: { name: 'Acechador', hp: 1.2, speed: 0.9, armor: 0.2, radius: 11, color: '#4338ca', fromWave: 36, count: 0.7, blink: 3, note: 'salta hacia adelante cada 3 segundos' },
 }
 const BOSS_NAMES = ['Vorgath, el Rompemuros', 'La Madre de Ceniza', 'Sir Aldren, el Hueco', 'El Guardián Caído', 'Nyx, Boca de la Fractura']
-const bossIndex = (wave: number) => (wave / 10 - 1) % BOSS_NAMES.length
+export const bossIndex = (wave: number) => Math.max(0, Math.floor(wave / 10 - 1)) % BOSS_NAMES.length
 export const bossName = (wave: number) => BOSS_NAMES[bossIndex(wave)]
 export type PowerId = 'charge' | 'brood' | 'ward' | 'hush' | 'rift'
 /** One per boss, in the order of BOSS_NAMES. `warn` completes "Prepara …" while it winds up. */
@@ -297,7 +297,7 @@ const BOSS_POWERS: { id: PowerId; warn: string }[] = [
   { id: 'hush', warn: 'un apagón' },
   { id: 'rift', warn: 'un salto' },
 ]
-export const bossPower = (wave: number) => BOSS_POWERS[bossIndex(wave)] ?? BOSS_POWERS[0]
+export const bossPower = (wave: number) => BOSS_POWERS[bossIndex(wave)]
 /** Seconds standing still before a power, the time to answer with a spell, and between one power and the next. */
 export const POWER_WINDUP = 2.8
 export const POWER_EVERY = 11

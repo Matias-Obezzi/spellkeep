@@ -8,6 +8,7 @@ import { DAILY_START, dailyPrize, newDaily } from '../src/game/daily.ts'
 import { EVENT_IDS } from '../src/game/events.ts'
 import { fmt } from '../src/game/format.ts'
 import { GEAR, GEAR_IDS, GEAR_MAX, gainGear } from '../src/game/gear.ts'
+import { beastOf, partsOf } from '../src/game/bestiary.ts'
 import { LESSON_IDS, comingUp, currentLesson, isOpen } from '../src/game/guide.ts'
 import { newSiege, siegePrize, siegeRules, weekOf } from '../src/game/siege.ts'
 import * as sim from '../src/game/sim.ts'
@@ -576,6 +577,29 @@ test('the daily run is the same for everybody, ignores the career, and ends with
   assert.deepEqual([a.over, s.breaches, s.run.time], [true, 0, time])
   assert.deepEqual([dailyPrize(DAILY_START - 1), dailyPrize(DAILY_START + 20)], [0, 5])
   assert.equal(parseSave({ version: 1, daily: '../x', dailies: { date: 4 } }).daily, null)
+})
+
+test('the bestiary counts kills for good, rewards pages and gives every enemy a weakness', () => {
+  assert.deepEqual([10, 20, 30, 40, 50, 60].map((w) => beastOf('boss', w)), ['vorgath', 'ash', 'aldren', 'warden', 'nyx', 'vorgath'])
+  const g = sim.createGame(newSave(), seeded())
+  const s = g.save
+  const m = sim.getMods(g)
+  const blow = (element: 'phys' | 'fire' | 'ice', type: sim.Enemy['type'] = 'raider') => {
+    g.enemies = []
+    sim.spawn(g, type, 10, 0)
+    const [e] = g.enemies
+    e.hp = e.maxHp = 1e6
+    e.armor = 0
+    sim.hit(g, e, { ...TOWERS.archer.attack, element, crit: 0, bleed: 0, burn: 0, slow: 0, dmg: 100 }, m)
+    return Math.round(1e6 - e.hp)
+  }
+  assert.deepEqual([blow('phys'), blow('fire'), blow('ice', 'boss')], [100, 125, 125])
+  s.slain.raider = 49
+  g.enemies[0].type = 'raider'
+  g.enemies[0].hp = 1
+  sim.hit(g, g.enemies[0], { ...TOWERS.archer.attack, dmg: 1e6 }, m)
+  assert.deepEqual([s.slain.raider, partsOf(s, 'raider'), blow('phys')], [50, 1, 105])
+  assert.deepEqual(parseSave({ version: 1, slain: { raider: 5e6, dragon: 3, nyx: -2 } }).slain, { raider: 5e6 })
 })
 
 test('the weekly siege: same titan for all, parts to break, phases that harden, and no way past the castle', () => {

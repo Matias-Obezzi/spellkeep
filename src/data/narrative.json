@@ -262,6 +262,9 @@
     "first_hero": [
       { "id": "d_he_1", "speaker": "captain_mara", "emotion": "serious", "text": "Me cansé de mirar desde el muro. Señálame un lugar y ahí me planto.", "audioUrl": "/audio/vo/d_he_1.mp3" }
     ],
+    "first_page": [
+      { "id": "d_be_1", "speaker": "chronicler_tomas", "emotion": "neutral", "text": "Empecé un bestiario. Primera página, y ya me tiembla la mano al dibujar los dientes.", "audioUrl": "/audio/vo/d_be_1.mp3" }
+    ],
     "first_gear": [
       { "id": "d_ge_1", "speaker": "captain_mara", "emotion": "euphoric", "text": "Esto lo llevaba el jefe. Huele a jefe. Me lo quedo igual.", "audioUrl": "/audio/vo/d_ge_1.mp3" }
     ],

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { DOCTRINE_LABELS, endingChecks, endingReady, narrative, type DoctrineKey } from '../data/narrative.ts'
-import { skinPreview, towerIcon } from '../game/art.ts'
+import { enemyIcon, skinPreview, towerIcon } from '../game/art.ts'
 import { setAudioPrefs } from '../game/audio.ts'
 import { formation, playHand, rowOf, rowSize, rowTypes } from '../game/cards.ts'
 import {
@@ -8,8 +8,9 @@ import {
   type Attack, type ChallengeId, type Field, type Node, type TowerId,
 } from '../game/content.ts'
 import { fmt, fmtTime } from '../game/format.ts'
-import { act, game, noView, replaceSave, ui } from '../game/loop.ts'
+import { act, career, game, noView, replaceSave, ui } from '../game/loop.ts'
 import { eventOf } from '../game/events.ts'
+import { BEASTS, BEAST_IDS, WEAK_DMG, lookOf, lore, partsOf, stepsOf, type BeastId } from '../game/bestiary.ts'
 import { GEAR, GEAR_IDS, GEAR_MAX, gearPower, wear, type GearId } from '../game/gear.ts'
 import { comingUp, isOpen } from '../game/guide.ts'
 import { FEATS, FEAT_IDS, isReady, missionDone, missionOf } from '../game/goals.ts'
@@ -40,12 +41,12 @@ const Rows = ({ rows, className = '' }: { rows: [string, string][]; className?: 
 
 function Tabs<T extends string>({ views, view, set }: { views: Record<T, string>; view: T; set: (v: T) => void }) {
   return (
-    <div className="mb-4 grid grid-cols-3 gap-1 rounded-2xl bg-line/60 p-1">
+    <div className="mb-4 grid auto-cols-fr grid-flow-col gap-1 rounded-2xl bg-line/60 p-1">
       {(Object.keys(views) as T[]).map((v) => (
         <button key={v} aria-pressed={v === view} onClick={(e) => {
           set(v)
           e.currentTarget.closest('.overflow-y-auto')!.scrollTop = 0
-        }} className={`min-h-11 rounded-xl text-[clamp(0.8rem,3.9vw,1rem)] font-extrabold ${v === view ? 'bg-card text-gold' : 'text-soft'}`}>
+        }} className={`min-h-11 rounded-xl text-[clamp(0.75rem,3.6vw,1rem)] font-extrabold ${v === view ? 'bg-card text-gold' : 'text-soft'}`}>
           {views[v]}
         </button>
       ))}
@@ -449,7 +450,7 @@ const ACTS = [
   ['Acto III: Arcano y ascensión', 'La magia vuelve desde las ruinas y las torres cambian de forma.'],
 ]
 
-const STORY_VIEWS = { missions: 'Misiones', feats: 'Logros', story: 'Historia' }
+const STORY_VIEWS = { missions: 'Misiones', feats: 'Logros', beasts: 'Bestiario', story: 'Historia' }
 
 export function ChroniclePanel(props: PanelProps) {
   const s = game.save
@@ -462,6 +463,7 @@ export function ChroniclePanel(props: PanelProps) {
       <Tabs views={STORY_VIEWS} view={view} set={setView} />
       {view === 'missions' && <>{next && <p className="mb-3 leading-snug">En la oleada <strong>{next.wave}</strong> llega: <strong>{next.what}</strong>.</p>}{isOpen(s, 'daily') && <DailyCard />}{isOpen(s, 'siege') && <SiegeCard />}<Missions /></>}
       {view === 'feats' && <Feats />}
+      {view === 'beasts' && <Bestiary />}
       {view === 'story' && <Story {...props} />}
     </>
   )
@@ -522,6 +524,61 @@ function Feats() {
                 <span className="block text-sm text-soft">{desc}</span>
               </span>
               {got ? <><Icon name="check" className="size-6 text-good" /><span className="sr-only">Conseguido</span></> : <Cost value={`+${prize}`} unit="fragmentos" className="text-lg font-extrabold text-shard" />}
+            </li>
+          )
+        })}
+      </ul>
+    </>
+  )
+}
+
+function Bestiary() {
+  const s = career() ?? game.save
+  const [picked, setPicked] = useState<BeastId>(() => BEAST_IDS.find((id) => s.slain[id]) ?? 'raider')
+  const { type, wave, name } = lookOf(picked)
+  const kills = s.slain[picked] ?? 0
+  const steps = stepsOf(picked)
+  const parts = partsOf(s, picked)
+  const from = parts ? steps[parts - 1] : 0
+  return (
+    <>
+      <div className="tile mb-4 p-3">
+        <div className="flex items-center gap-3">
+          <img src={enemyIcon(type, wave)} alt="" className={`size-20 shrink-0 ${kills ? '' : 'opacity-50 brightness-0'}`} />
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="font-display text-xl">{kills ? name : 'Página en blanco'}</p>
+            <p className="mt-1 text-sm text-soft">
+              {kills ? <>Débil contra <strong className="text-bone">{ELEMENT[BEASTS[picked].weak]}</strong>: recibe {WEAK_DMG * 100}% más.</> : Number.isFinite(wave) ? `Aparece en la oleada ${wave}.` : 'Todavía no nació.'}
+              {parts > 0 && ` Ya le pegas ${Math.round(lore(s, picked) * 100)}% más fuerte.`}
+            </p>
+          </div>
+        </div>
+        {kills > 0 && <>
+          <p className="mt-2 leading-snug">{BEASTS[picked].text}</p>
+          <div className="mt-3 flex items-center gap-1.5">
+            {steps.map((n, i) => (
+              <div key={n} className="h-2.5 flex-1 overflow-hidden rounded-full bg-line">
+                <div className="h-full bg-gold" style={{ width: `${i < parts ? 100 : i > parts ? 0 : ((kills - from) / (n - from)) * 100}%` }} />
+              </div>
+            ))}
+            <span className="ml-1.5 text-sm font-bold text-soft tabular-nums">{parts < 3 ? `${fmt(kills)} de ${fmt(steps[parts])}` : fmt(kills)}</span>
+          </div>
+        </>}
+      </div>
+      <p className="mb-3 text-soft">Cada página tiene tres partes. Por cada una pegas 5% más fuerte a ese enemigo, para siempre.</p>
+      <ul className="grid grid-cols-5 gap-2">
+        {BEAST_IDS.map((id) => {
+          const look = lookOf(id)
+          const known = !!s.slain[id]
+          return (
+            <li key={id}>
+              <button aria-pressed={id === picked} aria-label={known ? `${look.name}, ${partsOf(s, id)} de 3 partes` : 'Página en blanco'} onClick={(e) => {
+                setPicked(id)
+                e.currentTarget.closest('.overflow-y-auto')!.scrollTop = 0
+              }} className={`tile grid w-full place-items-center gap-1 p-1.5 ${id === picked ? 'border-gold!' : ''}`}>
+                <img src={enemyIcon(look.type, look.wave)} alt="" className={`size-11 ${known ? '' : 'opacity-40 brightness-0'}`} />
+                <span className="flex gap-1">{[0, 1, 2].map((i) => <span key={i} className={`size-1.5 rounded-full ${i < partsOf(s, id) ? 'bg-gold' : 'bg-line'}`} />)}</span>
+              </button>
             </li>
           )
         })}

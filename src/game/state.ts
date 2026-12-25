@@ -3,6 +3,7 @@ import { CARD_EVERY, CARD_IDS, deckSize, type CardId } from './cards.ts'
 import { FEAT_IDS, MISSION_IDS, MISSION_SLOTS, type FeatId, type MissionId } from './goals.ts'
 import { EVENT_IDS, EVENT_WAIT, type EventId } from './events.ts'
 import { SKIN_IDS, type SkinId } from './skins.ts'
+import { BEAST_IDS, type BeastId } from './bestiary.ts'
 import { GEAR, GEAR_IDS, GEAR_MAX, type GearId, type GearSlot } from './gear.ts'
 import { LESSON_IDS, type LessonId } from './guide.ts'
 import { narrative, type Doctrine } from '../data/narrative.ts'
@@ -91,6 +92,8 @@ export interface Save {
   skins: { towers: SkinId; map: SkinId }
   /** Who fights on the field. */
   hero: HeroId
+  /** Enemies defeated, by kind. */
+  slain: Partial<Record<BeastId, number>>
   /** Level of each piece found, and the ones in use. */
   gear: Partial<Record<GearId, number>>
   wearing: Record<GearSlot, GearId | null>
@@ -153,6 +156,7 @@ export const newSave = (): Save => ({
   rebirths: 0,
   skins: { towers: 'classic', map: 'classic' },
   hero: 'captain_mara',
+  slain: {},
   gear: {},
   wearing: { weapon: null, charm: null },
   map: 'valley',
@@ -277,6 +281,7 @@ export function parseSave(data: unknown): Save {
     rebirths,
     skins: { towers: skin(skins.towers), map: skin(skins.map) },
     hero: HERO_IDS.find((id) => id === s.hero) ?? 'captain_mara',
+    slain: levels(s.slain, BEAST_IDS.map((id) => ({ id, max: 1e9 }))),
     gear,
     wearing: { weapon: wearing('weapon'), charm: wearing('charm') },
     map,
