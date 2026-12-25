@@ -7,7 +7,7 @@ import { Dialogue } from './Dialogue.tsx'
 import { Icon } from './Icon.tsx'
 
 /** Native modal dialog: focus trap and inert background come from the browser. `full` takes over the screen. */
-function Modal({ title, children, onCancel, full }: { title: string; children: ReactNode; onCancel?: () => void; full?: boolean }) {
+export function Modal({ title, children, onCancel, full }: { title: string; children: ReactNode; onCancel?: () => void; full?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = ref.current!
@@ -29,17 +29,17 @@ function Modal({ title, children, onCancel, full }: { title: string; children: R
       className={`no-bar overflow-y-auto overscroll-contain text-bone ${
         full
           ? 'h-dvh max-h-none w-screen max-w-none bg-transparent bg-linear-to-t from-line via-line/90 to-line/45 backdrop:bg-transparent'
-          : 'max-h-[90dvh] w-[calc(100vw-2rem)] max-w-md animate-rise rounded-3xl border-2 border-line bg-panel p-5 shadow-[inset_0_2px_0_#ffffff24,0_20px_50px_#000a] backdrop:bg-line/75'
+          : 'max-h-[90dvh] w-[calc(100vw-2rem)] max-w-md animate-rise sheet rounded-4xl border p-5 backdrop:bg-line/75'
       }`}
     >
       {full ? (
         <div className="mx-auto flex min-h-full max-w-xl flex-col justify-end px-5 pt-[calc(3rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] wide:justify-center">
-          <h2 className="outlined mb-4 animate-rise font-display text-6xl leading-[0.9] font-extrabold text-balance text-gold">{title}</h2>
+          <h2 className="outlined mb-4 animate-rise font-display text-5xl leading-[0.95] [@media(max-height:640px)]:text-3xl text-balance text-gold">{title}</h2>
           {children}
         </div>
       ) : (
         <>
-          <h2 className="mb-2 font-display text-3xl leading-none font-extrabold text-balance">{title}</h2>
+          <h2 className="mb-2 font-display text-2xl leading-tight text-balance">{title}</h2>
           {children}
         </>
       )}
@@ -90,7 +90,7 @@ export function OfflineModal() {
   const close = act(() => (ui.offline = null))
   return (
     <Modal title="La guardia sostuvo el camino" onCancel={close}>
-      <p className="my-4 flex items-center justify-center gap-2 font-display text-6xl leading-none font-extrabold text-gold">
+      <p className="my-4 flex items-center justify-center gap-2 font-display text-6xl leading-none text-gold">
         <Icon name="coin" className="size-11" />+{fmt(o.gold)}
       </p>
       <p className="text-center text-lg">

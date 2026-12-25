@@ -1,4 +1,5 @@
-import { ASTRAL, GUILD, RELICS, SLOTS, TOWERS, type AstralId, type GuildId, type RelicId, type TowerId } from './content.ts'
+import { ASTRAL, FUSION_IDS, GUILD, RELICS, SLOTS, TOWERS, type AstralId, type GuildId, type RelicId, type TowerId } from './content.ts'
+import { CARD_EVERY, CARD_IDS, DECK_SIZE, type CardId } from './cards.ts'
 import { narrative, type Doctrine } from '../data/narrative.ts'
 
 /** ?debug=1 uses its own slot, so testing never touches a real career. */
@@ -35,6 +36,10 @@ export interface Save {
   guild: Partial<Record<GuildId, number>>
   astral: Partial<Record<AstralId, number>>
   relics: Partial<Record<RelicId, number>>
+  /** Lost on Ascension. `pending` choices wait until the player opens them; `offer` is the current one. */
+  cards: { deck: CardId[]; offer: CardId[]; pending: number; rerolls: number }
+  /** Recipes made at least once. */
+  fused: TowerId[]
   prestige: number
   ngPlus: number
   breaches: number
@@ -65,6 +70,8 @@ export const newSave = (): Save => ({
   guild: {},
   astral: {},
   relics: {},
+  cards: { deck: [], offer: [], pending: 0, rerolls: 0 },
+  fused: [],
   prestige: 0,
   ngPlus: 0,
   breaches: 0,
@@ -112,6 +119,8 @@ export function parseSave(data: unknown): Save {
     return [{ type: t.type as TowerId, slot, level: int(t.level, 1, 1, 5000), branch: t.branch === 0 || t.branch === 1 ? t.branch : null, spent: num(t.spent, 0) }]
   })
   const dec = obj(s.decisions)
+  const cards = obj(s.cards)
+  const deck = (strs(cards.deck, CARD_IDS) as CardId[]).slice(0, DECK_SIZE)
   const options = narrative.decisions.flatMap((q) => q.options)
   return {
     version: SAVE_VERSION,
@@ -126,6 +135,14 @@ export function parseSave(data: unknown): Save {
     guild: levels(s.guild, GUILD),
     astral: levels(s.astral, ASTRAL),
     relics: levels(s.relics, RELICS),
+    cards: {
+      deck,
+      offer: (strs(cards.offer, CARD_IDS) as CardId[]).filter((id) => !deck.includes(id)).slice(0, 3),
+      // Runs from before the deck existed get the cards they would have earned.
+      pending: int(cards.pending, s.cards ? 0 : Math.min(2 * DECK_SIZE, Math.floor(int(s.runMaxWave, 0, 0, 4000) / CARD_EVERY)), 0, 999),
+      rerolls: int(cards.rerolls, 0, 0, 99),
+    },
+    fused: strs(s.fused, FUSION_IDS) as TowerId[],
     prestige: int(s.prestige, 0),
     ngPlus: int(s.ngPlus, 0, 0, 100),
     breaches: int(s.breaches, 0),

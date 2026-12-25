@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { DOCTRINE_LABELS, endingChecks, endingReady, narrative, type DoctrineKey } from '../data/narrative.ts'
 import { towerIcon } from '../game/art.ts'
 import { setAudioPrefs } from '../game/audio.ts'
+import { formation, playHand, rowOf, rowTypes } from '../game/cards.ts'
 import {
-  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, GUILD, PRESTIGE_WAVE, RELICS, TOWERS, TOWER_IDS, actOf, nodeCost, type Attack, type Node,
+  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, FUSE_LEVEL, GUILD, PRESTIGE_WAVE, RELICS, SHOP_IDS, TOWERS, actOf, nodeCost, type Attack, type Node,
 } from '../game/content.ts'
 import { fmt, fmtTime } from '../game/format.ts'
 import { act, game, replaceSave, ui } from '../game/loop.ts'
@@ -16,7 +17,7 @@ interface PanelProps {
   ask: (a: Ask) => void
   close: () => void
 }
-const H3 = ({ children }: { children: string }) => <h3 className="mt-6 mb-2 font-display text-2xl leading-none font-extrabold first:mt-0">{children}</h3>
+const H3 = ({ children }: { children: string }) => <h3 className="mt-6 mb-2 font-display text-xl leading-none first:mt-0">{children}</h3>
 const Rows = ({ rows, className = '' }: { rows: [string, string][]; className?: string }) => (
   <dl className={className}>
     {rows.map(([k, v]) => (
@@ -29,7 +30,7 @@ const Rows = ({ rows, className = '' }: { rows: [string, string][]; className?: 
 )
 
 const KIND: Record<Attack['kind'], string> = { shot: 'Proyectil', lob: 'Área', beam: 'Haz', chain: 'Cadena', aura: 'Aura' }
-const ELEMENT: Record<Attack['element'], string> = { phys: 'físico', fire: 'fuego', ice: 'hielo', bolt: 'rayo', arcane: 'arcano' }
+const ELEMENT: Record<Attack['element'], string> = { phys: 'físico', fire: 'fuego', ice: 'hielo', bolt: 'rayo', arcane: 'arcano', acid: 'ácido' }
 function traits(a: Attack) {
   const pct = (v: number) => `${Math.round(v * 100)}%`
   return [
@@ -39,6 +40,10 @@ function traits(a: Attack) {
     a.burn && 'quemadura',
     a.jumps && `${a.jumps} saltos`,
     a.targets > 1 && `${a.targets} objetivos`,
+    a.corrode && `disuelve ${pct(a.corrode)} de armadura`,
+    a.push && 'empuja',
+    a.rally && `fila +${pct(a.rally)} de cadencia`,
+    a.bounty && `+${pct(a.bounty)} de oro cerca`,
     a.crit > 0.05 && `crítico ${pct(a.crit)}`,
   ].filter(Boolean).join(', ')
 }
@@ -55,12 +60,21 @@ function Shop({ close }: PanelProps) {
   const s = game.save
   const m = sim.getMods(game)
   const { selected } = ui.view
-  const next = TOWER_IDS.find((id) => !sim.isUnlocked(s, id))
+  const next = SHOP_IDS.find((id) => !sim.isUnlocked(s, id))
+  const row = selected === null ? null : rowOf(selected)
+  /** The formation this tower would complete in the chosen row. */
+  const wouldMake = (id: (typeof SHOP_IDS)[number]) => {
+    if (row === null) return null
+    const types = rowTypes(s, row)
+    const after = formation([...types, id], row)
+    return after.power > formation(types, row).power ? after : null
+  }
   const card = 'tall:w-40 tall:shrink-0 tall:snap-start flex tall:flex-col items-center gap-x-3 p-2 text-center wide:text-left'
   return (
     <ul className="no-bar gap-2 tall:-mx-4 tall:flex tall:snap-x tall:scroll-px-4 tall:overflow-x-auto tall:px-4 tall:pb-1 wide:grid">
-      {TOWER_IDS.filter((id) => sim.isUnlocked(s, id)).map((id) => {
+      {SHOP_IDS.filter((id) => sim.isUnlocked(s, id)).map((id) => {
         const cost = sim.buildCost(s, id, m)
+        const hand = wouldMake(id)
         return (
           <li key={id} className="contents">
             <button
@@ -72,8 +86,9 @@ function Shop({ close }: PanelProps) {
                   close()
                 }
               }}
-              className={`key bg-card ${card}`}
+              className={`key relative bg-card ${card}`}
             >
+              {hand && <span className="absolute top-1.5 right-1.5 z-10 rounded-full bg-gold px-2 text-xs leading-5 font-extrabold text-ember">{hand.name} ×{hand.power}</span>}
               <img src={towerIcon(id)} alt="" className="size-18 shrink-0 drop-shadow-[0_3px_3px_#0007]" />
               <span className="flex min-w-0 flex-1 flex-col self-stretch">
                 <span className="text-lg leading-tight">{TOWERS[id].name}</span>
@@ -85,7 +100,7 @@ function Shop({ close }: PanelProps) {
         )
       })}
       {next && (
-        <li className={`${card} justify-center rounded-xl border-2 border-dashed border-rule text-soft`}>
+        <li className={`${card} justify-center rounded-2xl border-2 border-dashed border-rule text-soft`}>
           <Icon name="lock" className="size-8" />
           <span className="leading-tight">
             <span className="block font-bold text-bone">{TOWERS[next].name}</span>
@@ -111,6 +126,9 @@ function TowerCard({ t, ask, close }: PanelProps & { t: Tower }) {
   const branch = t.branch === null ? null : def.branches[t.branch]
   const a = sim.towerStats(t, m)
   const mut = sim.mutationPlan(s, t, m)
+  const fusions = sim.fusionPlans(s, t, m)
+  const hand = m.rows[rowOf(t.slot)]
+  const power = playHand({ ...a }, t, m)
   const step = (t.level % 10) / 10
   return (
     <>
@@ -123,6 +141,13 @@ function TowerCard({ t, ask, close }: PanelProps & { t: Tower }) {
           </p>
         </div>
       </div>
+      {power !== 1 && (
+        <p className="mt-3 flex items-center gap-2 rounded-2xl bg-linear-100 from-accent to-accent-2 px-3 py-1.5 leading-tight font-bold text-on-accent">
+          <Icon name="cards" />
+          <span className="flex-1">{hand.name || 'Sin formación'}{s.cards.deck.length > 0 && ' y mazo'}</span>
+          <span className="font-display text-xl">×{+power.toFixed(2)}</span>
+        </p>
+      )}
       <dl className="mt-3 grid grid-cols-3 gap-2">
         <Chip icon="damage" label="Daño" value={fmt(a.dmg)} />
         <Chip icon="rate" label="Por seg." value={a.rate.toFixed(2)} />
@@ -141,11 +166,11 @@ function TowerCard({ t, ask, close }: PanelProps & { t: Tower }) {
         })}
       </div>
       <div className="mt-2 flex items-center gap-2 text-sm text-soft">
-        <div className="h-2.5 flex-1 overflow-hidden rounded-full border-2 border-line bg-line"><div className="h-full bg-gold" style={{ width: `${step * 100}%` }} /></div>
+        <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-line/70"><div className="h-full bg-gold" style={{ width: `${step * 100}%` }} /></div>
         Nivel {t.level + 10 - (t.level % 10)}: daño ×1.6
       </div>
 
-      {!branch && (
+      {!branch && def.branches.length > 0 && (
         <>
           <H3>Especialización</H3>
           <p className="mb-2 text-soft">{t.level < BRANCH_LEVEL ? `Se elige al nivel ${BRANCH_LEVEL}` : 'Elige una'}. Es definitiva.</p>
@@ -160,6 +185,32 @@ function TowerCard({ t, ask, close }: PanelProps & { t: Tower }) {
                 <img src={towerIcon(t.type, i as 0 | 1)} alt="" className="size-14" />
                 <span className="text-lg leading-tight">{b.name}</span>
                 <span className="text-sm font-medium text-soft">{b.desc}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {fusions.length > 0 && (
+        <>
+          <H3>Fusionar</H3>
+          <div className="grid gap-2">
+            {fusions.map((f) => (
+              <button
+                key={f.to}
+                className={`${f.ready ? 'btn' : 'btn-line'} flex w-full items-center gap-2 px-2 text-left leading-tight`}
+                disabled={!f.ready || s.gold < f.pays}
+                onClick={act(() => sim.fuse(game, t.slot, f.to))}
+              >
+                <img src={towerIcon(f.to)} alt="" className="size-14 shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-lg leading-tight">{TOWERS[f.to].name}{f.ready && `, nivel ${f.level}`}</span>
+                  <span className="text-sm font-semibold">
+                    {f.ready ? `Consume tu ${TOWERS[f.needs].name} y libera su solar`
+                      : f.partner ? `Sube esta torre a nivel ${FUSE_LEVEL}`
+                      : `Necesita ${TOWERS[f.needs].name} de nivel ${FUSE_LEVEL}`}
+                  </span>
+                </span>
+                {f.ready && (f.pays ? <Cost value={fmt(f.pays)} /> : 'Gratis')}
               </button>
             ))}
           </div>
@@ -253,7 +304,7 @@ export function GuildPanel() {
         {RELICS.map((r) => {
           const l = s.relics[r.id]
           return (
-            <li key={r.id} className={l ? 'tile p-2 leading-tight' : 'grid min-h-16 place-items-center rounded-xl border-2 border-dashed border-rule text-soft'}>
+            <li key={r.id} className={l ? 'tile p-2 leading-tight' : 'grid min-h-16 place-items-center rounded-2xl border-2 border-dashed border-rule text-soft'}>
               {l ? (
                 <>
                   <span className="flex justify-between gap-1 font-extrabold">{r.name}<span className="whitespace-nowrap text-gold">Nv. {l}</span></span>
@@ -298,7 +349,7 @@ export function ChroniclePanel({ ask }: PanelProps) {
               </div>
               <div className="relative mt-1.5 h-2.5 rounded-full bg-line">
                 <div
-                  className="absolute top-1/2 size-5 -translate-1/2 rounded-full border-2 border-line bg-gold transition-[left]"
+                  className="absolute top-1/2 size-5 -translate-1/2 rounded-full border border-edge bg-gold transition-[left]"
                   style={{ left: `${50 + Math.max(-1, Math.min(1, v / 6)) * 47}%` }}
                 />
               </div>
@@ -487,7 +538,7 @@ export function StatsPanel({ ask }: PanelProps) {
         <textarea
           rows={3}
           spellCheck={false}
-          className="mt-1 w-full rounded-xl border-2 border-line bg-line/60 p-2 text-base break-all"
+          className="mt-1 w-full rounded-xl bg-line/70/60 p-2 text-base break-all"
           value={code}
           onChange={(e) => {
             setCode(e.target.value)

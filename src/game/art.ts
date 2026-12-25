@@ -3,7 +3,7 @@ import { ENEMIES, H, PATH, SLOTS, W, type Element, type EnemyId, type TowerId } 
 import type { Enemy } from './sim.ts'
 
 type Ctx = CanvasRenderingContext2D
-export const EL_COLOR: Record<Element, string> = { phys: '#f6e6c4', fire: '#ff8a3c', ice: '#8fd8ff', bolt: '#ffe66d', arcane: '#d48bff' }
+export const EL_COLOR: Record<Element, string> = { phys: '#fff3d6', fire: '#ff8a3c', ice: '#7fdcff', bolt: '#ffe45c', arcane: '#d98cff', acid: '#a6f04a' }
 const TAU = Math.PI * 2
 /** Sprites are drawn oversized: the whole map has to read on a phone. */
 export const TOWER_SCALE = 1.35
@@ -62,13 +62,25 @@ export function glow(c: Ctx, color: string, x: number, y: number, r: number, alp
 }
 
 // --- Towers. Origin is the foot of the tower; `aim` turns the weapon. ---
-const STONE = ['#6d6a72', '#8b8791', '#a9a5ad']
+const STONE = ['#8590b4', '#b3bddb', '#e2e8fb']
 function stoneBase(c: Ctx, w: number, h: number, shades = STONE) {
-  poly(c, shades[1], -w, 6, -w * 0.82, -h, w * 0.82, -h, w, 6)
-  poly(c, shades[0], 0, 6, 0, -h, w * 0.82, -h, w, 6)
-  c.fillStyle = '#0002'
-  for (let y = -h + 7; y < 4; y += 7) c.fillRect(-w * 0.9, y, w * 1.8, 1.2)
-  for (const x of [-w * 0.82, -w * 0.2, w * 0.42]) box(c, shades[2], x, -h - 5, w * 0.4, 6)
+  const g = c.createLinearGradient(-w, 0, w, 0)
+  g.addColorStop(0, shades[1])
+  g.addColorStop(0.35, shades[2])
+  g.addColorStop(0.7, shades[1])
+  g.addColorStop(1, shades[0])
+  c.fillStyle = g
+  c.beginPath()
+  c.moveTo(-w * 0.82, -h)
+  c.lineTo(w * 0.82, -h)
+  c.lineTo(w, 4)
+  c.quadraticCurveTo(0, 11, -w, 4)
+  c.closePath()
+  c.fill()
+  c.fillStyle = '#1b244522'
+  for (let y = -h + 8; y < 2; y += 8) for (let x = -1; x < 2; x++) c.fillRect(x * w * 0.55 + (y % 16 ? 2 : -3), y, w * 0.3, 1.6)
+  for (const x of [-w * 0.88, -w * 0.22, w * 0.46]) box(c, shades[2], x, -h - 5, w * 0.42, 7, 1.5)
+  box(c, '#1b244530', -w * 0.82, -h + 1.5, w * 1.64, 2)
 }
 const turned = (c: Ctx, y: number, aim: number, draw: () => void) => {
   c.save()
@@ -101,15 +113,15 @@ export function drawTower(c: Ctx, type: TowerId, level: number, branch: 0 | 1 | 
       for (let i = -2; i <= 2; i++) {
         const x = i * 8
         const y = -18 - (i % 2 ? 0 : 4)
-        poly(c, i % 2 ? '#7c5230' : '#94643c', x - 4, 6, x - 4, y, x, y - 8, x + 4, y, x + 4, 6)
+        poly(c, i % 2 ? '#a5622f' : '#c67f42', x - 4, 6, x - 4, y, x, y - 8, x + 4, y, x + 4, 6)
       }
-      box(c, '#5d3c22', -21, -10, 42, 4, 1)
-      box(c, '#5d3c22', -21, 0, 42, 4, 1)
+      box(c, '#7a4424', -21, -10, 42, 4, 1)
+      box(c, '#7a4424', -21, 0, 42, 4, 1)
       break
     case 'ballista':
       stoneBase(c, 15, 10)
       turned(c, -18, aim, () => {
-        box(c, '#6b4424', -12 + back, -3, 28, 6, 2)
+        box(c, '#8d5029', -12 + back, -3, 28, 6, 2)
         c.strokeStyle = '#a9713f'
         c.lineWidth = 4
         c.beginPath()
@@ -121,16 +133,16 @@ export function drawTower(c: Ctx, type: TowerId, level: number, branch: 0 | 1 | 
       })
       break
     case 'catapult':
-      box(c, '#5d3c22', -19, -7, 38, 8, 2)
-      poly(c, '#7c5230', -10, -5, 0, -26, 10, -5)
-      disc(c, '#3f2a18', -13, 3, 6)
-      disc(c, '#3f2a18', 13, 3, 6)
+      box(c, '#7a4424', -19, -7, 38, 8, 2)
+      poly(c, '#a5622f', -10, -5, 0, -26, 10, -5)
+      disc(c, '#53301c', -13, 3, 6)
+      disc(c, '#53301c', 13, 3, 6)
       c.save()
       c.translate(0, -22)
       c.rotate(-0.9 + kick * 1.5)
       line(c, '#a9713f', 4, 0, 8, 0, -20)
-      disc(c, '#6b4424', 0, -21, 6)
-      if (kick < 0.2) disc(c, '#8b8791', 0, -24, 5)
+      disc(c, '#8d5029', 0, -21, 6)
+      if (kick < 0.2) disc(c, '#aab3d0', 0, -24, 5)
       c.restore()
       break
     case 'cannon':
@@ -138,15 +150,15 @@ export function drawTower(c: Ctx, type: TowerId, level: number, branch: 0 | 1 | 
       turned(c, -17, aim, () => {
         box(c, '#2c2f38', -12 + back, -8, 32, 16, 6)
         box(c, '#474c59', -12 + back, -8, 32, 6, 4)
-        box(c, '#c9973f', 13 + back, -9, 5, 18, 2)
-        box(c, '#c9973f', -8 + back, -9, 4, 18, 2)
+        box(c, '#f0b340', 13 + back, -9, 5, 18, 2)
+        box(c, '#f0b340', -8 + back, -9, 4, 18, 2)
       })
       break
     case 'greekfire':
       stoneBase(c, 15, 8)
       disc(c, '#7a4a22', 0, -16, 14, 11)
       disc(c, '#a8672f', -3, -18, 9, 7)
-      box(c, '#c9973f', -9, -28, 18, 4, 2)
+      box(c, '#f0b340', -9, -28, 18, 4, 2)
       for (let i = 0; i < 3; i++) {
         const h = 12 + Math.sin(t * 9 + i * 2) * 4
         poly(c, ['#ff6a1f', '#ffb13c', '#fff0a8'][i], -7 + i * 2.2, -27, 0, -27 - h + i * 3, 7 - i * 2.2, -27)
@@ -162,7 +174,7 @@ export function drawTower(c: Ctx, type: TowerId, level: number, branch: 0 | 1 | 
       box(c, '#525866', -11, -22 + kick * 5, 8, 24, 4)
       disc(c, '#14151a', 0, -21 + kick * 5, 9, 4)
       c.restore()
-      box(c, '#c9973f', -14, -7, 28, 4, 2)
+      box(c, '#f0b340', -14, -7, 28, 4, 2)
       break
     case 'mage': {
       stoneBase(c, 12, 14)
@@ -227,9 +239,160 @@ export function drawTower(c: Ctx, type: TowerId, level: number, branch: 0 | 1 | 
       break
     }
   }
+  const archer = (x: number, y: number, hood: string, dark: string) => {
+    disc(c, hood, x, y + 6, 5.5)
+    disc(c, '#f2c79b', x, y, 4.2)
+    poly(c, dark, x - 5, y, x, y - 8, x + 5, y)
+  }
+  switch (type) {
+    case 'banner':
+      stoneBase(c, 13, 9)
+      line(c, '#7a4424', 3, 0, -10, 0, -52)
+      disc(c, '#ffcf4a', 0, -53, 3)
+      c.fillStyle = '#e8375a'
+      c.beginPath()
+      c.moveTo(1, -50)
+      for (let i = 0; i <= 5; i++) c.lineTo(1 + i * 5, -50 + Math.sin(t * 5 - i) * (i * 0.6))
+      for (let i = 5; i >= 0; i--) c.lineTo(1 + i * 5, -30 + Math.sin(t * 5 - i) * (i * 0.6) - (i === 4 ? 5 : 0))
+      c.fill()
+      disc(c, '#ffcf4a', 11, -40, 4)
+      glow(c, '#ff5a7a', 8, -40, 18 + kick * 10, 0.35)
+      break
+    case 'mint':
+      stoneBase(c, 16, 8)
+      box(c, '#a5622f', -14, -24, 28, 17, 3)
+      box(c, '#c67f42', -15, -31, 30, 11, 5)
+      box(c, '#ffcf4a', -3, -27, 6, 9, 1.5)
+      for (const [x, y] of [[-9, -33], [-2, -36], [6, -33], [1, -32]]) disc(c, '#ffcf4a', x, y - Math.abs(Math.sin(t * 3 + x)) * 1.5, 4, 3)
+      glow(c, '#ffcf4a', 0, -34, 20 + kick * 12, 0.5)
+      break
+    case 'alembic':
+      stoneBase(c, 14, 7)
+      disc(c, '#d9f7ff66', 0, -20, 13)
+      disc(c, '#7ed321', 0, -17, 11, 9)
+      disc(c, '#c8ff7a', -3 + Math.sin(t * 3) * 3, -20, 2.2)
+      disc(c, '#c8ff7a', 4, -16 - ((t * 6) % 6), 1.6)
+      box(c, '#d9f7ffaa', -4, -39, 8, 9, 2)
+      line(c, '#f0b340', 3, 2, -37, 12, -42, 18, -30)
+      glow(c, '#a6f04a', 0, -20, 24 + kick * 14, 0.6)
+      break
+    case 'bellows':
+      stoneBase(c, 15, 10, ['#5f86a8', '#8fb8d8', '#d3ecff'])
+      c.save()
+      c.translate(0, -30)
+      c.rotate(t * (2 + kick * 14))
+      for (let i = 0; i < 4; i++) {
+        c.rotate(TAU / 4)
+        c.fillStyle = i % 2 ? '#eaf7ff' : '#7fc4f0'
+        c.beginPath()
+        c.moveTo(0, 0)
+        c.quadraticCurveTo(12, -12, 20, -3)
+        c.quadraticCurveTo(12, 3, 0, 0)
+        c.fill()
+      }
+      c.restore()
+      disc(c, '#f0b340', 0, -30, 4)
+      break
+    case 'watch':
+      for (let i = -2; i <= 2; i++) poly(c, i % 2 ? '#a5622f' : '#c67f42', i * 8 - 4, 6, i * 8 - 4, -14, i * 8, -20, i * 8 + 4, -14, i * 8 + 4, 6)
+      box(c, '#7a4424', -22, -8, 44, 4, 1)
+      stoneBase(c, 13, 24)
+      for (const x of [-9, 9, 0]) archer(x, x ? -34 : -38, '#3d9a5f', '#23704a')
+      turned(c, -30, aim, () => line(c, '#fff3d6', 2, 4, 0, 18 - kick * 5, 0))
+      break
+    case 'mines':
+      disc(c, '#2b2f4a', 0, 2, 26, 11)
+      for (const [x, y, s] of [[-15, -1, 1], [14, 2, 1], [0, -7, 1.3], [-3, 6, 0.9]]) {
+        for (let k = 0; k < 5; k++) line(c, '#8590b4', 2, x, y - 4 * s, x + Math.cos((k * TAU) / 5 - 1.57) * 9 * s, y - 4 * s + Math.sin((k * TAU) / 5 - 1.57) * 8 * s)
+        disc(c, '#3b4166', x, y - 4 * s, 6 * s)
+        disc(c, Math.sin(t * 6 + x) > 0 ? '#ff4d3d' : '#7a2230', x, y - 5 * s, 2.2 * s)
+      }
+      glow(c, '#ff5a2a', 0, -6, 24 + kick * 16, 0.35 + kick * 0.5)
+      break
+    case 'flame':
+      stoneBase(c, 15, 18, ['#8d4b4b', '#c4756a', '#f0b09a'])
+      archer(-6, -30, '#ff8a3c', '#d4472a')
+      archer(6, -30, '#ff8a3c', '#d4472a')
+      turned(c, -26, aim, () => {
+        line(c, '#fff3d6', 2, 2, 0, 18 - kick * 5, 0)
+        glow(c, '#ff7a2a', 19, 0, 13, 0.9)
+      })
+      glow(c, '#ff7a2a', 0, -30, 26, 0.4)
+      break
+    case 'caustic': {
+      stoneBase(c, 15, 6, ['#2f6b4a', '#4c9a63', '#8fd88a'])
+      const sway = Math.sin(t * 2.4) * 3
+      c.strokeStyle = '#3f9a57'
+      c.lineWidth = 10
+      c.beginPath()
+      c.moveTo(-4, -8)
+      c.quadraticCurveTo(-16 + sway, -26, sway, -36)
+      c.stroke()
+      disc(c, '#57b86a', 3 + sway, -38, 10, 7)
+      poly(c, '#2f6b4a', -4 + sway, -43, -9 + sway, -52, 1 + sway, -45)
+      poly(c, '#2f6b4a', 3 + sway, -44, 3 + sway, -53, 8 + sway, -44)
+      disc(c, '#fff06a', 6 + sway, -40, 2)
+      glow(c, '#a6f04a', 13 + sway, -36, 20 + kick * 16 + Math.sin(t * 9) * 3, 0.9)
+      break
+    }
+    case 'colossus':
+      stoneBase(c, 20, 12)
+      disc(c, '#53301c', -16, 3, 7)
+      disc(c, '#53301c', 16, 3, 7)
+      c.save()
+      c.translate(0, -16)
+      c.rotate(-0.8 + kick * 1.6)
+      line(c, '#c67f42', 7, 0, 10, 0, -30)
+      box(c, '#f0b340', -5, -12, 10, 4, 1)
+      if (kick < 0.2) {
+        disc(c, '#8590b4', 0, -36, 11)
+        disc(c, '#b3bddb', -3, -39, 6)
+      }
+      c.restore()
+      break
+    case 'glacier':
+      stoneBase(c, 15, 10, ['#4f7fb8', '#86b8e8', '#d8f2ff'])
+      turned(c, -20, aim, () => {
+        box(c, '#4a76b0', -12 + back, -3.5, 28, 7, 3)
+        c.strokeStyle = '#bfeaff'
+        c.lineWidth = 5
+        c.beginPath()
+        c.moveTo(3 + back, -18)
+        c.quadraticCurveTo(17 + back, 0, 3 + back, 18)
+        c.stroke()
+        poly(c, '#ffffff', -4 + back, -3, 28 + back, 0, -4 + back, 3)
+      })
+      glow(c, '#7fdcff', 0, -20, 26 + kick * 12, 0.5)
+      break
+    case 'typhoon': {
+      stoneBase(c, 14, 7, ['#3b4a8c', '#5f78c8', '#a9c4ff'])
+      for (let i = 0; i < 5; i++) {
+        const y = -14 - i * 8
+        c.strokeStyle = i % 2 ? '#7fdcff' : '#e6f7ff'
+        c.lineWidth = 4
+        c.beginPath()
+        c.ellipse(Math.sin(t * 4 + i) * 2, y, 6 + i * 3, 2.5 + i * 0.7, 0, t * 6 + i, t * 6 + i + 4.6)
+        c.stroke()
+      }
+      glow(c, '#ffe45c', 0, -44, 20 + kick * 14 + Math.sin(t * 17) * 3, 0.8)
+      break
+    }
+    case 'beacon':
+      stoneBase(c, 16, 34, ['#7a63c0', '#b7a3f0', '#f1eaff'])
+      box(c, '#ffcf4a', -11, -52, 22, 4, 1)
+      box(c, '#ffffffcc', -8, -49, 16, 11, 2)
+      poly(c, '#8a4bd8', -13, -52, 0, -66, 13, -52)
+      c.save()
+      c.translate(0, -44)
+      c.rotate(t * 0.9)
+      for (const s of [1, -1]) poly(c, '#fff6c42e', 0, 0, 46 * s, -12, 46 * s, 12)
+      c.restore()
+      glow(c, '#fff0a0', 0, -44, 36 + kick * 16, 0.9)
+      break
+  }
   if (branch !== null) {
     // Pennant: which specialization this tower took.
-    line(c, '#3f2a18', 1.6, -17, 4, -17, -16)
+    line(c, '#53301c', 1.6, -17, 4, -17, -16)
     poly(c, branch ? '#3f8fbf' : '#b8372f', -17, -16, -6, -12, -17, -8)
   }
   const pips = Math.min(5, Math.floor(level / 10))
@@ -244,8 +407,8 @@ export function towerIcon(type: TowerId, branch: 0 | 1 | null = null): string {
     const cv = document.createElement('canvas')
     cv.width = cv.height = 128
     const c = cv.getContext('2d')!
-    c.translate(64, 92)
-    c.scale(1.75, 1.75)
+    c.translate(64, 96)
+    c.scale(1.6, 1.6)
     drawTower(c, type, 1, branch, -0.5, 0.6)
     url = cv.toDataURL()
     icons.set(key, url)
@@ -273,19 +436,25 @@ export function enemyIcon(type: EnemyId, wave = 10): string {
 export function drawProjectile(c: Ctx, from: TowerId, el: Element, angle: number, k: number) {
   c.save()
   c.rotate(angle)
-  if (from === 'archer' || from === 'ballista') {
-    const l = from === 'archer' ? 9 : 14
-    line(c, '#d8c39a', from === 'archer' ? 1.8 : 3, -l, 0, l - 3, 0)
+  if (from === 'mint') disc(c, '#ffcf4a', 0, 0, 5 * Math.abs(Math.cos(k * 14)) + 1, 5)
+  else if (['archer', 'ballista', 'watch', 'flame', 'banner'].includes(from)) {
+    const l = from === 'ballista' ? 14 : 9
+    if (el === 'fire') glow(c, '#ff7a2a', l, 0, 12)
+    line(c, '#f3dcae', from === 'ballista' ? 3 : 1.8, -l, 0, l - 3, 0)
     poly(c, '#eef1f6', l - 4, -3, l + 3, 0, l - 4, 3)
   } else if (from === 'meteor') {
     glow(c, '#ff5a2a', 0, 0, 34)
     disc(c, '#5a2a1c', 0, 0, 9)
     disc(c, '#ffb13c', 2, 0, 5)
   } else if (el === 'ice') {
-    glow(c, '#8fd8ff', 0, 0, 15)
-    poly(c, '#e8f8ff', -8, 0, 0, -4, 9, 0, 0, 4)
+    const l = from === 'glacier' ? 2 : 1
+    glow(c, '#7fdcff', 0, 0, 15 * l)
+    poly(c, '#e8f8ff', -8 * l, 0, 0, -4, 9 * l, 0, 0, 4)
+  } else if (el === 'acid') {
+    glow(c, '#a6f04a', 0, 0, 16)
+    disc(c, '#d9ff8a', 0, 0, 6, 4.5)
   } else {
-    disc(c, from === 'catapult' ? '#8b8791' : '#1c1d22', 0, 0, from === 'mortar' ? 7 : 5.5)
+    disc(c, from === 'catapult' || from === 'colossus' ? '#aab3d0' : '#1c1d22', 0, 0, from === 'colossus' ? 12 : from === 'mortar' ? 7 : 5.5)
     if (el === 'fire') glow(c, '#ff8a3c', -4, 0, 11, 0.7 + 0.3 * Math.sin(k * 40))
   }
   c.restore()
@@ -333,6 +502,42 @@ export function drawEnemy(c: Ctx, e: Enemy, t: number, facing: number) {
       disc(c, '#f5d0fe', r * 0.5, -r * 1.15, 2)
       glow(c, '#e879f9', 0, -r * 0.2, r, 0.35)
       break
+    case 'ram':
+      box(c, '#7a4424', -r * 1.1, -r * 0.7, r * 2, r * 1.1, 4)
+      poly(c, '#c67f42', -r * 1.25, -r * 0.6, -r * 0.1, -r * 1.35, r * 1.05, -r * 0.6)
+      line(c, '#5e3a24', r * 0.42, -r * 0.6, -r * 0.05, r * 1.3, -r * 0.05)
+      disc(c, '#aab3d0', r * 1.4, -r * 0.05, r * 0.34)
+      for (const x of [-0.65, 0.55]) {
+        disc(c, '#3b2316', x * r, r * 0.55, r * 0.36)
+        disc(c, '#f0b340', x * r + Math.cos(phase) * 2, r * 0.55 + Math.sin(phase) * 2, r * 0.1)
+      }
+      break
+    case 'pod':
+    case 'mite':
+      for (let i = 0; i < 3; i++) line(c, '#8f2d55', r * 0.16, (i - 1) * r * 0.6, 0, (i - 1) * r * 0.75 + Math.sin(phase + i * 2) * 3, r * 0.8 + bob)
+      disc(c, def.color, 0, -r * 0.2, r, r * 0.85 + Math.sin(t * 5 + e.lane) * r * 0.06)
+      disc(c, '#ffd0de', -r * 0.3, -r * 0.55, r * 0.3, r * 0.18)
+      if (e.type === 'pod') for (const [x, y] of [[-0.4, -0.1], [0.25, -0.45], [0.35, 0.15]]) disc(c, '#8f2d55', x * r, y * r, r * 0.2)
+      else disc(c, '#3b0f22', r * 0.4, -r * 0.25, r * 0.2)
+      break
+    case 'bat': {
+      const flap = Math.sin(t * 16 + e.lane) * r * 0.9
+      const y = -r * 1.5
+      for (const s of [-1, 1]) poly(c, '#8a78ea', 0, y, s * r * 1.1, y - r * 0.5 - flap, s * r * 2, y - flap * 0.6, s * r * 1.3, y + r * 0.3, s * r * 0.7, y + r * 0.1)
+      disc(c, def.color, 0, y, r * 0.7, r * 0.8)
+      poly(c, def.color, -r * 0.5, y - r * 0.5, -r * 0.35, y - r * 1.2, 0, y - r * 0.6, r * 0.35, y - r * 1.2, r * 0.5, y - r * 0.5)
+      disc(c, '#ffe45c', r * 0.05, y - r * 0.15, 1.7)
+      disc(c, '#ffe45c', r * 0.45, y - r * 0.15, 1.7)
+      break
+    }
+    case 'stalker':
+      glow(c, '#818cf8', 0, -r * 0.4, r * 2, 0.6)
+      legs('#1e1b4b')
+      poly(c, def.color, -r * 0.8, r * 0.6, -r * 0.6, -r * 0.8, 0, -r * 1.5, r * 0.7, -r * 0.7, r * 0.6, r * 0.5)
+      disc(c, '#1e1b4b', r * 0.15, -r * 0.75, r * 0.4)
+      box(c, '#a5f3fc', -r * 0.05, -r * 0.85, r * 0.5, 2.6, 1)
+      line(c, '#a5f3fc', 2.4, r * 0.6, 0, r * 1.4, -r * 0.5)
+      break
     case 'riftling': {
       const n = 8
       c.fillStyle = '#6b1477'
@@ -361,14 +566,14 @@ export function drawEnemy(c: Ctx, e: Enemy, t: number, facing: number) {
       poly(c, '#e8dcc0', -r * 0.3, -r * 1.25, -r * 0.85, -r * 1.85, -r * 0.05, -r * 1.45)
       poly(c, '#e8dcc0', r * 0.35, -r * 1.25, r * 0.9, -r * 1.85, r * 0.15, -r * 1.45)
       box(c, light, -r * 0.12, -r * 1.15, r * 0.42, 3, 1)
-      line(c, '#8b8791', 5, r * 0.8, r * 0.4, r * 1.2, -r * 1.3)
+      line(c, '#aab3d0', 5, r * 0.8, r * 0.4, r * 1.2, -r * 1.3)
       poly(c, '#c7ccd6', r * 0.9, -r * 1.5, r * 1.7, -r * 1.2, r * 1.1, -r * 0.75)
       break
     }
     default: {
       // Humanoids: raider, runner, brute, knight.
-      const knight = e.type === 'knight'
-      legs(knight ? '#475569' : '#3f2a18')
+      const knight = e.type === 'knight' || e.type === 'aegis'
+      legs(knight ? '#475569' : '#53301c')
       box(c, def.color, -r * 0.6, -r * 0.65, r * 1.2, r * 1.05, r * 0.3)
       box(c, '#0002', 0, -r * 0.65, r * 0.6, r * 1.05, r * 0.3)
       disc(c, knight ? '#cbd5e1' : '#d9a77c', r * 0.05, -r * 0.95, r * 0.42)
@@ -377,9 +582,18 @@ export function drawEnemy(c: Ctx, e: Enemy, t: number, facing: number) {
         disc(c, '#64748b', -r * 0.45, -r * 0.1, r * 0.45, r * 0.55)
       } else poly(c, e.type === 'runner' ? '#6b4f1d' : '#4a2618', -r * 0.42, -r * 0.95, 0, -r * 1.6, r * 0.48, -r * 0.95)
       if (e.type === 'brute') {
-        line(c, '#5d3c22', 4, r * 0.6, r * 0.1, r * 1.1, -r)
-        disc(c, '#8b8791', r * 1.15, -r * 1.1, r * 0.32)
-      } else line(c, '#dfe3ea', 2, r * 0.55, 0, r * 1.2, -r * 0.7)
+        line(c, '#7a4424', 4, r * 0.6, r * 0.1, r * 1.1, -r)
+        disc(c, '#aab3d0', r * 1.15, -r * 1.1, r * 0.32)
+      } else if (e.type === 'shaman') {
+        line(c, '#a5622f', 2.6, r * 0.7, r * 0.7, r * 0.8, -r * 1.3)
+        disc(c, '#8dffb0', r * 0.8, -r * 1.5, r * 0.28)
+        glow(c, '#5dff9a', r * 0.8, -r * 1.5, r * (1.1 + 0.2 * Math.sin(t * 6)), 0.9)
+      } else line(c, '#e8ecf8', 2, r * 0.55, 0, r * 1.2, -r * 0.7)
+      if (e.shield > 0 || (e.type === 'aegis' && e.shield === undefined)) {
+        box(c, '#ffe08a', r * 0.35, -r * 1.05, r * 0.7, r * 1.75, r * 0.3)
+        box(c, '#c98a1f', r * 0.5, -r * 0.85, r * 0.4, r * 1.35, r * 0.2)
+        glow(c, '#ffe08a', r * 0.7, -r * 0.2, r * 1.3, 0.35)
+      }
     }
   }
   if (e.flash > 0) disc(c, '#ffffff66', 0, -r * 0.3, r * 1.05)
@@ -401,10 +615,10 @@ export interface Scene {
   hurt: boolean
 }
 const PALETTE = {
-  1: { grass: ['#5f8a45', '#3f6a38'], tuft: '#79a556', road: '#b8925e', edge: '#7d5f3a', leaf: ['#2f5a33', '#41753f'], trunk: '#4a3220' },
-  2: { grass: ['#6f7045', '#4a4a35'], tuft: '#8b8a55', road: '#a07f5c', edge: '#5f4a37', leaf: ['#5a4a2a', '#7c6432'], trunk: '#35271d' },
-  3: { grass: ['#3f3a62', '#262043'], tuft: '#5d5590', road: '#7d6f97', edge: '#3c3259', leaf: ['#5b3a8a', '#8257b8'], trunk: '#241a38' },
-} as Record<number, { grass: string[]; tuft: string; road: string; edge: string; leaf: string[]; trunk: string }>
+  1: { grass: ['#86cf5e', '#3fa267'], tuft: '#b2e878', road: '#f0cf95', edge: '#b98652', leaf: ['#1f7a55', '#35a566', '#7fd673'], trunk: '#7a4a2c', shade: '#0b3b4a' },
+  2: { grass: ['#6f8f7c', '#35506b'], tuft: '#9dbd93', road: '#e3a877', edge: '#8a5560', leaf: ['#a63d4e', '#e0633f', '#ffab52'], trunk: '#54323f', shade: '#1f1840' },
+  3: { grass: ['#5746ad', '#1d1b58'], tuft: '#8a78e6', road: '#a893ea', edge: '#5a44b0', leaf: ['#5a2fb8', '#9145ee', '#e07bff'], trunk: '#33226b', shade: '#0a0630' },
+} as Record<number, { grass: string[]; tuft: string; road: string; edge: string; leaf: string[]; trunk: string; shade: string }>
 
 const distToRoad = (x: number, y: number) =>
   Math.min(...PATH.slice(1).map((b, i) => {
@@ -424,9 +638,9 @@ function house(c: Ctx, x: number, y: number, s: number, burnt: boolean, dark: bo
     line(c, '#1a1512', 3, -12, -12, 6, -22)
     disc(c, '#ff6a1f88', 2, -3, 3)
   } else {
-    box(c, '#d9c39c', -14, -16, 28, 16)
-    poly(c, '#8f3f2c', -18, -15, 0, -30, 18, -15)
-    box(c, '#5d3c22', -4, -9, 8, 9)
+    box(c, '#fff0d0', -14, -16, 28, 16)
+    poly(c, '#e5533d', -18, -15, 0, -30, 18, -15)
+    box(c, '#7a4424', -4, -9, 8, 9)
     box(c, dark ? '#ffd76a' : '#6b5a45', 7, -12, 5, 5)
     box(c, dark ? '#ffd76a' : '#6b5a45', -12, -12, 5, 5)
     if (dark) glow(c, '#ffd76a', 9, -9, 12, 0.7)
@@ -461,7 +675,7 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
   }
   scatter(130, 1, (x, y) => {
     c.globalAlpha = 0.13
-    disc(c, rnd() < 0.5 ? '#000' : p.tuft, x, y, 40 + rnd() * 70, 20 + rnd() * 35)
+    disc(c, rnd() < 0.5 ? p.shade : '#fff', x, y, 40 + rnd() * 70, 20 + rnd() * 35)
     c.globalAlpha = 1
   })
   scatter(34, 2, (x, y) => {
@@ -472,7 +686,7 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
   // Road, prolonged to the edge of the screen
   const road = [PATH[0][0], b.y0 - 60, ...PATH.flat()]
   c.lineJoin = c.lineCap = 'round'
-  for (const [color, w] of [['#0003', 60], [p.edge, 54], [p.road, 45]] as const) line(c, color, w, ...road)
+  for (const [color, w] of [[p.shade + '30', 64], [p.edge, 54], [p.road, 45], ['#ffffff24', 26]] as const) line(c, color, w, ...road)
   scatter(15, 3, (x, y) => {
     if (distToRoad(x, y) < 19) disc(c, rnd() < 0.5 ? '#0000001c' : '#ffffff20', x, y, 1 + rnd() * 3.5, 1 + rnd() * 2)
   })
@@ -497,17 +711,20 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
   scatter(46, 5, (x, y) => {
     const out = x < -10 || x > W + 10 || y < -20 || y > H + 20
     const s = 0.8 + rnd() * 0.6
-    const bare = rnd() < 0.3
     if (rnd() > (out ? 0.8 : 0.45)) return
     if (Math.abs(x - PATH[0][0]) < 48 && y < 110) return
     if (distToRoad(x, y) < 46 || SLOTS.some((q) => Math.abs(q[0] - x) < 42 && y > q[1] - 58 && y < q[1] + 52)) return
     if ((x > 30 && x < 335 && y > -20 && y < 95) || (x > 385 && x < 605 && y > 520 && y < 775)) return
-    disc(c, '#0003', x, y + 2, 13 * s, 5 * s)
-    box(c, p.trunk, x - 2 * s, y - 10 * s, 4 * s, 12 * s)
-    if (scene.act === 2 && bare) line(c, p.trunk, 2.4, x, y - 8, x - 7, y - 22, x, y - 12, x + 7, y - 24)
-    else {
-      poly(c, p.leaf[0], x - 13 * s, y - 7 * s, x, y - 36 * s, x + 13 * s, y - 7 * s)
-      poly(c, p.leaf[1], x - 10 * s, y - 18 * s, x, y - 42 * s, x + 4 * s, y - 18 * s)
+    disc(c, p.shade + '40', x + 3, y + 2, 15 * s, 6 * s)
+    box(c, p.trunk, x - 2.2 * s, y - 12 * s, 4.4 * s, 14 * s, 1)
+    if (rnd() < 0.55) {
+      disc(c, p.leaf[0], x, y - 20 * s, 14 * s, 13 * s)
+      disc(c, p.leaf[1], x - 1.5 * s, y - 23 * s, 12 * s, 11 * s)
+      disc(c, p.leaf[2], x - 4 * s, y - 27 * s, 6 * s, 5 * s)
+    } else {
+      poly(c, p.leaf[0], x - 13 * s, y - 7 * s, x, y - 32 * s, x + 13 * s, y - 7 * s)
+      poly(c, p.leaf[1], x - 10.5 * s, y - 17 * s, x, y - 41 * s, x + 10.5 * s, y - 17 * s)
+      poly(c, p.leaf[2], x - 7 * s, y - 28 * s, x, y - 47 * s, x + 2 * s, y - 28 * s)
     }
   })
   seed = 42
@@ -524,7 +741,7 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
 
   // The vein under the graveyard.
   if (scene.act > 1 || has('vein_open') || has('vein_sealed')) {
-    for (let i = 0; i < 8; i++) box(c, '#8b8791', 440 + (i % 4) * 38, 716 + Math.floor(i / 4) * 24, 10, 14, 4)
+    for (let i = 0; i < 8; i++) box(c, '#aab3d0', 440 + (i % 4) * 38, 716 + Math.floor(i / 4) * 24, 10, 14, 4)
     if (has('vein_open'))
       for (let i = 0; i < 9; i++) {
         const x = 432 + rnd() * 145
@@ -549,20 +766,20 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
       poly(c, '#c9b184', x - 15, y, x, y - 22, x + 15, y)
       poly(c, '#7a6440', x - 4, y, x, y - 13, x + 4, y)
     }
-  if (has('gates_shut')) for (let i = 0; i < 8; i++) poly(c, '#4a3220', 398 + i * 17, 712, 403 + i * 17, 680, 408 + i * 17, 712)
+  if (has('gates_shut')) for (let i = 0; i < 8; i++) poly(c, '#5e3a24', 398 + i * 17, 712, 403 + i * 17, 680, 408 + i * 17, 712)
 
   // The keep
   c.save()
   c.translate(478, 634)
   disc(c, '#0004', 0, 62, 78, 20)
-  const wall = scene.act === 3 ? ['#6f6790', '#554d78', '#8f86b4'] : ['#9a95a0', '#77727d', '#bab5bf']
-  const banner = has('crown_taken') ? '#7a1fa0' : has('crown_refused') ? '#2f6f9f' : '#b8372f'
+  const wall = scene.act === 3 ? ['#a393e6', '#7461bd', '#d6cbff'] : ['#c3cbe4', '#929dc0', '#eef2ff']
+  const banner = has('crown_taken') ? '#7a1fa0' : has('crown_refused') ? '#2f8fe0' : '#f0453a'
   for (const [x, w, h] of [[-46, 26, 92], [46, 26, 92], [0, 46, 128]]) {
     box(c, wall[0], x - w / 2, 58 - h, w, h)
     box(c, wall[1], x, 58 - h, w / 2, h)
     for (let i = 0; i < 3; i++) box(c, wall[2], x - w / 2 - 3 + i * (w / 2 - 1), 50 - h, w / 4 + 4, 10)
     poly(c, banner, x - w / 2 + 2, 48 - h, x, 48 - h - w * 1.05, x + w / 2 - 2, 48 - h)
-    line(c, '#3f2a18', 1.5, x, 48 - h - w, x, 32 - h - w)
+    line(c, '#53301c', 1.5, x, 48 - h - w, x, 32 - h - w)
     poly(c, has('crown_taken') ? '#ffd76a' : banner, x, 32 - h - w, x + 15, 37 - h - w, x, 42 - h - w)
   }
   box(c, wall[0], -60, 8, 120, 52)
@@ -570,7 +787,7 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
   c.fillStyle = '#0002'
   for (let y = 18; y < 58; y += 9) c.fillRect(-60, y, 120, 1.4)
   box(c, '#2b1a10', -46, 0, 26, 40, 13)
-  box(c, '#5d3c22', -43, 6, 20, 34, 10)
+  box(c, '#7a4424', -43, 6, 20, 34, 10)
   for (const [x, y] of [[-46, -8], [46, -8], [-8, -40], [8, -40]]) box(c, scene.act > 1 ? '#ffd76a' : '#3a3540', x - 3, y, 6, 11, 3)
   if (scene.hurt) {
     line(c, '#1a1512', 3, 20, 10, 28, 24, 22, 36, 34, 56)
@@ -595,7 +812,7 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
   const far = Math.hypot(bw, bh) / 2
   const v = c.createRadialGradient(mx, my, far * 0.45, mx, my, far)
   v.addColorStop(0, '#0000')
-  v.addColorStop(1, scene.act === 3 ? '#0d0620c0' : '#0a0a0a90')
+  v.addColorStop(1, p.shade + 'b0')
   c.fillStyle = v
   c.fillRect(b.x0, b.y0, bw, bh)
 }

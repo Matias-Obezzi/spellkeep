@@ -2,12 +2,14 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, typ
 import { endingReady, narrative } from '../data/narrative.ts'
 import { enemyIcon } from '../game/art.ts'
 import { setAudioPrefs, unlockAudio } from '../game/audio.ts'
+import { CARD_IDS } from '../game/cards.ts'
 import { ASTRAL, ENEMIES, GUILD, SLOTS, TOWERS, TOWER_IDS, actOf, bossName, nodeCost, waveGroups, type Node } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
 import { act, game, hasProgress, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
 import * as sim from '../game/sim.ts'
 import { DEBUG, type Tower } from '../game/state.ts'
+import { DeckButton, DeckPanel, OfferModal } from './Cards.tsx'
 import { DebugPanel } from './Debug.tsx'
 import { Dialogue } from './Dialogue.tsx'
 import { Icon, type IconName } from './Icon.tsx'
@@ -20,6 +22,7 @@ const PANELS = {
   story: { title: 'Crónica', Panel: ChroniclePanel },
   prestige: { title: 'Astral', Panel: PrestigePanel },
   stats: { title: 'Tu partida', Panel: StatsPanel },
+  deck: { title: 'Mazo', Panel: DeckPanel },
 }
 type Tab = keyof typeof PANELS
 
@@ -41,7 +44,7 @@ function nearest(points: readonly (readonly [number, number])[], [x, y]: number[
   }
   return best
 }
-const towerName = (t: Tower) => (t.branch === null ? TOWERS[t.type] : TOWERS[t.type].branches[t.branch]).name
+const towerName = (t: Tower) => (TOWERS[t.type].branches[t.branch ?? 0] && t.branch !== null ? TOWERS[t.type].branches[t.branch]! : TOWERS[t.type]).name
 const canBuy = <Id extends string>(nodes: Node<Id>[], levels: Partial<Record<Id, number>>, budget: number) =>
   nodes.some((n) => {
     const level = levels[n.id] ?? 0
@@ -70,7 +73,7 @@ export function App() {
         ? { top, left: docked.offsetWidth, bottom: 8, coverRight: cover?.offsetWidth ?? 0, coverBottom: 0 }
         : {
             top, left: 0, bottom: docked.offsetHeight + tools.current!.offsetHeight,
-            coverRight: 0, coverBottom: cover ? cover.offsetHeight + docked.offsetHeight : 0,
+            coverRight: 0, coverBottom: cover?.offsetHeight ?? 0,
           }
     })
     return startLoop(renderer.current)
@@ -190,9 +193,9 @@ export function App() {
         <div className={`pointer-events-none absolute inset-x-3 top-[calc(3.9rem+env(safe-area-inset-top))] z-10 flex flex-col items-center gap-2 wide:left-25 ${open ? 'wide:right-[calc(min(23rem,46vw)+0.75rem)]' : ''}`}>
           {boss && (
             <div role="img" aria-label={`Vida de ${bossName(boss.wave)}`} className="w-full max-w-sm text-center">
-              <p className="outlined font-display text-2xl leading-none font-extrabold">{bossName(boss.wave)}</p>
-              <div className="mt-1 h-4 overflow-hidden rounded-full border-2 border-line bg-line">
-                <div className="h-full rounded-full bg-linear-to-b from-[#ff7a5c] to-[#c21f2f] transition-[width] duration-150" style={{ width: `${Math.max(0, boss.hp / boss.maxHp) * 100}%` }} />
+              <p className="outlined font-display text-xl leading-none">{bossName(boss.wave)}</p>
+              <div className="mt-1 h-4 overflow-hidden rounded-full bg-line/70">
+                <div className="h-full rounded-full bg-linear-to-b from-[#ff9a5c] to-[#ff2f5b] transition-[width] duration-150" style={{ width: `${Math.max(0, boss.hp / boss.maxHp) * 100}%` }} />
               </div>
             </div>
           )}
@@ -209,16 +212,22 @@ export function App() {
           ) : (
             ui.playing && !s.towers.length && !open && !game.dialogue.length && <p className="pill animate-rise text-base">Toca un solar y levanta tu primera torre</p>
           )}
-          {ui.paused && <p className="outlined font-display text-5xl font-extrabold">En pausa</p>}
+          {ui.paused && <p className="outlined font-display text-5xl">En pausa</p>}
           <div role="status" className="grid justify-items-center gap-1.5">
             {game.toasts.map((t) => <p key={t.id} className="pill animate-rise py-2 text-center text-base text-gold">{t.text}</p>)}
           </div>
         </div>
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col">
-          <div ref={tools} className={`flex items-end justify-between gap-2 p-2 *:pointer-events-auto wide:pl-24 ${open ? 'invisible *:pointer-events-none! wide:visible' : ''}`}>
+          <div ref={tools} className={`flex items-end gap-2 p-2 *:pointer-events-auto tall:pb-8.5 wide:pl-24 ${open ? 'invisible *:pointer-events-none! wide:visible' : ''}`}>
             <Scouts />
-            <button className="key min-h-11 min-w-14 bg-card px-3 text-lg wide:mr-auto" aria-label={`Velocidad ×${s.speed}. Cambiar`} onClick={setSpeed((s.speed % 3) + 1)}>
+            <span className="flex-1" />
+            <DeckButton onClick={() => {
+              clearView()
+              setTab(tab === 'deck' ? null : 'deck')
+              refresh()
+            }} />
+            <button className="key min-h-11 min-w-12 bg-card px-2 text-lg" aria-label={`Velocidad ×${s.speed}. Cambiar`} onClick={setSpeed((s.speed % 3) + 1)}>
               ×{s.speed}
             </button>
           </div>
@@ -228,7 +237,7 @@ export function App() {
               ref={sheet}
               key={tab}
               aria-label={PANELS[tab].title}
-              className="pointer-events-auto flex max-h-[56dvh] animate-sheet flex-col rounded-t-3xl border-t-2 border-line bg-panel shadow-[inset_0_2px_0_#ffffff24,0_-10px_30px_#0007] tall:-mb-4 wide:fixed wide:inset-y-0 wide:right-0 wide:max-h-none wide:w-[min(23rem,46vw)] wide:rounded-none wide:rounded-l-3xl wide:border-l-2"
+              className="pointer-events-auto flex max-h-[66dvh] animate-sheet flex-col sheet rounded-t-4xl border-t tall:-mb-20 wide:fixed wide:inset-y-0 wide:right-0 wide:max-h-none wide:w-[min(23rem,46vw)] wide:rounded-none wide:rounded-l-3xl wide:border-l"
             >
               {/* Drag the header down to dismiss, like any phone sheet. */}
               <div
@@ -236,13 +245,13 @@ export function App() {
                 onPointerDown={(e) => (swipe.current = e.clientY)}
                 onPointerUp={(e) => e.clientY - swipe.current > 32 && close()}
               >
-                <h2 className="flex-1 font-display text-3xl leading-none font-extrabold">
+                <h2 className="flex-1 font-display text-2xl leading-none">
                   {tower ? towerName(tower) : PANELS[tab].title}
                 </h2>
                 {tower && <span className="rounded-lg bg-line px-2 py-1 font-extrabold text-gold">Nv. {tower.level}</span>}
                 <button className="-mr-2 grid size-11 place-items-center text-soft" aria-label="Cerrar" onClick={close}><Icon name="close" /></button>
               </div>
-              <div className="no-bar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-14 leading-snug wide:pb-6">
+              <div className="no-bar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-26 leading-snug wide:pb-6">
                 {(() => {
                   const { Panel } = PANELS[tab]
                   return <Panel ask={setAsk} close={close} />
@@ -254,17 +263,19 @@ export function App() {
           <nav
             ref={dock}
             aria-label="Menú"
-            className="pointer-events-auto relative grid grid-cols-[1fr_1fr_6rem_1fr_1fr] items-end border-t-2 border-line bg-panel px-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] shadow-[inset_0_2px_0_#ffffff24] wide:fixed wide:inset-y-0 wide:left-0 wide:flex wide:w-22 wide:flex-col wide:items-stretch wide:justify-center wide:gap-1 wide:border-t-0 wide:border-r-2 wide:pl-[env(safe-area-inset-left)]"
+            className="pointer-events-auto relative px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] wide:fixed wide:inset-y-0 wide:left-0 wide:grid wide:w-22 wide:p-2 wide:pl-[max(0.5rem,env(safe-area-inset-left))]"
           >
+            <div className="grid grid-cols-[1fr_1fr_5.5rem_1fr_1fr] items-end rounded-3xl border border-edge bg-panel bg-linear-to-b from-white/12 to-transparent px-1 pb-1 shadow-[0_8px_24px_#0007] wide:flex wide:flex-col wide:items-stretch wide:justify-center wide:gap-1 wide:p-1">
             {dockItem({ id: 'build', icon: 'build', label: 'Construir' })}
             {dockItem({ id: 'guild', icon: 'guild', label: 'Gremio', news: canBuy(GUILD, s.guild, s.gold) })}
             <WaveButton />
             {dockItem({ id: 'story', icon: 'story', label: 'Crónica', news: narrative.endings.some((e) => !s.endingsUnlocked.includes(e.id) && endingReady(e, s)) })}
             {dockItem({ id: 'prestige', icon: 'astral', label: 'Astral', news: sim.prestigeGain(game) > 0 || canBuy(ASTRAL, s.astral, s.fragments) })}
+            </div>
           </nav>
         </div>
 
-        {ui.playing && !game.ending && !game.decision && (
+        {ui.playing && !game.ending && !game.decision && !ui.picking && (
           <Dialogue
             className={`absolute inset-x-2 z-20 mx-auto max-w-lg wide:top-auto wide:right-auto wide:bottom-16 wide:left-26 wide:w-[min(32rem,calc(54vw-7.5rem))] ${
               open ? 'top-[calc(4rem+env(safe-area-inset-top))]' : 'bottom-[calc(8.6rem+env(safe-area-inset-bottom))]'
@@ -276,6 +287,7 @@ export function App() {
       {DEBUG && ui.playing && <DebugPanel />}
       {!ui.playing && <Title />}
       {ui.playing && game.decision && <DecisionModal key={game.decision.id} />}
+      {ui.picking && !game.decision && !game.ending && !ui.offline && <OfferModal />}
       {game.ending && <EndingModal key={game.ending} />}
       {ui.offline && !game.decision && <OfflineModal />}
       {ask && <ConfirmModal ask={ask} close={() => setAsk(null)} />}
@@ -296,7 +308,7 @@ const dockTab = ({ icon, label, news, on, onClick }: { icon: IconName; label: st
   <button
     aria-expanded={on}
     onClick={onClick}
-    className={`relative grid min-h-15 content-center justify-items-center gap-0.5 rounded-xl text-sm leading-none font-bold transition-colors ${on ? 'text-gold' : 'text-soft hover:text-bone'}`}
+    className={`relative grid min-h-15 content-center justify-items-center gap-1 rounded-2xl text-xs leading-none font-bold transition-colors ${on ? 'bg-white/12 text-gold' : 'text-soft hover:text-bone'}`}
   >
     <span className="relative">
       <Icon name={icon} className={`size-7 transition-transform ${on ? '-translate-y-0.5 scale-115' : ''}`} />
@@ -318,14 +330,14 @@ function WaveButton() {
       onClick={nextWave}
       aria-label={callable ? `${game.fighting ? 'Adelantar la próxima oleada' : `Llamar la oleada ${s.wave}`}, más ${fmt(sim.callBonus(game))} de oro` : `Oleada ${s.wave} en curso`}
       style={{ '--left': `${Math.min(1, left) * 360}deg` } as CSSProperties}
-      className={`group relative -mt-9 mb-1 grid size-24 place-items-center justify-self-center rounded-full border-2 border-line bg-[conic-gradient(var(--color-gold)_var(--left),var(--line)_0)] shadow-[0_5px_14px_#0009] transition-transform enabled:active:scale-95 wide:my-3 wide:size-20 wide:self-center ${callable && !game.fighting ? 'animate-beckon' : ''}`}
+      className={`group relative -mt-10 mb-1 grid size-22 place-items-center justify-self-center rounded-full bg-[conic-gradient(var(--color-gold)_var(--left),var(--line)_0)] shadow-[0_6px_20px_#0009] transition-transform enabled:active:scale-95 wide:my-3 wide:size-18 wide:self-center ${callable && !game.fighting ? 'animate-beckon' : ''}`}
     >
-      <span className="absolute inset-1.5 grid content-center justify-items-center rounded-full border-2 border-line bg-accent text-on-accent shadow-[inset_0_3px_0_#ffffff45,inset_0_-6px_0_#0000003d] group-disabled:bg-card group-disabled:text-soft">
-        <span className="text-sm leading-none font-bold">Oleada</span>
-        <span className="font-display text-4xl leading-none font-extrabold wide:text-3xl">{s.wave}</span>
+      <span className="absolute inset-1.5 grid content-center justify-items-center rounded-full bg-linear-150 from-accent-2 to-accent text-on-accent shadow-[inset_0_2px_0_#ffffff70,inset_0_-5px_10px_#0000003d] group-disabled:from-card group-disabled:to-panel group-disabled:text-soft">
+        <span className="text-xs leading-none font-bold wide:text-[0.7rem]">Oleada</span>
+        <span className="font-display text-3xl leading-none wide:text-2xl">{s.wave}</span>
       </span>
       {callable && (
-        <span className="absolute -bottom-1.5 inline-flex items-center gap-1 rounded-full border-2 border-line bg-gold px-2 text-sm leading-5 font-extrabold text-ember">
+        <span className="absolute -bottom-1.5 inline-flex items-center gap-1 rounded-full bg-gold px-2 text-sm leading-5 font-extrabold whitespace-nowrap text-ember shadow-[0_2px_6px_#0007]">
           <Icon name={game.fighting ? 'skip' : 'play'} className="size-3" />+{fmt(sim.callBonus(game))}
         </span>
       )}
@@ -337,10 +349,10 @@ function WaveButton() {
 function Scouts() {
   const next = game.fighting ? game.save.wave + 1 : game.save.wave
   return (
-    <ul aria-label={game.fighting ? 'Después vienen' : 'Vienen'} className="pill h-11 gap-2 px-2 py-0">
+    <ul aria-label={game.fighting ? 'Después vienen' : 'Vienen'} className="pill h-11 min-w-0 gap-1.5 px-2.5 py-0">
       {waveGroups(next).map((f) => (
         <li key={f.type} className="flex items-center text-base">
-          <img src={enemyIcon(f.type, next)} alt={f.type === 'boss' ? bossName(next) : ENEMIES[f.type].name} className="size-9" />
+          <img src={enemyIcon(f.type, next)} alt={f.type === 'boss' ? bossName(next) : ENEMIES[f.type].name} className="size-8" />
           {f.type !== 'boss' && `×${f.count}`}
         </li>
       ))}
@@ -356,13 +368,13 @@ function Title() {
   return (
     <div className="absolute inset-0 z-30 flex flex-col items-center justify-between bg-linear-to-t from-line via-line/35 to-line/80 px-6 pt-[calc(14dvh+env(safe-area-inset-top))] pb-[calc(9dvh+env(safe-area-inset-bottom))] text-center wide:pt-[8dvh] wide:pb-[6dvh]">
       <div className="animate-rise">
-        <h1 className="outlined font-display text-[min(23vw,8.5rem)] leading-[0.8] font-extrabold text-gold [@media(max-height:480px)]:text-7xl">Spellkeep</h1>
+        <h1 className="outlined font-display text-[min(18.5vw,8rem)] leading-[0.85] text-gold [@media(max-height:480px)]:text-6xl">Spellkeep</h1>
         <p className="outlined mt-4 text-2xl font-extrabold">De acero a arcano</p>
       </div>
       <div className="w-full max-w-sm animate-rise">
         <p className="mb-5 text-xl leading-snug text-balance">Eres el último de los constructores. Defiende el reino y decide qué hacer cuando vuelva la magia.</p>
         <button autoFocus className="btn-gold min-h-16 w-full text-2xl" onClick={begin}>{hasProgress() ? 'Continuar' : 'Jugar'}</button>
-        <p className="mt-3 text-soft">{TOWER_IDS.length} torres, {narrative.endings.length} finales. Con voces.</p>
+        <p className="mt-3 text-soft">{TOWER_IDS.length} torres, {CARD_IDS.length} cartas, {narrative.endings.length} finales</p>
       </div>
     </div>
   )

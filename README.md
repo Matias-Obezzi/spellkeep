@@ -2,6 +2,11 @@
 
 Tower defense incremental para el teléfono, que también se juega en PC. Empiezas con arqueros y empalizadas, sigues con pólvora y terminas con obeliscos y portales de meteoritos. Seis decisiones cambian el mapa, los diálogos y cuál de los cinco finales puedes alcanzar.
 
+- **Formaciones.** Cada fila de torres puntúa como una mano: pareja, trío, full, prisma. El multiplicador se aplica a toda la fila.
+- **Mazo.** Cada 5 oleadas eliges una de tres cartas que cambian las reglas. Hay 25, solo caben 5 y juegan de izquierda a derecha, así que el orden cambia el resultado. El mazo se pierde al ascender. Algunas cartas se desbloquean con jefes, ascensiones y finales.
+- **Fusiones.** Dos torres de nivel 5 o más se funden en una de las 8 que no se pueden comprar, y liberan un solar. Las recetas están en la pantalla Mazo.
+- **Enemigos con mañas.** Curan, se dividen, esquivan, bloquean o saltan hacia adelante. El juego avisa la primera vez que aparece cada uno.
+
 **Jugar:** https://matias-obezzi.github.io/spellkeep/
 
 Está pensado para jugar en vertical y con el pulgar. Para tenerlo como app, ábrelo en el teléfono y elige "Agregar a pantalla de inicio". Necesita conexión para abrir.
@@ -23,6 +28,7 @@ Usa Vite, React, TypeScript y Tailwind CSS. El motor (`src/game/sim.ts`) no depe
 | Quiero cambiar | Archivo |
 | --- | --- |
 | Torres, enemigos, costos, árboles, reliquias, mapa | `src/game/content.ts` |
+| Cartas y formaciones | `src/game/cards.ts` |
 | Diálogos, decisiones, finales, perfiles de voz | `src/data/narrative.json` |
 | Dibujo de torres, enemigos y escenario | `src/game/art.ts` |
 | Personajes y expresiones | `src/ui/Portrait.tsx` |
@@ -67,7 +73,7 @@ Al cambiar el texto de una línea, regenera su audio con el último comando.
 
 Agrega `?debug=1` a la URL: https://matias-obezzi.github.io/spellkeep/?debug=1
 
-Aparece un panel para sumar oro o fragmentos, saltar a las oleadas de decisión (15, 25, 35, 50), forzar una brecha o una ascensión y ver cualquier final. Usa una partida separada, así que no toca tu progreso real. En la consola quedan `spellkeep.game` y `spellkeep.sim`.
+Aparece un panel para sumar oro, fragmentos o cartas, saltar a las oleadas de decisión (15, 25, 35, 50), forzar una brecha o una ascensión y ver cualquier final. Usa una partida separada, así que no toca tu progreso real. En la consola quedan `spellkeep.game` y `spellkeep.sim`.
 
 ## Finales
 
@@ -99,4 +105,4 @@ Cada push a `main` corre los tests y publica en GitHub Pages (`.github/workflows
 - Voz `es_AR-daniela-high`: entrenada con [OpenSLR 61](https://www.openslr.org/61/), CC BY-SA 4.0.
 - Voz `es_ES-davefx-medium`: datos CC0.
 - Kokoro-82M: Apache 2.0.
-- Tipografías Grenze Gotisch y Alegreya Sans: SIL Open Font License.
+- Tipografías Lilita One y Nunito: SIL Open Font License.

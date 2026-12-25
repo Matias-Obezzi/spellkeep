@@ -43,12 +43,12 @@ export function Dialogue({ className = '' }: { className?: string }) {
   const tool = 'relative z-10 grid size-11 place-items-center text-soft hover:text-bone'
   return (
     <section aria-label={`Diálogo de ${who.name}`} className={`pt-10 ${className}`}>
-      <div className="relative min-h-28 rounded-2xl border-2 border-line bg-panel/96 pl-30 shadow-[inset_0_2px_0_#ffffff24,0_8px_24px_#0008]">
-        <div ref={face} key={line.speaker} className="sticker absolute bottom-0 left-0 w-30 animate-rise overflow-hidden rounded-bl-2xl">
+      <div className="relative min-h-28 rounded-3xl border border-edge bg-panel/96 pl-30 shadow-[0_8px_24px_#0008]">
+        <div ref={face} key={line.speaker} className="sticker absolute bottom-0 left-0 w-30 animate-rise overflow-hidden rounded-bl-3xl">
           <Portrait who={line.speaker} emotion={line.emotion} className="block w-full" />
         </div>
-        <p className="absolute -top-4 left-28 rounded-lg border-2 border-line bg-accent px-3 pb-0.5 font-display text-xl leading-6 font-extrabold text-on-accent">{who.name}</p>
-        <p aria-live="polite" className="pt-4 pr-3 text-lg leading-snug">{line.text}</p>
+        <p className="absolute -top-4 left-28 rounded-full bg-linear-100 from-accent to-accent-2 px-3 font-display text-base leading-7 text-on-accent">{who.name}</p>
+        <p aria-live="polite" className="pt-4 pr-3 text-base leading-snug font-semibold">{line.text}</p>
         <button className="absolute inset-0 rounded-2xl" aria-label={more ? 'Siguiente' : 'Cerrar'} onClick={() => skip(1)} />
         <div className="flex justify-end">
           <button className={tool} aria-label="Repetir" onClick={() => setTake(take + 1)}><Icon name="repeat" className="size-4.5" /></button>

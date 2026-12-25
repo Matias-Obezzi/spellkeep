@@ -4,50 +4,55 @@
 @custom-variant wide (@media (min-aspect-ratio: 1/1));
 @custom-variant tall (@media not (min-aspect-ratio: 1/1));
 
-/* Enamel tints age with the story: border petrol, sooty copper, arcane indigo. */
+/* One saturated night per act: royal blue, wine, ultraviolet. Light edges, never black outlines. */
 :root {
-  --panel: #143238;
-  --card: #1f484f;
-  --line: #081a1e;
-  --rule: #35686f;
-  --soft: #aecac5;
-  --accent: #cf3a26;
-  --on-accent: #fff6e6;
+  --panel: #18264f;
+  --card: #273a73;
+  --line: #0b1330;
+  --rule: #4660ad;
+  --soft: #b4c4ee;
+  --accent: #ff4d5e;
+  --accent-2: #ff8a4c;
+  --on-accent: #ffffff;
 }
 [data-act='2'] {
-  --panel: #38211c;
-  --card: #523127;
-  --line: #1a0d0a;
-  --rule: #7d4e3e;
-  --soft: #dcbda8;
-  --accent: #ff8a3c;
-  --on-accent: #2a120a;
+  --panel: #41193f;
+  --card: #64285a;
+  --line: #21091f;
+  --rule: #a04a86;
+  --soft: #f0bcd8;
+  --accent: #ff6a2b;
+  --accent-2: #ffb03a;
+  --on-accent: #ffffff;
 }
 [data-act='3'] {
-  --panel: #231a4a;
-  --card: #37296d;
-  --line: #0f0928;
-  --rule: #5b49a8;
-  --soft: #c0b5ec;
-  --accent: #9136e8;
+  --panel: #21155e;
+  --card: #38268c;
+  --line: #0e0733;
+  --rule: #6b52dc;
+  --soft: #c3b8ff;
+  --accent: #a63dff;
+  --accent-2: #ff5cc8;
   --on-accent: #ffffff;
 }
 @theme inline {
-  --font-display: 'Grenze Gotisch', serif;
-  --font-sans: 'Alegreya Sans', system-ui, sans-serif;
+  --font-display: 'Lilita One', 'Nunito Variable', sans-serif;
+  --font-sans: 'Nunito Variable', system-ui, sans-serif;
   --color-panel: var(--panel);
   --color-card: var(--card);
   --color-line: var(--line);
   --color-rule: var(--rule);
   --color-soft: var(--soft);
   --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --color-edge: #ffffff26;
   --color-on-accent: var(--on-accent);
-  --color-bone: #f7eeda;
-  --color-gold: #ffcf4a;
-  --color-ember: #3a2305;
-  --color-good: #8fe39a;
-  --color-shard: #d9b0ff;
-  --color-wall: #ff8d7c;
+  --color-bone: #ffffff;
+  --color-gold: #ffd23f;
+  --color-ember: #4a2500;
+  --color-good: #6df0a0;
+  --color-shard: #e0a8ff;
+  --color-wall: #ff8f9a;
   --animate-rise: rise 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.25);
   --animate-sheet: sheet 0.26s cubic-bezier(0.2, 0.9, 0.3, 1);
   --animate-beckon: beckon 1.4s ease-in-out infinite;
@@ -62,6 +67,7 @@
       transform: translateY(60%);
     }
   }
+  --animate-deal: rise 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.35) backwards;
   @keyframes beckon {
     50% {
       transform: scale(1.06);
@@ -79,7 +85,8 @@
   }
   body {
     @apply bg-line font-sans text-bone;
-    font-variant-numeric: lining-nums tabular-nums;
+    font-variant-numeric: tabular-nums;
+    font-synthesis: none;
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
     user-select: none;
@@ -98,13 +105,14 @@
     @apply m-auto;
   }
 }
-/* Chunky keys: a dark lip that sinks when pressed. */
+/* Candy keys: lit from above, with a soft lip that sinks when pressed. */
 @utility key {
-  @apply rounded-xl border-2 border-line font-extrabold;
+  @apply rounded-2xl font-extrabold;
+  background-image: linear-gradient(#ffffff2b, #ffffff00 60%);
   box-shadow:
-    inset 0 2px 0 #ffffff38,
-    inset 0 -4px 0 #0000003d,
-    0 2px 0 var(--line);
+    inset 0 1px 0 #ffffff4d,
+    inset 0 -3px 0 #00000033,
+    0 4px 10px -2px #0006;
   transition:
     transform 0.08s,
     filter 0.15s;
@@ -112,30 +120,35 @@
     filter: brightness(1.1);
   }
   &:enabled:active {
-    transform: translateY(2px);
-    box-shadow: inset 0 2px 0 #0000002e;
+    transform: translateY(2px) scale(0.98);
   }
   &:disabled {
-    filter: saturate(0.35) brightness(0.72);
+    filter: saturate(0.3) brightness(0.75);
   }
 }
 @utility btn {
-  @apply key min-h-12 bg-accent px-4 py-2 text-on-accent;
+  @apply key min-h-12 px-4 py-2 text-on-accent;
+  background-image: linear-gradient(#ffffff2b, #ffffff00 60%), linear-gradient(100deg, var(--accent), var(--accent-2));
 }
 @utility btn-gold {
-  @apply key min-h-12 bg-gold px-4 py-2 text-ember;
+  @apply key min-h-12 px-4 py-2 text-ember;
+  background-image: linear-gradient(#ffffff59, #ffffff00 60%), linear-gradient(#ffd93f, #ffac1c);
 }
 @utility btn-line {
   @apply key min-h-12 bg-card px-4 py-2 text-bone;
 }
 /* Floating HUD pieces that sit straight on the map. */
 @utility pill {
-  @apply flex min-h-10 items-center gap-1.5 rounded-xl border-2 border-line bg-panel/92 px-2.5 text-lg leading-none font-extrabold;
-  box-shadow: inset 0 2px 0 #ffffff1f;
+  @apply flex min-h-10 items-center gap-1.5 rounded-full border border-edge bg-panel/90 px-3 text-lg leading-none font-extrabold;
+  box-shadow: 0 4px 12px -2px #0006;
 }
 @utility tile {
-  @apply rounded-xl border-2 border-line bg-card;
-  box-shadow: inset 0 2px 0 #ffffff1a;
+  @apply rounded-2xl border border-edge bg-card/70;
+}
+@utility sheet {
+  @apply border-edge bg-panel;
+  background-image: linear-gradient(#ffffff17, #ffffff00 9rem);
+  box-shadow: 0 -8px 40px #0008;
 }
 @utility no-bar {
   scrollbar-width: none;
@@ -146,7 +159,7 @@
 }
 /* Characters are cut out like stickers, so they stand on any map. */
 @utility sticker {
-  filter: drop-shadow(0 0 1px #f7eeda) drop-shadow(0 0 1.5px #f7eeda) drop-shadow(0 3px 4px #0008);
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 3px 4px #0008);
 }
 @media (prefers-reduced-motion: reduce) {
   *,

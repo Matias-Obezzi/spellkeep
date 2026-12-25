@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import { endingReady, narrative } from '../src/data/narrative.ts'
-import { PATH, PATH_LEN, SLOTS, pointAt, TOWERS, TOWER_IDS } from '../src/game/content.ts'
+import { CARD_IDS, activeCards, formation } from '../src/game/cards.ts'
+import { ENEMIES, FUSION_IDS, PATH, PATH_LEN, SLOTS, pointAt, TOWERS, TOWER_IDS, waveGroups } from '../src/game/content.ts'
 import { fmt } from '../src/game/format.ts'
 import * as sim from '../src/game/sim.ts'
 import { exportSave, importSave, newSave, parseSave, type Save } from '../src/game/state.ts'
@@ -164,6 +165,92 @@ test('saves round-trip, and hostile imports are cleaned or rejected', () => {
     towers: [{ type: '__proto__', slot: 1 }, { type: 'archer', slot: 999 }, { type: 'archer', slot: 2, level: -3 }, { type: 'mage', slot: 2 }],
   })
   assert.deepEqual([s.gold, s.wave, s.speed, s.storyFlags.length, s.towers.length, s.towers[0].level], [90, 1, 3, 0, 1, 1])
+})
+
+test('rows score like hands', () => {
+  const hand = (...types: Parameters<typeof formation>[0]) => formation(types, 2)
+  assert.equal(hand('archer').power, 1)
+  assert.equal(hand('archer', 'archer').name, 'Pareja')
+  assert.equal(hand('archer', 'archer', 'cannon', 'cannon').name, 'Doble pareja')
+  assert.equal(hand('archer', 'archer', 'archer', 'cannon', 'cannon').name, 'Full')
+  assert.equal(hand('archer', 'mage', 'greekfire', 'storm').name, 'Prisma')
+})
+
+test('the deck plays left to right and mirrors copy their left card', () => {
+  assert.deepEqual(activeCards(['drum', 'mirror', 'mirror']), ['drum', 'drum', 'drum'])
+  assert.deepEqual(activeCards(['mirror', 'drum']), ['mirror', 'drum'])
+  const g = game()
+  sim.build(g, 0, 'archer')
+  const dmg = (...deck: typeof g.save.cards.deck) => {
+    g.save.cards.deck = deck
+    return Math.round(sim.towerStats(g.save.towers[0], sim.getMods(g)).dmg * 100)
+  }
+  const base = dmg()
+  assert.ok(Math.abs(dmg('drum', 'hermit') / base - 4.5) < 0.01)
+  assert.ok(Math.abs(dmg('hermit', 'drum') / base - 3.5) < 0.01)
+})
+
+test('cards are offered every five waves, replaced when full, and lost on ascending', () => {
+  const g = game()
+  const c = g.save.cards
+  g.save.maxWaveEver = 40
+  c.pending = 6
+  for (let i = 0; i < 5; i++) {
+    assert.ok(sim.openOffer(g))
+    assert.equal(new Set(c.offer).size, 3)
+    assert.ok(sim.takeCard(g, c.offer[0]))
+  }
+  assert.ok(sim.openOffer(g))
+  const [id] = c.offer
+  assert.equal(sim.takeCard(g, id), false, 'full deck')
+  assert.ok(sim.takeCard(g, id, c.deck[2]))
+  assert.deepEqual([c.deck.length, c.deck[2], c.pending, sim.openOffer(g)], [5, id, 0, false])
+  sim.debugJump(g, 51)
+  decideAll(g)
+  assert.ok(sim.prestige(g))
+  assert.deepEqual(g.save.cards, { deck: [], offer: [], pending: 0, rerolls: 0 })
+  assert.deepEqual(parseSave({ version: 1, cards: { deck: ['drum', 'drum', '__proto__'], offer: ['drum', 'nope'], pending: -4 } }).cards, { deck: ['drum'], offer: [], pending: 0, rerolls: 0 })
+  assert.equal(parseSave({ version: 1, runMaxWave: 23 }).cards.pending, 4, 'older saves catch up')
+  assert.ok(CARD_IDS.length >= 25)
+})
+
+test('fusions merge two towers into one plot without printing gold', () => {
+  for (const to of FUSION_IDS) {
+    const g = game()
+    const [a, b] = TOWERS[to].fusion!
+    g.save.gold = 1e12
+    g.save.maxWaveEver = 60
+    assert.equal(sim.build(g, 3, to), false, 'not for sale')
+    sim.build(g, 0, a)
+    sim.build(g, 1, b)
+    assert.equal(sim.fuse(g, 0, to), false, 'needs level 5')
+    sim.upgrade(g, 0, 20)
+    sim.upgrade(g, 1, 20)
+    const before = g.save.gold + g.save.towers.reduce((n, t) => n + t.spent, 0)
+    assert.ok(sim.fuse(g, 0, to), to)
+    assert.deepEqual(g.save.towers.map((t) => [t.slot, t.type]), [[0, to]])
+    assert.ok(g.save.gold + sim.sellValue(g.save.towers[0]) < before)
+    assert.deepEqual(g.save.fused, [to])
+  }
+})
+
+test('enemies use their tricks', () => {
+  for (const [id, def] of Object.entries(ENEMIES)) if (def.note) assert.ok(waveGroups(def.fromWave).some((x) => x.type === id), id)
+  const g = game()
+  const m = sim.getMods(g)
+  const spawned = (type: sim.Enemy['type']) => {
+    sim.spawn(g, type, 20, 1, 100)
+    return g.enemies.at(-1)!
+  }
+  const a = { ...TOWERS.archer.attack, dmg: 1, crit: 0 }
+  const pod = spawned('pod')
+  sim.hit(g, pod, { ...a, dmg: 1e9 }, m)
+  assert.equal(g.enemies.filter((e) => e.type === 'mite').length, 3)
+  const aegis = spawned('aegis')
+  sim.hit(g, aegis, a, m)
+  assert.equal(aegis.shield, 5)
+  sim.hit(g, aegis, { ...a, corrode: 0.1, push: 30 }, m)
+  assert.ok(Math.abs(aegis.armor - 0.1) < 1e-9 && aegis.dist === 70)
 })
 
 test('offline progress is capped and scaled', () => {

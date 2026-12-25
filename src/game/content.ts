@@ -1,4 +1,4 @@
-export type Element = 'phys' | 'fire' | 'ice' | 'bolt' | 'arcane'
+export type Element = 'phys' | 'fire' | 'ice' | 'bolt' | 'arcane' | 'acid'
 export type AttackKind = 'shot' | 'lob' | 'beam' | 'chain' | 'aura'
 
 export interface Attack {
@@ -19,6 +19,14 @@ export interface Attack {
   bleed: number
   burn: number
   crit: number
+  /** Armor removed for good by each hit. */
+  corrode: number
+  /** Distance the target is thrown back along the road. */
+  push: number
+  /** Attack speed shared with every tower in the same row. */
+  rally: number
+  /** Extra gold from enemies that die within range. */
+  bounty: number
 }
 export interface Branch {
   id: string
@@ -34,7 +42,10 @@ export interface TowerDef {
   unlockWave: number
   cost: number
   attack: Attack
-  branches: [Branch, Branch]
+  /** Fused towers have none: the fusion was the choice. */
+  branches: [Branch, Branch] | []
+  /** The two towers that make it. Fused towers can't be bought. */
+  fusion?: [TowerId, TowerId]
   /** Arcane form this tower can mutate into during Act III. */
   mutatesTo?: TowerId
 }
@@ -42,9 +53,11 @@ export interface TowerDef {
 export type TowerId =
   | 'archer' | 'palisade' | 'ballista' | 'catapult' | 'cannon' | 'greekfire'
   | 'mortar' | 'mage' | 'obelisk' | 'storm' | 'meteor' | 'prism'
+  | 'banner' | 'mint' | 'alembic' | 'bellows'
+  | 'watch' | 'mines' | 'flame' | 'caustic' | 'colossus' | 'glacier' | 'typhoon' | 'beacon'
 
 const atk = (a: Partial<Attack> & Pick<Attack, 'kind' | 'element' | 'dmg' | 'rate' | 'range'>): Attack => ({
-  splash: 0, targets: 1, jumps: 0, pierce: 0, slow: 0, bleed: 0, burn: 0, crit: 0.05, ...a,
+  splash: 0, targets: 1, jumps: 0, pierce: 0, slow: 0, bleed: 0, burn: 0, crit: 0.05, corrode: 0, push: 0, rally: 0, bounty: 0, ...a,
 })
 
 export const TOWERS: Record<TowerId, TowerDef> = {
@@ -144,14 +157,84 @@ export const TOWERS: Record<TowerId, TowerDef> = {
       { id: 'lance', name: 'Lanza solar', desc: 'Un solo haz que lo quema todo.', mult: { dmg: 5 }, set: { targets: 1, burn: 0.6, crit: 0.25 } },
     ],
   },
+  banner: {
+    name: 'Estandarte', desc: 'Toda su fila dispara 25% más rápido.', tier: 1, unlockWave: 8, cost: 160,
+    attack: atk({ kind: 'shot', element: 'phys', dmg: 16, rate: 1, range: 130, rally: 0.25 }),
+    branches: [
+      { id: 'anthem', name: 'Himno real', desc: 'La fila dispara 50% más rápido.', set: { rally: 0.5 } },
+      { id: 'warcry', name: 'Grito de guerra', desc: 'El abanderado también pelea: daño ×6.', mult: { dmg: 6 }, set: { targets: 2 } },
+    ],
+  },
+  mint: {
+    name: 'Recaudador', desc: 'Los enemigos que caen cerca dan 50% más oro.', tier: 2, unlockWave: 13, cost: 420,
+    attack: atk({ kind: 'shot', element: 'phys', dmg: 70, rate: 1, range: 145, bounty: 0.5 }),
+    branches: [
+      { id: 'usurer', name: 'Usurero', desc: 'Dan el doble de oro.', set: { bounty: 1 } },
+      { id: 'treasury', name: 'Guardia del tesoro', desc: 'Daño ×3 y más alcance.', mult: { dmg: 3, range: 1.2 } },
+    ],
+  },
+  alembic: {
+    name: 'Alambique', desc: 'El ácido disuelve la armadura para siempre.', tier: 3, unlockWave: 20, cost: 1300,
+    attack: atk({ kind: 'lob', element: 'acid', dmg: 230, rate: 0.6, range: 175, splash: 55, corrode: 0.12 }),
+    branches: [
+      { id: 'regia', name: 'Agua regia', desc: 'Disuelve más del doble y pega fuerte.', mult: { dmg: 1.9 }, set: { corrode: 0.3 } },
+      { id: 'cloud', name: 'Nube tóxica', desc: 'Área enorme que además frena.', mult: { dmg: 1.2 }, set: { splash: 95, slow: 0.25 } },
+    ],
+  },
+  bellows: {
+    name: 'Fuelle de viento', desc: 'Empuja a los enemigos hacia atrás.', tier: 4, unlockWave: 30, cost: 5200,
+    attack: atk({ kind: 'aura', element: 'phys', dmg: 700, rate: 0.5, range: 125, push: 26 }),
+    branches: [
+      { id: 'gale', name: 'Vendaval', desc: 'Empuja casi el doble de lejos.', mult: { dmg: 1.4 }, set: { push: 48 } },
+      { id: 'blizzard', name: 'Ventisca', desc: 'El viento se vuelve hielo y congela.', mult: { dmg: 1.8 }, set: { element: 'ice', slow: 0.55 } },
+    ],
+  },
+
+  watch: {
+    name: 'Torre vigía', desc: 'Tres arqueros sobre la empalizada: frenan y desangran.', tier: 2, unlockWave: 1, cost: 130, fusion: ['archer', 'palisade'], branches: [],
+    attack: atk({ kind: 'shot', element: 'phys', dmg: 24, rate: 1.4, range: 165, targets: 3, slow: 0.25, bleed: 0.4 }),
+  },
+  mines: {
+    name: 'Campo minado', desc: 'El suelo estalla bajo cada pisada.', tier: 3, unlockWave: 1, cost: 850, fusion: ['palisade', 'cannon'], branches: [],
+    attack: atk({ kind: 'aura', element: 'fire', dmg: 230, rate: 0.9, range: 130, slow: 0.35, burn: 0.4 }),
+  },
+  flame: {
+    name: 'Arqueros ígneos', desc: 'Una lluvia de flechas encendidas.', tier: 3, unlockWave: 1, cost: 1000, fusion: ['archer', 'greekfire'], branches: [],
+    attack: atk({ kind: 'lob', element: 'fire', dmg: 150, rate: 1.6, range: 185, splash: 46, burn: 0.9 }),
+  },
+  caustic: {
+    name: 'Dragón cáustico', desc: 'Llamas verdes que queman y disuelven armadura.', tier: 4, unlockWave: 1, cost: 2300, fusion: ['greekfire', 'alembic'], branches: [],
+    attack: atk({ kind: 'aura', element: 'acid', dmg: 240, rate: 2, range: 130, burn: 1, corrode: 0.05 }),
+  },
+  colossus: {
+    name: 'Coloso', desc: 'Rocas que hacen temblar el mapa entero.', tier: 4, unlockWave: 1, cost: 2300, fusion: ['catapult', 'mortar'], branches: [],
+    attack: atk({ kind: 'lob', element: 'phys', dmg: 1500, rate: 0.36, range: 330, splash: 95, pierce: 0.6, push: 12 }),
+  },
+  glacier: {
+    name: 'Ballesta glacial', desc: 'Lanzas de hielo que atraviesan cualquier armadura.', tier: 4, unlockWave: 1, cost: 3000, fusion: ['ballista', 'mage'], branches: [],
+    attack: atk({ kind: 'shot', element: 'ice', dmg: 900, rate: 0.85, range: 205, pierce: 1, slow: 0.6, targets: 2 }),
+  },
+  typhoon: {
+    name: 'Tifón', desc: 'Congela y electrocuta: se potencia a sí mismo.', tier: 6, unlockWave: 1, cost: 17000, fusion: ['mage', 'storm'], branches: [],
+    attack: atk({ kind: 'chain', element: 'bolt', dmg: 2700, rate: 1.2, range: 195, jumps: 8, slow: 0.4 }),
+  },
+  beacon: {
+    name: 'Faro del Sello', desc: 'La luz que mantenía cerrada la fractura.', tier: 7, unlockWave: 1, cost: 60000, fusion: ['obelisk', 'prism'], branches: [],
+    attack: atk({ kind: 'beam', element: 'arcane', dmg: 3400, rate: 3, range: 260, targets: 5, crit: 0.2 }),
+  },
 }
 export const TOWER_IDS = Object.keys(TOWERS) as TowerId[]
+/** What the shop sells, in the order it unlocks. */
+export const SHOP_IDS = TOWER_IDS.filter((id) => !TOWERS[id].fusion).sort((a, b) => TOWERS[a].unlockWave - TOWERS[b].unlockWave)
+export const FUSION_IDS = TOWER_IDS.filter((id) => TOWERS[id].fusion)
+export const FUSE_LEVEL = 5
 export const BRANCH_LEVEL = 10
 export const PRESTIGE_WAVE = 50
 export const AUTO_WAVE_AT = 20
 export const actOf = (wave: number) => (wave < 15 ? 1 : wave < 35 ? 2 : 3)
 
 export type EnemyId = 'raider' | 'runner' | 'wolf' | 'brute' | 'knight' | 'wraith' | 'golem' | 'riftling' | 'boss'
+  | 'shaman' | 'ram' | 'pod' | 'mite' | 'bat' | 'aegis' | 'stalker'
 export interface EnemyDef {
   name: string
   hp: number
@@ -162,17 +245,37 @@ export interface EnemyDef {
   fromWave: number
   /** Relative group size. */
   count: number
+  /** Shown the first time it appears. */
+  note?: string
+  /** Fraction of max life per second given to everyone near. */
+  heal?: number
+  /** Chance to ignore a hit. */
+  evade?: number
+  /** Hits that only do a tenth of their damage. */
+  shield?: number
+  /** Seconds between jumps forward. */
+  blink?: number
+  spawns?: { type: EnemyId; count: number }
+  /** Wall damage; 1 by default. */
+  leak?: number
 }
 export const ENEMIES: Record<EnemyId, EnemyDef> = {
-  raider: { name: 'Saqueador', hp: 1, speed: 1, armor: 0, radius: 10, color: '#b4552d', fromWave: 1, count: 1 },
-  runner: { name: 'Explorador', hp: 0.6, speed: 1.6, armor: 0, radius: 8, color: '#d9a441', fromWave: 3, count: 0.9 },
-  brute: { name: 'Bruto', hp: 2.6, speed: 0.7, armor: 0.3, radius: 14, color: '#7a3b2e', fromWave: 6, count: 0.4 },
-  wolf: { name: 'Huargo', hp: 0.4, speed: 1.45, armor: 0, radius: 8, color: '#6b7280', fromWave: 9, count: 1.8 },
+  raider: { name: 'Saqueador', hp: 1, speed: 1, armor: 0, radius: 10, color: '#e8623a', fromWave: 1, count: 1 },
+  runner: { name: 'Explorador', hp: 0.6, speed: 1.6, armor: 0, radius: 8, color: '#ffb52e', fromWave: 3, count: 0.9 },
+  brute: { name: 'Bruto', hp: 2.6, speed: 0.7, armor: 0.3, radius: 14, color: '#b03a4a', fromWave: 6, count: 0.4 },
+  wolf: { name: 'Huargo', hp: 0.4, speed: 1.45, armor: 0, radius: 8, color: '#7587ad', fromWave: 9, count: 1.8 },
   knight: { name: 'Caballero hueco', hp: 1.8, speed: 0.85, armor: 0.6, radius: 12, color: '#94a3b8', fromWave: 16, count: 0.6 },
   wraith: { name: 'Espectro', hp: 1.2, speed: 1.2, armor: 0.45, radius: 11, color: '#7dd3c0', fromWave: 24, count: 0.8 },
   golem: { name: 'Gólem de fractura', hp: 5, speed: 0.55, armor: 0.75, radius: 17, color: '#57534e', fromWave: 32, count: 0.25 },
   riftling: { name: 'Engendro', hp: 0.9, speed: 1.35, armor: 0.2, radius: 9, color: '#c026d3', fromWave: 38, count: 1.4 },
-  boss: { name: 'Jefe', hp: 16, speed: 0.5, armor: 0.3, radius: 26, color: '#991b1b', fromWave: 10, count: 0 },
+  boss: { name: 'Jefe', hp: 16, speed: 0.5, armor: 0.3, radius: 26, color: '#991b1b', fromWave: 10, count: 0, leak: 10 },
+  shaman: { name: 'Chamán', hp: 1.5, speed: 0.9, armor: 0, radius: 11, color: '#2f9e77', fromWave: 12, count: 0.35, heal: 0.05, note: 'cura a los que caminan cerca' },
+  ram: { name: 'Ariete', hp: 3.4, speed: 0.6, armor: 0.5, radius: 16, color: '#8a5a34', fromWave: 14, count: 0.25, leak: 4, note: 'si llega, quita 4 de muralla' },
+  pod: { name: 'Vaina', hp: 1.8, speed: 0.75, armor: 0.1, radius: 14, color: '#d0557f', fromWave: 19, count: 0.35, spawns: { type: 'mite', count: 3 }, note: 'al morir suelta tres crías' },
+  mite: { name: 'Cría', hp: 0.25, speed: 1.6, armor: 0, radius: 6, color: '#ff8fb0', fromWave: Infinity, count: 0 },
+  bat: { name: 'Murciélago', hp: 0.5, speed: 1.75, armor: 0, radius: 8, color: '#6d5bd0', fromWave: 22, count: 1.5, evade: 0.33, note: 'esquiva uno de cada tres golpes' },
+  aegis: { name: 'Portaescudo', hp: 1.6, speed: 0.85, armor: 0.2, radius: 13, color: '#e0a92e', fromWave: 27, count: 0.5, shield: 6, note: 'su escudo frena los primeros 6 golpes' },
+  stalker: { name: 'Acechador', hp: 1.2, speed: 0.9, armor: 0.2, radius: 11, color: '#4338ca', fromWave: 36, count: 0.7, blink: 3, note: 'salta hacia adelante cada 3 segundos' },
 }
 const BOSS_NAMES = ['Vorgath, el Rompemuros', 'La Madre de Ceniza', 'Sir Aldren, el Hueco', 'El Guardián Caído', 'Nyx, Boca de la Fractura']
 export const bossName = (wave: number) => BOSS_NAMES[(wave / 10 - 1) % BOSS_NAMES.length]
@@ -181,13 +284,15 @@ export const bossName = (wave: number) => BOSS_NAMES[(wave / 10 - 1) % BOSS_NAME
 export function waveGroups(wave: number): { type: EnemyId; count: number }[] {
   const pool = (Object.keys(ENEMIES) as EnemyId[]).filter((id) => id !== 'boss' && ENEMIES[id].fromWave <= wave)
   const size = Math.min(8 + wave * 0.35, 26)
-  const picks = new Set([pool[wave % pool.length], pool[(wave * 3 + 1) % pool.length]])
+  // A new enemy always shows up on its own wave.
+  const debut = pool.find((id) => ENEMIES[id].fromWave === wave)
+  const picks = new Set([debut ?? pool[wave % pool.length], pool[(wave * 3 + 1) % pool.length]])
   const groups = [...picks].map((type) => ({ type, count: Math.max(2, Math.round((size / picks.size) * ENEMIES[type].count)) }))
   return wave % 10 === 0 ? [...groups, { type: 'boss' as const, count: 1 }] : groups
 }
 /** Past the Ascension threshold the rift opens and growth steepens: that wall is what makes prestige worth it. */
 export const enemyHp = (wave: number) =>
-  16 * Math.pow(1.17, wave - 1) * (1 + wave * 0.08) * Math.pow(1.08, Math.max(0, wave - PRESTIGE_WAVE))
+  16 * Math.pow(1.23, wave - 1) * (1 + wave * 0.08) * Math.pow(1.05, Math.max(0, wave - PRESTIGE_WAVE))
 export const waveGold = (wave: number) => 30 * Math.pow(1.14, wave - 1)
 export const fragmentsFor = (wave: number) => (wave < PRESTIGE_WAVE ? 0 : Math.floor(1.6 * Math.pow((wave - 40) / 5, 1.7)))
 

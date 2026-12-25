@@ -1,6 +1,8 @@
 // Headless greedy player: prints the pace of a career. Usage: npm run balance [prestiges]
-import { ASTRAL, GUILD, SLOTS, TOWERS, TOWER_IDS, nodeCost, type TowerId } from '../src/game/content.ts'
+import { CARDS, DECK_SIZE, type CardId } from '../src/game/cards.ts'
+import { ASTRAL, GUILD, SHOP_IDS, SLOTS, TOWERS, nodeCost, type TowerId } from '../src/game/content.ts'
 import * as sim from '../src/game/sim.ts'
+import type { Tower } from '../src/game/state.ts'
 
 let seed = 7
 const rng = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32
@@ -12,26 +14,40 @@ const dps = (a: ReturnType<typeof sim.towerStats>) =>
   a.dmg * a.rate * (1 + a.crit) * (1 + a.bleed + a.burn) * (a.range / 150) *
   (a.kind === 'aura' ? 3 : a.splash ? 1 + a.splash / 30 : Math.min(a.targets, 4) + a.jumps * 0.6)
 
+/** Total strength of a board, so formations, banners and the deck count. */
+function strength(towers = s.towers) {
+  const real = s.towers
+  s.towers = towers
+  const m = sim.getMods(g)
+  const total = towers.reduce((n, t) => n + dps(sim.towerStats(t, m)), 0)
+  s.towers = real
+  return total || 1
+}
+const swapped = (t: Tower, change: Partial<Tower>, without?: Tower) => s.towers.filter((x) => x !== without).map((x) => (x === t ? { ...x, ...change } : x))
+
 function shop() {
   for (let i = 0; i < 40; i++) {
     const m = sim.getMods(g)
-    const total = s.towers.reduce((n, t) => n + dps(sim.towerStats(t, m)), 0) || 1
+    const total = strength()
     const picks: { v: number; cost: number; go: () => unknown }[] = []
-    const slot = SLOTS.map((p, i) => ({ i, d: Math.hypot(p[0] - 300, p[1] - 330) }))
-      .filter((x) => !sim.towerAt(s, x.i))
-      .sort((a, b) => a.d - b.d)[0]?.i
-    if (slot !== undefined)
-      for (const type of TOWER_IDS.filter((t) => sim.isUnlocked(s, t))) {
-        const cost = sim.buildCost(s, type, m)
-        picks.push({ cost, v: dps(sim.towerStats({ type, slot, level: 1, branch: null, spent: 0 }, m)) / cost, go: () => sim.build(g, slot, type) })
-      }
-    for (const t of s.towers) {
+    // One candidate plot per row: which row matters for formations.
+    const free = SLOTS.map((p, i) => ({ i, y: p[1] })).filter((x) => !sim.towerAt(s, x.i))
+    const plots = free.filter((x, k) => free.findIndex((z) => z.y === x.y) === k)
+    for (const type of SHOP_IDS.filter((t) => sim.isUnlocked(s, t))) {
+      const cost = sim.buildCost(s, type, m)
+      for (const { i: slot } of plots)
+        picks.push({ cost, v: (strength([...s.towers, { type, slot, level: 1, branch: null, spent: 0 }]) - total) / cost, go: () => sim.build(g, slot, type) })
+    }
+    for (const t of [...s.towers]) {
       if (t.level >= 10 && t.branch === null) sim.chooseBranch(g, t.slot, 0)
-      const now = dps(sim.towerStats(t, m))
       const mut = sim.mutationPlan(s, t, m)
-      if (mut && dps(sim.towerStats({ ...t, type: mut.to, level: mut.level, branch: null }, m)) > 1.5 * now) sim.mutate(g, t.slot)
+      if (mut && strength(swapped(t, { type: mut.to, level: mut.level, branch: null })) > 1.15 * total) {
+        if (sim.mutate(g, t.slot)) return
+      }
+      for (const f of sim.fusionPlans(s, t, m))
+        if (f.ready && strength(swapped(t, { type: f.to, level: f.level, branch: null }, f.partner)) > 1.05 * total && sim.fuse(g, t.slot, f.to)) return
       const p = sim.upgradePlan(t, m, 10 - (t.level % 10), 0)
-      picks.push({ cost: p.cost, v: (dps(sim.towerStats({ ...t, level: t.level + p.levels }, m)) - now) / p.cost, go: () => sim.upgrade(g, t.slot, p.levels) })
+      picks.push({ cost: p.cost, v: (strength(swapped(t, { level: t.level + p.levels })) - total) / p.cost, go: () => sim.upgrade(g, t.slot, p.levels) })
     }
     for (const n of GUILD) {
       const l = s.guild[n.id] ?? 0
@@ -44,6 +60,25 @@ function shop() {
     const best = picks.filter((p) => p.cost <= reach).sort((a, b) => b.v - a.v)[0]
     if (!best || best.cost > s.gold) return
     best.go()
+  }
+}
+/** Takes the card that makes the board strongest, replacing the weakest if needed. */
+function cards() {
+  while (sim.openOffer(g)) {
+    const c = s.cards
+    const now = strength()
+    let best = { v: now * 1.02, id: null as CardId | null, out: undefined as CardId | undefined }
+    const real = c.deck
+    for (const id of c.offer)
+      for (const out of real.length < DECK_SIZE ? [undefined] : real) {
+        c.deck = out ? real.map((x) => (x === out ? id : x)) : [...real, id]
+        const v = strength()
+        if (v > best.v) best = { v, id, out }
+      }
+    c.deck = real
+    if (best.id) sim.takeCard(g, best.id, best.out)
+    else if (c.deck.length < DECK_SIZE) sim.takeCard(g, c.offer[0])
+    else sim.skipOffer(g)
   }
 }
 
@@ -60,6 +95,7 @@ while (s.prestige < target && t < 3600 * 40) {
   t += 1 / 20
   if (t < next) continue
   next = t + 3 // a player shops every few seconds, not every frame
+  cards()
   shop()
   if (!g.fighting) sim.callWave(g)
   if (s.runMaxWave > best) {
@@ -68,7 +104,7 @@ while (s.prestige < target && t < 3600 * 40) {
     if (best % 5 === 0) {
       const towers = Object.entries(Object.groupBy(s.towers, (x) => x.type))
         .map(([k, v]) => `${TOWERS[k as TowerId].name}×${v!.length}(${Math.max(...v!.map((x) => x.level))})`)
-      console.log(`P${s.prestige} w${best} ${((t - runStart) / 60).toFixed(1)}min vidas ${s.lives} brechas ${s.breaches} | ${towers.join(' ')}`)
+      console.log(`P${s.prestige} w${best} ${((t - runStart) / 60).toFixed(1)}min vidas ${s.lives} brechas ${s.breaches} | ${towers.join(' ')} | ${s.cards.deck.map((id) => CARDS[id].name).join(', ')}`)
     }
   }
   const gain = sim.prestigeGain(g)

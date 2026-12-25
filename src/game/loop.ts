@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { playFx, setAudioPrefs, stopVoice } from './audio.ts'
 import type { Renderer, View } from './render.ts'
-import { applyOffline, createGame, say, step, toast, type Game } from './sim.ts'
+import { applyOffline, createGame, openOffer, say, step, toast, type Game } from './sim.ts'
 import { SAVE_KEY, newSave, parseSave, type Save } from './state.ts'
 
 // One mutable game outside React. The UI re-reads it at most every UI_MS.
@@ -15,6 +15,10 @@ export const ui = {
   view: { selected: null, placing: null, hover: null } as View,
   playing: false,
   paused: false,
+  /** Choosing a card: the battle waits. */
+  picking: false,
+  /** Offers the player left for later; only a newer one opens by itself. */
+  putOff: 0,
   offline: null as null | (ReturnType<typeof applyOffline> & { away: number }),
 }
 
@@ -51,7 +55,7 @@ export function replaceSave(save: Save) {
   stopVoice()
   Object.assign(game, createGame(save))
   ui.view = { selected: null, placing: null, hover: null }
-  ui.offline = null
+  Object.assign(ui, { offline: null, picking: false, putOff: 0 })
   setAudioPrefs(save.audioPrefs)
   persist()
   refresh()
@@ -71,6 +75,16 @@ export function play() {
   say(game, 'intro')
   creditAbsence()
   refresh()
+}
+
+/** Shows the next pending offer, or closes when none is left. */
+export function openCards() {
+  ui.picking = openOffer(game)
+  ui.putOff = 0
+}
+export function closeCards() {
+  ui.picking = false
+  ui.putOff = game.save.cards.pending
 }
 
 // --- React bridge ---
@@ -106,14 +120,17 @@ export function startLoop(renderer: Renderer): () => void {
     prev = now
     if (ui.playing) {
       game.save.lastSeen = Date.now()
-      if (!ui.paused && !ui.offline) {
+      const { pending } = game.save.cards
+      ui.putOff = Math.min(ui.putOff, pending)
+      if (pending > ui.putOff && !ui.picking && !game.save.auto.wave && !game.decision && !game.ending && !ui.offline) openCards()
+      if (!ui.paused && !ui.offline && !ui.picking) {
         const total = dt * game.save.speed
         const n = Math.ceil(total / MAX_STEP)
         for (let i = 0; i < n; i++) step(game, total / n)
       }
     }
     renderer.resize(dt, ui.view.selected)
-    renderer.consume(game.fx)
+    renderer.consume(game)
     playFx(game.fx)
     game.fx.length = 0
     renderer.draw(game, dt, ui.view)

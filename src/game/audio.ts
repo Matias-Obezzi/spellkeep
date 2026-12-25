@@ -84,6 +84,18 @@ const SHOTS: Record<TowerId, () => void> = {
   storm: () => (noise(0.12, 0.2, 5200, 'highpass'), tone(1400, 180, 0.12, 0.07, 'square')),
   meteor: () => tone(700, 90, 0.5, 0.12, 'sawtooth'),
   prism: () => tone(990, 1180, 0.1, 0.04, 'sawtooth'),
+  banner: () => tone(330, 440, 0.09, 0.08, 'square'),
+  mint: () => tone(1800, 2400, 0.07, 0.07, 'sine'),
+  alembic: () => (noise(0.18, 0.14, 1800, 'bandpass'), tone(300, 120, 0.2, 0.12, 'sine')),
+  bellows: () => noise(0.4, 0.2, 700, 'bandpass'),
+  watch: () => noise(0.07, 0.16, 3000, 'bandpass'),
+  mines: () => (noise(0.2, 0.3, 600), tone(90, 40, 0.2, 0.3, 'sine')),
+  flame: () => noise(0.14, 0.16, 2000, 'bandpass'),
+  caustic: () => noise(0.25, 0.1, 1500, 'bandpass'),
+  colossus: () => (noise(0.35, 0.4, 320), tone(70, 28, 0.35, 0.45, 'sine')),
+  glacier: () => (tone(1400, 700, 0.14, 0.09, 'sine'), noise(0.08, 0.14, 4200, 'highpass')),
+  typhoon: () => (noise(0.16, 0.2, 4600, 'highpass'), tone(1100, 220, 0.16, 0.07, 'square')),
+  beacon: () => tone(740, 1480, 0.12, 0.05, 'sawtooth'),
 }
 const last = new Map<string, number>()
 /** At most one sound of each kind per `gap` seconds, however many things happen at once. */
@@ -102,6 +114,8 @@ export function playFx(fx: Fx[]) {
       if (f.boss) (noise(0.9, 0.6, 500), chord([196, 247, 294, 392], 0.1, 0.7, 0.2))
       else limited('die', 0.05, () => tone(1500 + Math.random() * 400, 2100, 0.06, 0.06, 'sine'))
     else if (f.k === 'build') limited('build', 0.05, () => (noise(0.09, 0.3, 1400), tone(260, 420, 0.14, 0.16)))
+    else if (f.k === 'combo') chord([523, 659, 784, 1047], 0.07, 0.3, 0.05 + 0.05 * Math.min(2, f.power))
+    else if (f.k === 'fuse') (noise(0.5, 0.3, 900), chord([330, 440, 554, 659, 880], 0.08, 0.6, 0.16))
     else if (f.k === 'leak') limited('leak', 0.2, () => tone(180, 70, 0.3, 0.3, 'square'))
     else if (f.k === 'wave') chord([294, 440], 0.12, 0.35, 0.16)
     else if (f.k === 'bossWave') chord([147, 139, 110], 0.28, 0.6, 0.24, 'sawtooth')

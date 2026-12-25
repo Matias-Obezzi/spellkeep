@@ -1,8 +1,11 @@
 import {
-  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, ENEMIES, GUILD, H, PATH, PATH_LEN, RELICS, SLOTS, TOWERS, W, enemyHp, fragmentsFor,
+  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, ENEMIES, FUSE_LEVEL, FUSION_IDS, GUILD, H, PATH_LEN, RELICS, SLOTS, TOWERS, W, enemyHp, fragmentsFor,
   nodeCost, pointAt, waveGold, waveGroups, type Attack, type AstralId, type Element, type EnemyId, type GuildId,
   type ModKey, type TowerId,
 } from './content.ts'
+import {
+  CARD_EVERY, DECK_SIZE, activeCards, CARDS, drawOffer, formation, formations, playHand, rowOf, rowTypes, type CardId, type Formation, type Rule,
+} from './cards.ts'
 import { endingReady, narrative, type Decision, type DoctrineKey, type Effects, type Line } from '../data/narrative.ts'
 import { BASE_LIVES, START_GOLD, newSave, type Save, type Tower } from './state.ts'
 
@@ -24,6 +27,10 @@ export interface Enemy {
   burn: number
   burnT: number
   flash: number
+  shield: number
+  /** Seconds to the next jump. */
+  blinkIn: number
+  pushed: number
 }
 export interface Projectile {
   from: TowerId
@@ -55,7 +62,9 @@ export type Fx =
   | { k: 'shot'; type: TowerId; slot: number }
   | { k: 'die'; x: number; y: number; color: string; boss: boolean; gold: number }
   | { k: 'text'; x: number; y: number; text: string; color: string }
-  | { k: 'build'; x: number; y: number }
+  | { k: 'build' | 'blink'; x: number; y: number }
+  | { k: 'fuse'; from: number; slot: number; name: string }
+  | { k: 'combo'; row: number; name: string; power: number }
   | { k: 'leak' | 'breach' | 'wave' | 'bossWave' | 'golden' | 'prestige' }
 
 export interface Game {
@@ -99,12 +108,23 @@ export function createGame(save: Save = newSave(), rng: () => number = Math.rand
 }
 
 // --- Modifiers ---
-export type Mods = Record<ModKey, number>
+export type Mods = Record<ModKey, number> & {
+  save: Save
+  /** Active deck, mirrors resolved. */
+  cards: CardId[]
+  rows: Formation[]
+  rules: Partial<Record<Rule, number>>
+  /** Attack speed bonus per row, from banners. The best one counts. */
+  rally: Record<number, number>
+}
 const MULT_KEYS: ModKey[] = ['dmg', 'rate', 'range', 'gold', 'boss', 'fragments', 'status']
 
 export function getMods(g: Pick<Game, 'save' | 'buffs'>): Mods {
   const s = g.save
-  const m: Mods = { dmg: 1, rate: 1, range: 1, gold: 1, boss: 1, fragments: 1, status: 1, crit: 0, critDmg: 0, lives: 0, offline: 0, startGold: 0, discount: 0 }
+  const m: Mods = {
+    dmg: 1, rate: 1, range: 1, gold: 1, boss: 1, fragments: 1, status: 1, crit: 0, critDmg: 0, lives: 0, offline: 0, startGold: 0, discount: 0,
+    save: s, cards: activeCards(s.cards.deck), rows: formations(s), rules: {}, rally: {},
+  }
   const add = (mod: ModKey, v: number) => {
     if (MULT_KEYS.includes(mod)) m[mod] *= 1 + v
     else m[mod] += v
@@ -124,6 +144,11 @@ export function getMods(g: Pick<Game, 'save' | 'buffs'>): Mods {
   if (g.buffs.dmg > 0) m.dmg *= 2
   if (g.buffs.gold > 0) m.gold *= 2
   if (g.buffs.haste > 0) m.rate *= 1.5
+  for (const id of m.cards) CARDS[id].mods?.(m)
+  for (const t of s.towers) {
+    const { rally } = baseAttack(t)
+    if (rally) m.rally[rowOf(t.slot)] = Math.max(m.rally[rowOf(t.slot)] ?? 0, rally)
+  }
   return m
 }
 const chosenEffects = (s: Save): Effects[] =>
@@ -133,7 +158,7 @@ export const maxLives = (m: Mods) => Math.max(5, BASE_LIVES + m.lives)
 
 // --- Towers ---
 export const unlockedWave = (s: Save) => Math.max(s.wave, s.maxWaveEver + 1)
-export const isUnlocked = (s: Save, type: TowerId) => unlockedWave(s) >= TOWERS[type].unlockWave
+export const isUnlocked = (s: Save, type: TowerId) => !TOWERS[type].fusion && unlockedWave(s) >= TOWERS[type].unlockWave
 export const towerAt = (s: Save, slot: number) => s.towers.find((t) => t.slot === slot)
 
 export const buildCost = (s: Save, type: TowerId, m: Mods) =>
@@ -154,14 +179,16 @@ export function upgradePlan(t: Tower, m: Mods, count: number, budget: number) {
 }
 export const levelFactor = (level: number) => (1 + 0.12 * (level - 1)) * Math.pow(1.6, Math.floor(level / 10))
 
+const branchOf = (t: Tower) => (t.branch === null ? undefined : TOWERS[t.type].branches[t.branch])
+const baseAttack = (t: Tower): Attack => ({ ...TOWERS[t.type].attack, ...branchOf(t)?.set })
 export function towerStats(t: Tower, m: Mods): Attack {
-  const def = TOWERS[t.type]
-  const b = t.branch === null ? undefined : def.branches[t.branch]
-  const a = { ...def.attack, ...b?.set }
+  const b = branchOf(t)
+  const a = baseAttack(t)
   a.dmg *= (b?.mult?.dmg ?? 1) * levelFactor(t.level) * m.dmg
-  a.rate *= (b?.mult?.rate ?? 1) * m.rate
+  a.rate *= (b?.mult?.rate ?? 1) * m.rate * (1 + (m.rally[rowOf(t.slot)] ?? 0))
   a.range *= (b?.mult?.range ?? 1) * m.range
   a.crit = Math.min(1, a.crit + m.crit)
+  a.dmg *= playHand(a, t, m)
   return a
 }
 
@@ -170,12 +197,23 @@ function pay(g: Game, cost: number) {
   g.save.gold -= cost
   return true
 }
+/** Runs a change on a plot and celebrates if its row got a better formation. */
+function reforming(g: Game, slot: number, change: () => void) {
+  const row = rowOf(slot)
+  const before = formation(rowTypes(g.save, row), row).power
+  change()
+  const { name } = formation(rowTypes(g.save, row), row)
+  const { power } = getMods(g).rows[row]
+  if (formation(rowTypes(g.save, row), row).power <= before) return
+  emit(g, { k: 'combo', row, name, power })
+  say(g, 'first_formation')
+}
 const buildFx = (g: Game, slot: number) => emit(g, { k: 'build', x: SLOTS[slot][0], y: SLOTS[slot][1] })
 
 export function build(g: Game, slot: number, type: TowerId) {
   const cost = buildCost(g.save, type, getMods(g))
   if (!SLOTS[slot] || towerAt(g.save, slot) || !isUnlocked(g.save, type) || !pay(g, cost)) return false
-  g.save.towers.push({ type, slot, level: 1, branch: null, spent: cost })
+  reforming(g, slot, () => g.save.towers.push({ type, slot, level: 1, branch: null, spent: cost }))
   g.cooldown[slot] = 0
   buildFx(g, slot)
   return true
@@ -192,7 +230,7 @@ export function upgrade(g: Game, slot: number, count: number) {
 }
 export function chooseBranch(g: Game, slot: number, branch: 0 | 1) {
   const t = towerAt(g.save, slot)
-  if (!t || t.branch !== null || t.level < BRANCH_LEVEL) return false
+  if (!t || t.branch !== null || t.level < BRANCH_LEVEL || !TOWERS[t.type].branches[branch]) return false
   t.branch = branch
   buildFx(g, slot)
   return true
@@ -206,23 +244,99 @@ export function sell(g: Game, slot: number) {
   return true
 }
 
-/** Mutation reinvests 125% of what was spent: it covers the new tower first, the rest becomes levels. */
-export function mutationPlan(s: Save, t: Tower, m: Mods) {
-  const to = TOWERS[t.type].mutatesTo
-  if (!to || !isUnlocked(s, to)) return null
-  let credit = t.spent * 1.25 - buildCost(s, to, m)
+/** Becoming another tower reinvests 125% of what was spent: it covers the new one first, the rest turns into levels. */
+function reinvest(s: Save, to: TowerId, spent: number, m: Mods) {
+  let credit = spent * 1.25 - buildCost(s, to, m)
   const pays = Math.max(0, Math.ceil(-credit))
   let level = 1
   while (credit >= stepCost(to, level, m)) credit -= stepCost(to, level++, m)
   return { to, pays, level }
 }
+export function mutationPlan(s: Save, t: Tower, m: Mods) {
+  const to = TOWERS[t.type].mutatesTo
+  return to && isUnlocked(s, to) ? reinvest(s, to, t.spent, m) : null
+}
+/** Every recipe that uses this tower. `partner` is the best match on the map, if there is one. */
+export function fusionPlans(s: Save, t: Tower, m: Mods) {
+  return FUSION_IDS.flatMap((to) => {
+    const pair = TOWERS[to].fusion!
+    if (!pair.includes(t.type)) return []
+    const needs = pair[0] === t.type ? pair[1] : pair[0]
+    const partner = s.towers.filter((x) => x.type === needs && x !== t && x.level >= FUSE_LEVEL).sort((a, b) => b.level - a.level)[0]
+    const ready = partner && t.level >= FUSE_LEVEL
+    return [{ needs, partner, ready: !!ready, ...reinvest(s, to, t.spent + (partner?.spent ?? 0), m) }]
+  })
+}
+/** Merges the partner into this plot and frees the other one. */
+export function fuse(g: Game, slot: number, to: TowerId) {
+  const s = g.save
+  const t = towerAt(s, slot)
+  const plan = t && fusionPlans(s, t, getMods(g)).find((p) => p.to === to)
+  if (!t || !plan?.ready || !pay(g, plan.pays)) return false
+  const from = plan.partner.slot
+  reforming(g, slot, () => {
+    s.towers = s.towers.filter((x) => x !== plan.partner)
+    Object.assign(t, { type: to, level: plan.level, branch: null, spent: t.spent + plan.partner.spent + plan.pays })
+  })
+  if (!s.fused.includes(to)) s.fused.push(to)
+  emit(g, { k: 'fuse', from, slot, name: TOWERS[to].name })
+  buildFx(g, slot)
+  return true
+}
 export function mutate(g: Game, slot: number) {
   const t = towerAt(g.save, slot)
   const plan = t && mutationPlan(g.save, t, getMods(g))
   if (!t || !plan || !pay(g, plan.pays)) return false
-  Object.assign(t, { type: plan.to, level: plan.level, branch: null, spent: t.spent + plan.pays })
+  reforming(g, slot, () => Object.assign(t, { type: plan.to, level: plan.level, branch: null, spent: t.spent + plan.pays }))
   emit(g, { k: 'boom', x: SLOTS[slot][0], y: SLOTS[slot][1], r: 60, el: 'arcane' })
   buildFx(g, slot)
+  return true
+}
+
+// --- Deck ---
+/** Draws the three cards of the next pending choice, if it isn't on the table yet. */
+export function openOffer(g: Game) {
+  const c = g.save.cards
+  if (c.pending && !c.offer.length) c.offer = drawOffer(g.save, g.rng)
+  return c.offer.length > 0
+}
+function closeOffer(g: Game) {
+  Object.assign(g.save.cards, { offer: [], rerolls: 0, pending: Math.max(0, g.save.cards.pending - 1) })
+}
+/** Takes an offered card into a free space, or in place of `out` when the deck is full. */
+export function takeCard(g: Game, id: CardId, out?: CardId) {
+  const c = g.save.cards
+  const at = out ? c.deck.indexOf(out) : c.deck.length
+  if (!c.offer.includes(id) || at < 0 || at >= DECK_SIZE) return false
+  c.deck[at] = id
+  closeOffer(g)
+  g.save.lives = Math.min(g.save.lives, maxLives(getMods(g)))
+  emit(g, { k: 'golden' })
+  return true
+}
+export const rerollCost = (s: Save) => Math.ceil(waveGold(s.wave) * 0.6 * 2 ** s.cards.rerolls)
+export function rerollOffer(g: Game) {
+  if (!g.save.cards.offer.length || !pay(g, rerollCost(g.save))) return false
+  g.save.cards.rerolls++
+  g.save.cards.offer = drawOffer(g.save, g.rng)
+  return true
+}
+export const skipGold = (g: Game) => Math.ceil(waveGold(g.save.wave) * 2 * getMods(g).gold)
+export function skipOffer(g: Game) {
+  if (!g.save.cards.offer.length) return false
+  earn(g, skipGold(g))
+  closeOffer(g)
+  return true
+}
+export function dropCard(g: Game, id: CardId) {
+  g.save.cards.deck = g.save.cards.deck.filter((x) => x !== id)
+}
+/** Swaps a card with its neighbour: the deck plays left to right. */
+export function moveCard(g: Game, id: CardId, by: 1 | -1) {
+  const { deck } = g.save.cards
+  const i = deck.indexOf(id)
+  if (i < 0 || !deck[i + by]) return false
+  ;[deck[i], deck[i + by]] = [deck[i + by], deck[i]]
   return true
 }
 
@@ -311,7 +425,7 @@ function resetRun(g: Game) {
   for (const c of [...g.golden]) if (c.kind === 'chest') collectGolden(g, c, false)
   g.golden = []
   clearField(g)
-  Object.assign(s, { wave: 1, runMaxWave: 0, runBossMax: 0, towers: [], guild: {}, goldRate: 0 })
+  Object.assign(s, { wave: 1, runMaxWave: 0, runBossMax: 0, towers: [], guild: {}, goldRate: 0, cards: newSave().cards })
   g.rateAcc = 0
   const m = getMods(g)
   s.gold = START_GOLD + m.startGold
@@ -365,6 +479,8 @@ export function startWave(g: Game) {
   say(g, `wave_${s.wave}`)
   say(g, `wave_${s.wave}_boss`)
   if (s.wave === 35) say(g, 'act_3')
+  if (s.wave > s.maxWaveEver)
+    for (const { type } of groups) if (ENEMIES[type].fromWave === s.wave && ENEMIES[type].note) toast(g, `${ENEMIES[type].name}: ${ENEMIES[type].note}`)
 }
 export const canCallWave = (g: Game) =>
   !g.decision && !g.queue.length && !g.enemies.some((e) => e.type === 'boss') && g.enemies.length < 60 && g.save.towers.length > 0
@@ -386,6 +502,9 @@ function advanceWave(g: Game) {
 }
 function waveCleared(g: Game) {
   const s = g.save
+  // Waves called early are cleared together, so one clear can cross more than one mark.
+  s.cards.pending += Math.max(0, Math.floor(s.wave / CARD_EVERY) - Math.floor(s.runMaxWave / CARD_EVERY))
+  if (s.cards.pending) say(g, 'first_card')
   s.runMaxWave = Math.max(s.runMaxWave, s.wave)
   s.maxWaveEver = Math.max(s.maxWaveEver, s.wave)
   s.lives = Math.min(maxLives(getMods(g)), s.lives + 1)
@@ -450,14 +569,44 @@ export function applyOffline(g: Game, seconds: number) {
 function emit(g: Game, fx: Fx) {
   if (g.fx.length < 400) g.fx.push(fx)
 }
+/** Best bounty among the towers that reach this enemy. */
+function bountyAt(s: Save, e: Enemy, m: Mods) {
+  let best = 0
+  for (const t of s.towers) {
+    if (!TOWERS[t.type].attack.bounty) continue
+    const a = baseAttack(t)
+    const [x, y] = SLOTS[t.slot]
+    if (a.bounty > best && Math.hypot(e.x - x, e.y - y) <= a.range * m.range) best = a.bounty
+  }
+  return best
+}
+export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist = 0) {
+  const def = ENEMIES[type]
+  const hp = enemyHp(wave) * def.hp
+  const [x, y] = pointAt(dist)
+  g.enemies.push({
+    type, wave, hp, maxHp: hp, armor: def.armor, gold, dist, lane: type === 'boss' ? 0 : (g.rng() - 0.5) * 18, x, y,
+    slow: 0, slowT: 0, bleed: 0, bleedT: 0, burn: 0, burnT: 0, flash: 0, shield: def.shield ?? 0, blinkIn: def.blink ?? 0, pushed: 0,
+  })
+}
 function kill(g: Game, e: Enemy, m: Mods) {
   const s = g.save
-  const gold = e.gold * m.gold
+  const gold = e.gold * m.gold * (1 + bountyAt(s, e, m))
   earn(g, gold)
   g.rateAcc += gold / (g.buffs.gold > 0 ? 2 : 1)
   s.stats.kills++
   const boss = e.type === 'boss'
   emit(g, { k: 'die', x: e.x, y: e.y, color: ENEMIES[e.type].color, boss, gold })
+  if (m.rules.blast) {
+    emit(g, { k: 'boom', x: e.x, y: e.y, r: 55, el: 'fire' })
+    for (const n of g.enemies) {
+      if (!inRange(n, e.x, e.y, 55)) continue
+      n.hp -= n.maxHp * 0.15 * m.rules.blast * (n.type === 'boss' ? 0.1 : 1)
+      if (n.hp <= 0) kill(g, n, m)
+    }
+  }
+  const { spawns } = ENEMIES[e.type]
+  if (spawns) for (let i = 0; i < spawns.count; i++) spawn(g, spawns.type, e.wave, 0, Math.max(0, e.dist - 8 + i * 8))
   if (!boss) return
   s.stats.bosses++
   if (e.wave > s.runBossMax) {
@@ -467,28 +616,41 @@ function kill(g: Game, e: Enemy, m: Mods) {
 }
 export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false) {
   if (e.hp <= 0) return
+  const { evade } = ENEMIES[e.type]
+  if (evade && g.rng() < evade) {
+    if (!quiet && g.rng() < 0.3) emit(g, { k: 'text', x: e.x, y: e.y - 16, text: 'Esquiva', color: '#c4b8ff' })
+    return
+  }
   let dmg = a.dmg * (e.type === 'boss' ? m.boss : 1)
+  if (m.rules.execute && e.hp < e.maxHp * 0.3) dmg *= 1 + 1.5 * m.rules.execute
   if (a.element !== 'arcane') dmg *= 1 - e.armor * (1 - a.pierce)
   const crit = g.rng() < a.crit + (e.bleedT > 0 ? 0.1 : 0)
   if (crit) {
     dmg *= 2 + m.critDmg
     g.save.stats.crits++
   }
+  const combo = 1 + 2 * (m.rules.synergy ?? 0)
   const synergy = (text: string, color: string) => {
     g.save.stats.synergies++
     if (g.rng() < 0.3) emit(g, { k: 'text', x: e.x, y: e.y - 24, text, color })
   }
   if (a.element === 'bolt' && e.slowT > 0) {
-    dmg *= 1 + 0.5 * m.status
+    dmg *= 1 + 0.5 * m.status * combo
     synergy('Superconductor', '#a5d8ff')
   }
   if (a.element === 'ice' && e.burnT > 0) {
-    dmg += e.burn * e.burnT * 2 * m.status
+    dmg += e.burn * e.burnT * 2 * m.status * combo
     e.burnT = 0
     synergy('Choque térmico', '#ffb38a')
   }
+  if (e.shield > 0) {
+    e.shield--
+    dmg *= 0.1
+  }
   e.hp -= dmg
   e.flash = 0.1
+  if (a.corrode) e.armor = Math.max(0, e.armor - a.corrode)
+  if (a.push) e.dist = Math.max(0, e.dist - (a.push * (e.type === 'boss' ? 0.2 : 1)) / (1 + e.pushed++ * 0.6))
   if (a.slow) {
     e.slow = Math.max(e.slowT > 0 ? e.slow : 0, a.slow * (e.type === 'boss' ? 0.5 : 1))
     e.slowT = 1.5
@@ -580,17 +742,18 @@ export function step(g: Game, dt: number) {
 
   while (g.queue.length && g.queue[0].at <= g.clock) {
     const { type } = g.queue.shift()!
-    const def = ENEMIES[type]
-    const hp = enemyHp(s.wave) * def.hp
-    g.enemies.push({
-      type, wave: s.wave, hp, maxHp: hp, armor: def.armor, gold: type === 'boss' ? waveGold(s.wave) * 2 : def.hp * g.goldPerHp,
-      dist: 0, lane: type === 'boss' ? 0 : (g.rng() - 0.5) * 18, x: PATH[0][0], y: PATH[0][1],
-      slow: 0, slowT: 0, bleed: 0, bleedT: 0, burn: 0, burnT: 0, flash: 0,
-    })
+    spawn(g, type, s.wave, type === 'boss' ? waveGold(s.wave) * 2 : ENEMIES[type].hp * g.goldPerHp)
   }
 
   for (const e of g.enemies) {
     e.dist += enemySpeed(e) * dt
+    const def = ENEMIES[e.type]
+    if (def.blink && e.dist > 40 && (e.blinkIn -= dt) <= 0) {
+      e.blinkIn = def.blink
+      emit(g, { k: 'blink', x: e.x, y: e.y })
+      e.dist += 70
+    }
+    if (def.heal) for (const n of g.enemies) if (n !== e && inRange(n, e.x, e.y, 75)) n.hp = Math.min(n.maxHp, n.hp + n.maxHp * def.heal * dt)
     const [x, y] = pointAt(e.dist)
     e.x = x + e.lane
     e.y = y + e.lane
@@ -605,7 +768,7 @@ export function step(g: Game, dt: number) {
     }
     if (e.dist >= PATH_LEN && e.hp > 0) {
       e.hp = 0
-      s.lives -= e.type === 'boss' ? 10 : 1
+      s.lives -= def.leak ?? 1
       emit(g, { k: 'leak' })
     }
   }
@@ -617,7 +780,8 @@ export function step(g: Game, dt: number) {
     if (g.cooldown[t.slot] > 0) continue
     const a = towerStats(t, m)
     // Carry the overshoot so fast towers aren't capped by the frame rate; idle towers stay ready.
-    g.cooldown[t.slot] = fire(g, t, a, m) ? Math.max(-dt, g.cooldown[t.slot]) + 1 / a.rate : 0
+    const again = m.rules.again && g.rng() < 0.25 * m.rules.again ? 0.12 : 1 / a.rate
+    g.cooldown[t.slot] = fire(g, t, a, m) ? Math.max(-dt, g.cooldown[t.slot]) + Math.min(again, 1 / a.rate) : 0
   }
 
   g.shots = g.shots.filter((p) => {

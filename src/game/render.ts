@@ -1,7 +1,8 @@
 import { EL_COLOR, TOWER_SCALE, drawEnemy, drawProjectile, drawScene, drawTower, glow, type Scene } from './art.ts'
 import { H, PATH, PATH_LEN, SLOTS, W, actOf, pointAt, type TowerId } from './content.ts'
+import { rowOf } from './cards.ts'
 import { fmt } from './format.ts'
-import { getMods, maxLives, towerAt, towerStats, type Fx, type Game } from './sim.ts'
+import { getMods, maxLives, towerAt, towerStats, type Game } from './sim.ts'
 
 interface Particle { x: number; y: number; vx: number; vy: number; g: number; r: number; life: number; max: number; color: string; lit: boolean }
 interface Float { x: number; y: number; vx: number; text: string; color: string; size: number; life: number; max: number; crit: boolean }
@@ -104,11 +105,11 @@ export class Renderer {
     if (v >= 4) navigator.vibrate?.(v * 5)
   }
 
-  consume(fx: Fx[]) {
-    for (const f of fx) {
+  consume(g: Game) {
+    for (const f of g.fx) {
       switch (f.k) {
         case 'hit':
-          if (f.crit) this.float(f.x, f.y, fmt(f.dmg) + '!', '#ffdf5a', 17, true, 0.95)
+          if (f.crit) this.float(f.x, f.y, fmt(f.dmg) + '!', '#ffdf5a', 14, true, 0.95)
           else if (this.floats.length < 28 * Math.min(1, this.cam.k)) this.float(f.x, f.y, fmt(f.dmg), EL_COLOR[f.el], 11)
           this.burst(f.x, f.y + 8, f.crit ? 6 : 2, EL_COLOR[f.el], 90, 2, 0.35, f.el !== 'phys')
           break
@@ -124,16 +125,43 @@ export class Renderer {
               const d = Math.random() * f.r
               this.burst(f.x + Math.cos(a) * d, f.y + Math.sin(a) * d, 1, '#ff8a3c', 30, 5, 0.5, true, -120)
             }
+          if (f.el === 'acid' || f.el === 'ice') this.rings.push({ x: f.x, y: f.y, r: f.r, color: EL_COLOR[f.el], life: 0.35, max: 0.35 })
           break
+        case 'blink':
+          this.burst(f.x, f.y, 8, '#a5b4fc', 90, 3, 0.4, true, 0)
+          break
+        case 'combo': {
+          const row = g.save.towers.filter((x) => rowOf(x.slot) === f.row).map((x) => SLOTS[x.slot])
+          const x = Math.max(150, Math.min(W - 150, row.reduce((n, p) => n + p[0], 0) / row.length))
+          for (const p of row) {
+            this.rings.push({ x: p[0], y: p[1], r: 60, color: '#ffd23f', life: 0.6, max: 0.6 })
+            this.burst(p[0], p[1], 10, '#ffd23f', 170, 3, 0.7, true)
+          }
+          this.float(x, row[0][1] - 30 - 32 * Math.max(1, Math.min(1.7, this.unit)), f.name, '#ffffff', 26, true, 1.7)
+          this.float(x, row[0][1] - 30, `×${+f.power.toFixed(2)}`, '#ffd23f', 34, true, 1.7)
+          this.bump(3 + f.power)
+          break
+        }
+        case 'fuse': {
+          const [from, to] = [SLOTS[f.from], SLOTS[f.slot]]
+          this.rays.push({ pts: [from, to], color: '#e07bff', life: 0.45, jag: true })
+          this.burst(...to, 40, '#e07bff', 260, 5, 0.9, true)
+          this.rings.push({ x: to[0], y: to[1], r: 120, color: '#ffffff', life: 0.6, max: 0.6 })
+          this.float(Math.max(150, Math.min(W - 150, to[0])), to[1] + 62, f.name, '#ffd23f', 26, true, 1.8)
+          this.flash = 0.4
+          this.flashColor = '#f0d0ff'
+          this.bump(7)
+          break
+        }
         case 'beam':
         case 'chain':
           this.rays.push({ pts: f.pts, color: EL_COLOR[f.el], life: f.k === 'beam' ? 0.13 : 0.2, jag: f.k === 'chain' })
           break
         case 'die':
           this.burst(f.x, f.y, f.boss ? 50 : 9, f.color, f.boss ? 260 : 120, f.boss ? 6 : 3.5, f.boss ? 1.1 : 0.5)
-          this.burst(f.x, f.y, f.boss ? 30 : 2, '#ffd76a', 150, 2.6, 0.7, true)
+          this.burst(f.x, f.y, f.boss ? 30 : 2, '#ffd23f', 150, 2.6, 0.7, true)
           if (f.boss) {
-            this.float(f.x, f.y - 40, `+${fmt(f.gold)} oro`, '#ffd76a', 20, true, 1.6)
+            this.float(f.x, f.y - 40, `+${fmt(f.gold)} oro`, '#ffd23f', 20, true, 1.6)
             this.bump(9)
             this.flash = 0.35
             this.flashColor = '#ffe9b0'
@@ -144,7 +172,7 @@ export class Renderer {
           break
         case 'build':
           this.burst(f.x, f.y, 14, '#e8dcc0', 110, 3, 0.5)
-          this.rings.push({ x: f.x, y: f.y, r: 34, color: '#ffd76a', life: 0.35, max: 0.35 })
+          this.rings.push({ x: f.x, y: f.y, r: 34, color: '#ffd23f', life: 0.35, max: 0.35 })
           break
         case 'leak':
           this.bump(4)
@@ -197,6 +225,7 @@ export class Renderer {
     c.lineCap = c.lineJoin = 'round'
 
     this.drawSelection(g, view, m)
+    this.drawFormations(s, m, false)
 
     // Painter's order by foot position, so towers and enemies overlap correctly.
     const things: { y: number; draw: () => void }[] = []
@@ -222,6 +251,7 @@ export class Renderer {
       if (e.bleedT > 0 && Math.random() < dt * 5) this.burst(e.x, e.y, 1, '#c0243a', 25, 2, 0.4)
     }
     things.sort((a, b) => a.y - b.y).forEach((x) => x.draw())
+    this.drawFormations(s, m, true)
 
     for (const p of g.shots) {
       const k = p.t / p.dur
@@ -237,7 +267,7 @@ export class Renderer {
         c.ellipse(sky ? p.tx : p.x, sky ? p.ty : p.y + 12, sky ? 4 + k * 14 : 6, sky ? 2 + k * 6 : 3, 0, 0, TAU)
         c.fill()
       }
-      if (p.from === 'archer' && p.atk.splash) {
+      if ((p.from === 'archer' || p.from === 'flame') && p.atk.splash) {
         for (const [dx, dy] of [[0, 0], [-16, 7], [14, -9], [-9, -13], [18, 10]]) {
           c.save()
           c.translate(x + dx, y + dy)
@@ -256,7 +286,7 @@ export class Renderer {
     this.drawEffects(c, dt)
 
     for (const item of g.golden) {
-      glow(c, '#ffd76a', item.x, item.y, 46 + Math.sin(t * 6) * 6, 0.8)
+      glow(c, '#ffd23f', item.x, item.y, 46 + Math.sin(t * 6) * 6, 0.8)
       c.save()
       c.translate(item.x, item.y + Math.sin(t * 4) * 3)
       if (item.kind === 'chest') {
@@ -266,16 +296,16 @@ export class Renderer {
         c.beginPath()
         c.roundRect(-18, -18, 36, 13, [9, 9, 0, 0])
         c.fill()
-        c.fillStyle = '#ffd76a'
+        c.fillStyle = '#ffd23f'
         c.fillRect(-18, -7, 36, 3)
         c.fillRect(-4, -11, 8, 11)
       } else {
         c.rotate(t * 2)
-        c.fillStyle = '#ffd76a'
+        c.fillStyle = '#ffd23f'
         c.beginPath()
         for (let i = 0; i < 10; i++) c.lineTo(Math.cos((i * Math.PI) / 5) * (i % 2 ? 7 : 16), Math.sin((i * Math.PI) / 5) * (i % 2 ? 7 : 16))
         c.fill()
-        this.burst(item.x, item.y, 1, '#ffd76a', 30, 3, 0.5, true, 40)
+        this.burst(item.x, item.y, 1, '#ffd23f', 30, 3, 0.5, true, 40)
       }
       c.restore()
     }
@@ -307,6 +337,29 @@ export class Renderer {
     }
   }
 
+  /** A lit band under every row that scores; in a second pass, over the towers, its multiplier. */
+  private drawFormations(s: Game['save'], m: ReturnType<typeof getMods>, labels: boolean) {
+    const c = this.ctx
+    for (const [row, f] of m.rows.entries()) {
+      if (!f.name) continue
+      const xs = s.towers.filter((x) => rowOf(x.slot) === row).map((x) => SLOTS[x.slot][0])
+      const [a, b] = [Math.min(...xs), Math.max(...xs)]
+      const y = SLOTS.find((_, i) => rowOf(i) === row)![1]
+      if (labels) {
+        this.text(`${f.name} ×${+f.power.toFixed(2)}`, (a + b) / 2, y + 30, '#ffe58a', 10)
+        continue
+      }
+      c.strokeStyle = '#ffd23f'
+      c.globalAlpha = 0.32 + 0.06 * Math.sin(this.t * 3 + row)
+      c.lineWidth = 30
+      c.beginPath()
+      c.moveTo(a - 8, y + 4)
+      c.lineTo(b + 8, y + 4)
+      c.stroke()
+      c.globalAlpha = 1
+    }
+  }
+
   private drawSelection(g: Game, view: View, m: ReturnType<typeof getMods>) {
     const { ctx: c, t } = this
     for (const [i, [x, y]] of SLOTS.entries()) {
@@ -314,7 +367,7 @@ export class Renderer {
       const on = i === view.selected || i === view.hover
       const invite = free && (view.placing || !g.save.towers.length)
       if (!on && !invite) continue
-      c.strokeStyle = on ? '#ffd76a' : '#ffffff99'
+      c.strokeStyle = on ? '#ffd23f' : '#ffffff99'
       c.lineWidth = on ? 3 : 2
       c.globalAlpha = on ? 1 : 0.5 + 0.3 * Math.sin(t * 4 + i)
       c.beginPath()
@@ -323,8 +376,8 @@ export class Renderer {
       c.globalAlpha = 1
       const tower = towerAt(g.save, i) ?? (view.placing && on ? { type: view.placing, slot: i, level: 1, branch: null, spent: 0 } : null)
       if (!on || !tower) continue
-      c.fillStyle = '#ffd76a14'
-      c.strokeStyle = '#ffd76a88'
+      c.fillStyle = '#ffd23f14'
+      c.strokeStyle = '#ffd23f88'
       c.lineWidth = 1.5
       c.beginPath()
       c.arc(x, y, towerStats(tower, m).range, 0, TAU)
@@ -405,10 +458,10 @@ export class Renderer {
   private text(text: string, x: number, y: number, color: string, size: number) {
     const c = this.ctx
     size *= Math.max(1, Math.min(1.7, this.unit)) // stays readable on a phone
-    c.font = `800 ${size}px 'Alegreya Sans', sans-serif`
+    c.font = `${size}px 'Lilita One', sans-serif`
     c.textAlign = 'center'
     c.lineWidth = Math.max(2.5, size / 5)
-    c.strokeStyle = '#140d0acc'
+    c.strokeStyle = '#0b1330dd'
     c.strokeText(text, x, y)
     c.fillStyle = color
     c.fillText(text, x, y)

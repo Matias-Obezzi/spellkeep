@@ -241,6 +241,12 @@
     "first_meteor": [
       { "id": "d_me_1", "speaker": "alchemist_bram", "emotion": "euphoric", "text": "¡Oro caído del cielo! Tócalo antes de que el consejo le ponga un impuesto.", "audioUrl": "/audio/vo/d_me_1.mp3" }
     ],
+    "first_formation": [
+      { "id": "d_fo_1", "speaker": "captain_mara", "emotion": "euphoric", "text": "Torres que se entienden, en la misma fila. Ahora sí pelean como una tropa.", "audioUrl": "/audio/vo/d_fo_1.mp3" }
+    ],
+    "first_card": [
+      { "id": "d_ca_1", "speaker": "alchemist_bram", "emotion": "euphoric", "text": "¿Cartas en plena guerra? Me gusta. Pero cuida el orden: primero suma, después multiplica.", "audioUrl": "/audio/vo/d_ca_1.mp3" }
+    ],
     "first_relic": [
       { "id": "d_re_1", "speaker": "chronicler_tomas", "emotion": "euphoric", "text": "Una reliquia. El inventario real decía que eran un mito. Voy a corregir el inventario.", "audioUrl": "/audio/vo/d_re_1.mp3" }
     ],

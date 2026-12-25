@@ -30,11 +30,12 @@ const Btn = ({ label, run }: { label: string; run: () => unknown }) => <button c
 /** Only with ?debug=1, which also uses a separate save slot. */
 export function DebugPanel() {
   return (
-    <details className="fixed top-16 right-2 z-20 max-h-[70dvh] max-w-64 overflow-y-auto rounded-xl border-2 border-line bg-panel p-2 text-sm">
+    <details className="fixed top-16 right-2 z-20 max-h-[70dvh] max-w-64 overflow-y-auto rounded-xl border border-edge bg-panel p-2 text-sm">
       <summary className="cursor-pointer font-bold text-gold">Debug</summary>
       <div className="mt-2 flex flex-wrap gap-1">
         <Btn label="Oro" run={() => (game.save.gold = Math.max(1e6, game.save.gold * 100))} />
         <Btn label="+100 ✦" run={() => (game.save.fragments += 100)} />
+        <Btn label="Carta" run={() => game.save.cards.pending++} />
         <Btn label="Meteorito" run={() => (game.goldenIn = 0)} />
         <Btn label="Brecha" run={() => (game.save.lives = 0)} />
         <Btn
