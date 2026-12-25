@@ -1,5 +1,5 @@
 import { EL_COLOR, TOWER_SCALE, drawEnemy, drawProjectile, drawScene, drawTower, glow, wear, type Scene } from './art.ts'
-import { H, PATH, PATH_LEN, SLOTS, W, actOf, pointAt, type TowerId } from './content.ts'
+import { FIELDS, H, SLOTS, W, actOf, fieldOf, pointAt, type Field, type TowerId } from './content.ts'
 import { rowOf } from './cards.ts'
 import { fmt } from './format.ts'
 import { getMods, maxLives, towerAt, towerStats, type Game } from './sim.ts'
@@ -18,9 +18,9 @@ export interface View {
 export interface Layout { top: number; left: number; bottom: number; coverRight: number; coverBottom: number }
 
 const TAU = Math.PI * 2
-const FIT_TOP = -14
-const FIT_H = H + 14
 const MAX_ZOOM = 1.5
+/** A bigger map zooms out down to here; from there on, it scrolls. */
+const READABLE_ZOOM = 0.5
 const MAX_PARTICLES = 450
 const MAX_FLOATS = 60
 
@@ -43,6 +43,11 @@ export class Renderer {
   private dpr = 1
   /** World to CSS pixels: `px = x + wx * k - pan`. The painted background is `over` wider than the screen so it can pan. */
   private cam = { k: 1, x: 0, y: 0, panX: 0, panY: 0, overX: 0, overY: 0 }
+  /** How much of the map doesn't fit, and how far up from the castle the player scrolled. CSS pixels. */
+  private hidden = 0
+  private scroll = 0
+  private followed: number | null = null
+  private edges = [0, 0]
 
   constructor(canvas: HTMLCanvasElement, layout: () => Layout) {
     this.canvas = canvas
@@ -51,30 +56,48 @@ export class Renderer {
   }
 
   /** Fits the map in the free part of the screen, and slides it out from under an open panel. */
-  resize(dt: number, selected: number | null) {
+  resize(dt: number, selected: number | null, field: Field) {
     const { cam } = this
     const w = Math.max(1, this.canvas.clientWidth)
     const h = Math.max(1, this.canvas.clientHeight)
     const l = this.layout()
     const freeH = h - l.top - l.bottom
-    const k = Math.max(0.2, Math.min(MAX_ZOOM, (w - l.left) / W, freeH / FIT_H))
+    this.edges = [l.top + 12, h - l.bottom - 12]
+    const fit = (f: Field) => Math.min(MAX_ZOOM, (w - l.left) / W, freeH / (H - f.top))
+    const k = Math.max(0.2, fit(field), Math.min(fit(FIELDS[0]), READABLE_ZOOM))
+    const tall = (H - field.top) * k
+    const hidden = Math.max(0, tall - freeH)
     const x = l.left + (w - l.left - W * k) / 2
-    const y = l.top + (freeH - FIT_H * k) / 2 - FIT_TOP * k
+    const y = l.top + Math.max(0, freeH - tall) / 2 - field.top * k
     const dpr = Math.min(2, devicePixelRatio)
     const [pw, ph] = [Math.round(w * dpr), Math.round(h * dpr)]
-    if (this.canvas.width !== pw || this.canvas.height !== ph || cam.k !== k || cam.x !== x || cam.y !== y) {
+    if (this.canvas.width !== pw || this.canvas.height !== ph || cam.k !== k || cam.x !== x || cam.y !== y || this.hidden !== hidden) {
       if (this.canvas.width !== pw) this.canvas.width = pw
       if (this.canvas.height !== ph) this.canvas.height = ph
       this.dpr = dpr
-      Object.assign(cam, { k, x, y, overX: w > h ? 260 : 0, overY: w > h ? 0 : h * 0.45 })
+      Object.assign(cam, { k, x, y, overX: w > h ? 260 : 0, overY: hidden + (w > h ? 0 : h * 0.45) })
+      // Whatever was in sight stays in sight; a map seen for the first time starts at the castle.
+      cam.panY = Math.max(0, cam.panY + hidden - this.hidden)
+      this.hidden = hidden
       this.bgKey = ''
     }
     const wantX = l.coverRight ? x + W * k + 12 - (w - l.coverRight) : 0
-    const wantY = l.coverBottom && selected !== null ? y + SLOTS[selected][1] * k - (l.top + h - l.coverBottom) / 2 : 0
+    const center = (cover: number) => (selected === null ? 0 : y + SLOTS[selected][1] * k - (l.top + h - cover) / 2)
+    if (selected !== this.followed) {
+      this.followed = selected
+      if (selected !== null) this.scroll = hidden - center(l.bottom)
+    }
+    this.scroll = Math.max(0, Math.min(hidden, this.scroll))
+    const wantY = l.coverBottom && selected !== null ? center(l.coverBottom) : hidden - this.scroll
     const ease = this.calm.matches ? 1 : 1 - Math.exp(-dt * 12)
     const slide = (pan: number, want: number, over: number) => Math.min(over, pan + (Math.max(0, Math.min(over, want)) - pan) * ease)
     cam.panX = slide(cam.panX, wantX, cam.overX)
     cam.panY = slide(cam.panY, wantY, cam.overY)
+  }
+  /** Moves the map with the finger. */
+  drag(dy: number) {
+    this.scroll = Math.max(0, Math.min(this.hidden, this.scroll + dy))
+    this.cam.panY = this.hidden - this.scroll
   }
   /** Map units per CSS pixel, for finger-sized targets. */
   get unit() {
@@ -137,8 +160,11 @@ export class Renderer {
             this.rings.push({ x: p[0], y: p[1], r: 60, color: '#ffd23f', life: 0.6, max: 0.6 })
             this.burst(p[0], p[1], 10, '#ffd23f', 170, 3, 0.7, true)
           }
-          this.float(x, row[0][1] - 30 - 32 * Math.max(1, Math.min(1.7, this.unit)), f.name, '#ffffff', 26, true, 1.7)
-          this.float(x, row[0][1] - 30, `×${+f.power.toFixed(2)}`, '#ffd23f', 34, true, 1.7)
+          const line = 32 * Math.max(1, Math.min(1.7, this.unit))
+          // The top row celebrates below its towers, clear of the header.
+          const y = row[0][1] < fieldOf(g.save).top + 90 ? row[0][1] + 60 + line : row[0][1] - 30
+          this.float(x, y - line, f.name, '#ffffff', 26, true, 1.7)
+          this.float(x, y, `×${+f.power.toFixed(2)}`, '#ffd23f', 34, true, 1.7)
           this.bump(3 + f.power)
           break
         }
@@ -176,7 +202,7 @@ export class Renderer {
           break
         case 'leak':
           this.bump(4)
-          this.burst(...PATH[PATH.length - 1], 10, '#ff5a5a', 130, 3, 0.5)
+          this.burst(...fieldOf(g.save).path.at(-1)!, 10, '#ff5a5a', 130, 3, 0.5)
           break
         case 'breach':
           this.bump(9)
@@ -203,8 +229,9 @@ export class Renderer {
     const { cam, dpr } = this
     const m = getMods(g)
     const hurt = s.lives < maxLives(m) * 0.5
-    const scene: Scene = { act: actOf(s.wave), skin: s.skins.map, flags: s.storyFlags, hurt }
-    const key = `${scene.act}|${scene.skin}|${scene.flags}|${hurt}`
+    const field = fieldOf(s)
+    const scene: Scene = { act: actOf(s.wave), skin: s.skins.map, field, flags: s.storyFlags, hurt }
+    const key = `${scene.act}|${scene.skin}|${field.slots.length}|${scene.flags}|${hurt}`
     if (key !== this.bgKey) {
       this.bgKey = key
       this.bg.width = this.canvas.width + cam.overX * dpr
@@ -245,8 +272,8 @@ export class Renderer {
       })
     }
     for (const e of g.enemies) {
-      const [ax] = pointAt(e.dist)
-      const [bx] = pointAt(Math.min(PATH_LEN, e.dist + 12))
+      const [ax] = pointAt(field, e.dist)
+      const [bx] = pointAt(field, Math.min(field.len, e.dist + 12))
       things.push({ y: e.y, draw: () => drawEnemy(c, e, t, bx < ax ? -1 : 1) })
       if (e.burnT > 0 && Math.random() < dt * 6) this.burst(e.x, e.y - 8, 1, '#ff8a3c', 20, 3, 0.4, true, -90)
       if (e.bleedT > 0 && Math.random() < dt * 5) this.burst(e.x, e.y, 1, '#c0243a', 25, 2, 0.4)
@@ -320,6 +347,18 @@ export class Renderer {
     // Screen-wide tints.
     const [w, h] = [this.canvas.width, this.canvas.height]
     c.setTransform(1, 0, 0, 1, 0, 0)
+    // More map this way.
+    for (const [more, y, dir] of [[cam.panY, this.edges[0], -1], [this.hidden - cam.panY, this.edges[1], 1]]) {
+      if (more < 12) continue
+      const at = (y + dir * Math.sin(t * 4) * 3) * dpr
+      c.lineWidth = 4 * dpr
+      c.strokeStyle = '#ffffffcc'
+      c.beginPath()
+      c.moveTo(w / 2 - 11 * dpr, at - dir * 7 * dpr)
+      c.lineTo(w / 2, at)
+      c.lineTo(w / 2 + 11 * dpr, at - dir * 7 * dpr)
+      c.stroke()
+    }
     if (hurt) {
       const v = c.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.4, w / 2, h / 2, Math.hypot(w, h) / 2)
       v.addColorStop(0, '#c0182a00')
@@ -363,7 +402,7 @@ export class Renderer {
 
   private drawSelection(g: Game, view: View, m: ReturnType<typeof getMods>) {
     const { ctx: c, t } = this
-    for (const [i, [x, y]] of SLOTS.entries()) {
+    for (const [i, [x, y]] of fieldOf(g.save).slots.entries()) {
       const free = !towerAt(g.save, i)
       const on = i === view.selected || i === view.hover
       const invite = free && (view.placing || !g.save.towers.length)

@@ -3,7 +3,7 @@ import { endingReady, narrative } from '../data/narrative.ts'
 import { enemyIcon } from '../game/art.ts'
 import { setAudioPrefs, unlockAudio } from '../game/audio.ts'
 import { CARD_IDS } from '../game/cards.ts'
-import { ASTRAL, ENEMIES, GUILD, SLOTS, TOWERS, TOWER_IDS, actOf, bossName, nodeCost, waveGroups, type Node } from '../game/content.ts'
+import { ASTRAL, ENEMIES, GUILD, TOWERS, TOWER_IDS, actOf, bossName, fieldOf, nodeCost, waveGroups, type Node } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
 import { act, game, hasProgress, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
@@ -64,6 +64,7 @@ export function App() {
   const [ask, setAsk] = useState<Ask | null>(null)
   const s = game.save
   const { view } = ui
+  const { slots } = fieldOf(s)
 
   useEffect(() => {
     renderer.current = new Renderer(canvas.current!, () => {
@@ -120,8 +121,10 @@ export function App() {
     const reach = Math.max(38, 24 * r.unit)
     const gold = nearest(game.golden.map((g) => [g.x, g.y] as const), p, reach + 10)
     if (gold !== null) act(() => sim.collectGolden(game, game.golden[gold]))()
-    else pickSlot(nearest(SLOTS, p, reach))
+    else pickSlot(nearest(slots, p, reach))
   }
+  /** Where the finger is, and whether it already moved enough to be a drag instead of a tap. */
+  const finger = useRef({ y: 0, down: false, moved: false })
 
   const lives = sim.maxLives(sim.getMods(game))
   const boss = game.enemies.find((e) => e.type === 'boss')
@@ -149,16 +152,31 @@ export function App() {
           role="application"
           aria-label="Campo de batalla. Flechas para recorrer los solares, Enter para construir la torre elegida."
           className={`absolute inset-0 size-full touch-none ${view.placing ? 'cursor-crosshair' : 'cursor-pointer'}`}
-          onPointerUp={onTap}
+          onPointerDown={(e) => {
+            if (!e.isPrimary) return
+            finger.current = { y: e.clientY, down: true, moved: false }
+            e.currentTarget.setPointerCapture(e.pointerId)
+          }}
+          onPointerUp={(e) => {
+            if (!e.isPrimary) return
+            finger.current.down = false
+            if (!finger.current.moved) onTap(e)
+          }}
+          onPointerCancel={() => (finger.current.down = false)}
           onPointerMove={(e) => {
-            if (e.pointerType === 'mouse') view.hover = nearest(SLOTS, renderer.current!.toWorld(e.clientX, e.clientY), 38)
+            const f = finger.current
+            if (f.down && e.isPrimary && (f.moved || Math.abs(e.clientY - f.y) > 10)) {
+              renderer.current!.drag(e.clientY - f.y)
+              Object.assign(f, { y: e.clientY, moved: true })
+            }
+            if (e.pointerType === 'mouse') view.hover = nearest(slots, renderer.current!.toWorld(e.clientX, e.clientY), 38)
           }}
           onPointerLeave={() => (view.hover = null)}
           onKeyDown={(e) => {
             const dir = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
             if (dir) {
               e.preventDefault()
-              const slot = ((view.selected ?? (dir > 0 ? -1 : 0)) + dir + SLOTS.length) % SLOTS.length
+              const slot = ((view.selected ?? (dir > 0 ? -1 : 0)) + dir + slots.length) % slots.length
               view.selected = slot
               if (!view.placing) setTab('build')
               refresh()

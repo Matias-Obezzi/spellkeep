@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import { endingReady, narrative } from '../src/data/narrative.ts'
 import { CARD_IDS, activeCards, deckSize, formation } from '../src/game/cards.ts'
-import { ENEMIES, FUSION_IDS, PATH, PATH_LEN, SLOTS, pointAt, TOWERS, TOWER_IDS, waveGroups } from '../src/game/content.ts'
+import { ENEMIES, FIELDS, FUSION_IDS, pointAt, TOWERS, TOWER_IDS, waveGroups } from '../src/game/content.ts'
 import { fmt } from '../src/game/format.ts'
 import * as sim from '../src/game/sim.ts'
 import { SKINS } from '../src/game/skins.ts'
@@ -39,14 +39,16 @@ test('narrative data is consistent and every voiced line has its audio file', ()
   for (const e of narrative.endings) assert.ok(narrative.dialogues[e.id], e.id)
 })
 
-test('build plots stay clear of the road and of each other', () => {
-  for (const [i, [x, y]] of SLOTS.entries()) {
-    for (let d = 0; d <= PATH_LEN; d += 5) {
-      const [px, py] = pointAt(d)
-      assert.ok(Math.hypot(px - x, py - y) > 50, `slot ${i} on the road`)
+test('build plots stay clear of the road and of each other, at every size of the map', () => {
+  assert.deepEqual(FIELDS.map((f) => f.slots.length), [26, 32, 38, 44])
+  for (const f of FIELDS)
+    for (const [i, [x, y]] of f.slots.entries()) {
+      for (let d = 0; d <= f.len; d += 5) {
+        const [px, py] = pointAt(f, d)
+        assert.ok(Math.hypot(px - x, py - y) > 50, `slot ${i} on the road`)
+      }
+      for (const [a, b] of f.slots.slice(i + 1)) assert.ok(Math.hypot(a - x, b - y) > 60, `slot ${i} overlaps`)
     }
-    for (const [a, b] of SLOTS.slice(i + 1)) assert.ok(Math.hypot(a - x, b - y) > 60, `slot ${i} overlaps`)
-  }
 })
 
 test('every ending is reachable through real decisions', () => {
@@ -61,16 +63,6 @@ test('every ending is reachable through real decisions', () => {
     for (const e of narrative.endings) if (endingReady(e, g.save)) reached.add(e.id)
   }
   assert.equal(reached.size, narrative.endings.length)
-})
-
-test('towers never sit on the road', () => {
-  for (const [x, y] of SLOTS)
-    PATH.slice(1).forEach((b, i) => {
-      const a = PATH[i]
-      const cx = Math.max(Math.min(a[0], b[0]), Math.min(Math.max(a[0], b[0]), x))
-      const cy = Math.max(Math.min(a[1], b[1]), Math.min(Math.max(a[1], b[1]), y))
-      assert.ok(Math.hypot(x - cx, y - cy) >= 45, `${x},${y}`)
-    })
 })
 
 test('nothing moves until the first tower, then waves clear and pay', () => {
@@ -320,6 +312,23 @@ test('astral upgrades that act outside the modifiers', () => {
   assert.equal(deckSize(s), 6)
   run(g, 1)
   assert.ok(Object.keys(s.guild).length > 0, 'the steward shops')
+})
+
+test('new land opens plots without moving whoever is on the road, and the deck grows to 15', () => {
+  const g = ascended({ legacy: 2 })
+  const s = g.save
+  Object.assign(s, { gold: 1e9, fragments: 1e9 })
+  assert.equal(sim.build(g, 26, 'archer'), false, 'not ours yet')
+  sim.spawn(g, 'raider', 1, 1, 700)
+  const [e] = g.enemies
+  const at = [e.x, e.y]
+  assert.ok(sim.buyAstral(g, 'estate'))
+  assert.deepEqual(pointAt(FIELDS[1], e.dist), at.map((v) => v))
+  assert.ok(sim.build(g, 26, 'archer'))
+  assert.equal(parseSave(JSON.parse(JSON.stringify(s))).towers.length, 1)
+  assert.equal(parseSave({ ...s, astral: {} }).towers.length, 0, 'no plot, no tower')
+  while (sim.buyAstral(g, 'deck'));
+  assert.equal(deckSize(s), 15)
 })
 
 test('every rebirth unlocks a skin, and locked ones cannot be worn', () => {

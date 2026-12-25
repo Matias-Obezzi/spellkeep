@@ -102,7 +102,7 @@
     outline-offset: 2px;
   }
   dialog {
-    @apply m-auto;
+    @apply m-auto select-none;
   }
 }
 /* Candy keys: lit from above, with a soft lip that sinks when pressed. */

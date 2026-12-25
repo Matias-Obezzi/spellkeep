@@ -38,11 +38,11 @@ function Mini({ id, on = false, onClick }: { id?: CardId; on?: boolean; onClick?
   )
 }
 
-/** Every space of the deck, on one line. */
+/** Every space of the deck, on one line or two. */
 function Spaces({ on, pick }: { on: (id: CardId) => boolean; pick: (id: CardId) => void }) {
   const size = deckSize(game.save)
   return (
-    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))` }}>
+    <div className={`grid ${size > 7 ? 'gap-1.5' : 'gap-2'}`} style={{ gridTemplateColumns: `repeat(${size > 7 ? Math.ceil(size / 2) : size}, minmax(0, 1fr))` }}>
       {Array.from({ length: size }, (_, i) => game.save.cards.deck[i]).map((x, i) => (
         <Mini key={x ?? i} id={x} on={x !== undefined && on(x)} onClick={() => pick(x)} />
       ))}

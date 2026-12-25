@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { playFx, setAudioPrefs, stopVoice } from './audio.ts'
+import { fieldOf } from './content.ts'
 import type { Renderer, View } from './render.ts'
 import { applyOffline, createGame, openOffer, say, step, toast, type Game } from './sim.ts'
 import { SAVE_KEY, newSave, parseSave, type Save } from './state.ts'
@@ -129,7 +130,7 @@ export function startLoop(renderer: Renderer): () => void {
         for (let i = 0; i < n; i++) step(game, total / n)
       }
     }
-    renderer.resize(dt, ui.view.selected)
+    renderer.resize(dt, ui.view.selected, fieldOf(game.save))
     renderer.consume(game)
     playFx(game.fx)
     game.fx.length = 0

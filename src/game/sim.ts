@@ -1,5 +1,5 @@
 import {
-  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, ENEMIES, FUSE_LEVEL, FUSION_IDS, GUILD, H, PATH_LEN, RELICS, SLOTS, TOWERS, W, enemyHp, fragmentsFor,
+  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, ENEMIES, FUSE_LEVEL, FUSION_IDS, GUILD, H, RELICS, SLOTS, TOWERS, W, enemyHp, fieldOf, fragmentsFor,
   nodeCost, pointAt, waveGold, waveGroups, type Attack, type AstralId, type Element, type EnemyId, type GuildId,
   type ModKey, type TowerId,
 } from './content.ts'
@@ -222,7 +222,7 @@ const buildFx = (g: Game, slot: number) => emit(g, { k: 'build', x: SLOTS[slot][
 
 export function build(g: Game, slot: number, type: TowerId) {
   const cost = buildCost(g.save, type, getMods(g))
-  if (!SLOTS[slot] || towerAt(g.save, slot) || !isUnlocked(g.save, type) || !pay(g, cost)) return false
+  if (!fieldOf(g.save).slots[slot] || towerAt(g.save, slot) || !isUnlocked(g.save, type) || !pay(g, cost)) return false
   reforming(g, slot, () => place(g, slot, type, cost))
   return true
 }
@@ -422,8 +422,11 @@ export function buyAstral(g: Game, id: AstralId) {
   const level = g.save.astral[id] ?? 0
   const cost = nodeCost(n, level)
   if (level >= n.max || (n.needs && (g.save.astral[n.needs[0]] ?? 0) < n.needs[1]) || g.save.fragments < cost) return false
+  const before = fieldOf(g.save).len
   g.save.fragments -= cost
   g.save.astral[id] = level + 1
+  // New land goes before the old entrance: whoever is on the road keeps their place.
+  for (const e of g.enemies) e.dist += fieldOf(g.save).len - before
   if (n.mod === 'lives') g.save.lives += n.per
   // The first plan comes with the defense that earned it.
   if (id === 'blueprint' && !g.save.plans[0].length) g.save.plans[0] = g.save.lastBoard
@@ -664,7 +667,7 @@ function bountyAt(s: Save, e: Enemy, m: Mods) {
 export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist = 0) {
   const def = ENEMIES[type]
   const hp = enemyHp(wave) * def.hp
-  const [x, y] = pointAt(dist)
+  const [x, y] = pointAt(fieldOf(g.save), dist)
   g.enemies.push({
     type, wave, hp, maxHp: hp, armor: def.armor, gold, dist, lane: type === 'boss' ? 0 : (g.rng() - 0.5) * 18, x, y,
     slow: 0, slowT: 0, bleed: 0, bleedT: 0, burn: 0, burnT: 0, flash: 0, shield: def.shield ?? 0, blinkIn: def.blink ?? 0, pushed: 0,
@@ -792,7 +795,7 @@ function fire(g: Game, t: Tower, a: Attack, m: Mods) {
       const spread = i >= targets.length ? 45 : 0
       const d = Math.hypot(e.x - x, e.y - y)
       const dur = a.kind === 'lob' ? 0.35 + d / 420 + i * 0.12 : d / 520
-      const [px, py] = a.kind === 'lob' ? pointAt(e.dist + enemySpeed(e) * dur) : [e.x, e.y]
+      const [px, py] = a.kind === 'lob' ? pointAt(fieldOf(g.save), e.dist + enemySpeed(e) * dur) : [e.x, e.y]
       g.shots.push({
         from: t.type, atk: a, target: a.kind === 'shot' ? e : null, x, y: y - 22, sx: x, sy: y - 22,
         tx: px + (g.rng() - 0.5) * spread, ty: py + (g.rng() - 0.5) * spread, t: 0, dur,
@@ -817,6 +820,7 @@ export function step(g: Game, dt: number) {
   if (g.decision || g.ending) return
   const s = g.save
   const m = getMods(g)
+  const field = fieldOf(s)
   g.clock += dt
   s.stats.playTime += dt
   for (const k of Object.keys(g.buffs) as BuffId[]) g.buffs[k] = Math.max(0, g.buffs[k] - dt)
@@ -835,7 +839,7 @@ export function step(g: Game, dt: number) {
       e.dist += 70
     }
     if (def.heal) for (const n of g.enemies) if (n !== e && inRange(n, e.x, e.y, 75)) n.hp = Math.min(n.maxHp, n.hp + n.maxHp * def.heal * dt)
-    const [x, y] = pointAt(e.dist)
+    const [x, y] = pointAt(field, e.dist)
     e.x = x + e.lane
     e.y = y + e.lane
     e.flash -= dt
@@ -847,7 +851,7 @@ export function step(g: Game, dt: number) {
       e.hp -= dot * dt
       if (e.hp <= 0) kill(g, e, m)
     }
-    if (e.dist >= PATH_LEN && e.hp > 0) {
+    if (e.dist >= field.len && e.hp > 0) {
       e.hp = 0
       s.lives -= def.leak ?? 1
       emit(g, { k: 'leak' })

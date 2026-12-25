@@ -1,4 +1,4 @@
-import { ASTRAL, FUSION_IDS, GUILD, PLAN_SLOTS, RELICS, SLOTS, TOWERS, type AstralId, type GuildId, type RelicId, type TowerId } from './content.ts'
+import { ASTRAL, FUSION_IDS, GUILD, PLAN_SLOTS, RELICS, TOWERS, fieldOf, type AstralId, type GuildId, type RelicId, type TowerId } from './content.ts'
 import { CARD_EVERY, CARD_IDS, deckSize, type CardId } from './cards.ts'
 import { SKIN_IDS, type SkinId } from './skins.ts'
 import { narrative, type Doctrine } from '../data/narrative.ts'
@@ -129,12 +129,14 @@ export function parseSave(data: unknown): Save {
     ) as T
   }
   const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+  const astral = levels(s.astral, ASTRAL)
+  const plots = fieldOf({ astral }).slots.length
   /** Real towers on real plots, one per plot, next to the raw entry they came from. */
   const board = (v: unknown) => {
     const slots = new Set<number>()
     return list(v).map(obj).flatMap((raw): { raw: typeof raw; at: Planned }[] => {
       const slot = int(raw.slot, -1, -1)
-      if (typeof raw.type !== 'string' || !Object.hasOwn(TOWERS, raw.type) || slot < 0 || slot >= SLOTS.length || slots.has(slot)) return []
+      if (typeof raw.type !== 'string' || !Object.hasOwn(TOWERS, raw.type) || slot < 0 || slot >= plots || slots.has(slot)) return []
       slots.add(slot)
       return [{ raw, at: { type: raw.type as TowerId, slot, branch: raw.branch === 0 || raw.branch === 1 ? raw.branch : null } }]
     })
@@ -143,7 +145,6 @@ export function parseSave(data: unknown): Save {
   const towers = board(s.towers).map(({ raw, at }): Tower => ({
     ...at, level: int(raw.level, 1, 1, 5000), spent: num(raw.spent, 0), ...(raw.standIn === true && { standIn: true }),
   }))
-  const astral = levels(s.astral, ASTRAL)
   const prestige = int(s.prestige, 0)
   const ngPlus = int(s.ngPlus, 0, 0, 100)
   const rebirths = int(s.rebirths, prestige + ngPlus)

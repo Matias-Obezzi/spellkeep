@@ -1,5 +1,5 @@
 // Procedural drawings shared by the battlefield and the UI icons. The only state is the skin in use.
-import { ENEMIES, H, PATH, SLOTS, W, type Element, type EnemyId, type TowerId } from './content.ts'
+import { ENEMIES, FIELDS, H, SLOTS, W, type Element, type EnemyId, type Field, type TowerId } from './content.ts'
 import type { Enemy } from './sim.ts'
 import { SKINS, type Land, type SkinId } from './skins.ts'
 
@@ -736,6 +736,7 @@ export function drawEnemy(c: Ctx, e: Enemy, t: number, facing: number) {
 export interface Scene {
   act: number
   skin: SkinId
+  field: Field
   flags: string[]
   hurt: boolean
 }
@@ -760,9 +761,9 @@ function landOf({ act, skin }: Scene): Land {
   }
 }
 
-const distToRoad = (x: number, y: number) =>
-  Math.min(...PATH.slice(1).map((b, i) => {
-    const a = PATH[i]
+const roadDistance = ({ path }: Field, x: number, y: number) =>
+  Math.min(...path.slice(1).map((b, i) => {
+    const a = path[i]
     const cx = Math.max(Math.min(a[0], b[0]), Math.min(Math.max(a[0], b[0]), x))
     const cy = Math.max(Math.min(a[1], b[1]), Math.min(Math.max(a[1], b[1]), y))
     return Math.hypot(x - cx, y - cy)
@@ -792,6 +793,8 @@ export interface Bounds { x0: number; y0: number; x1: number; y1: number }
 /** Paints the battlefield plus as much countryside as the screen shows around it. */
 export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
   const p = landOf(scene)
+  const { path, slots } = scene.field
+  const distToRoad = (x: number, y: number) => roadDistance(scene.field, x, y)
   const stone = SKINS[scene.skin].towers?.stone
   const has = (f: string) => scene.flags.includes(f)
   let seed = 42
@@ -825,7 +828,7 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
   })
 
   // Road, prolonged to the edge of the screen
-  const road = [PATH[0][0], b.y0 - 60, ...PATH.flat()]
+  const road = [path[0][0], b.y0 - 60, ...path.flat()]
   c.lineJoin = c.lineCap = 'round'
   for (const [color, w] of [[p.shade + '30', 64], [p.edge, 54], [p.road, 45], ['#ffffff24', 26]] as const) line(c, color, w, ...road)
   scatter(15, 3, (x, y) => {
@@ -840,7 +843,7 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
   // Corruption: cracks in Act II, open rifts in Act III.
   if (scene.act > 1)
     scatter(scene.act === 2 ? 210 : 140, 4, (x, y) => {
-      if (distToRoad(x, y) < 40 || SLOTS.some((q) => Math.hypot(q[0] - x - 25, q[1] - y) < 48)) return
+      if (distToRoad(x, y) < 40 || slots.some((q) => Math.hypot(q[0] - x - 25, q[1] - y) < 48)) return
       const pts = [x, y]
       for (let k = 0; k < 5; k++) pts.push((x += 6 + rnd() * 10), (y += (rnd() - 0.5) * 20))
       line(c, '#120a1c', scene.act * 2.5, ...pts)
@@ -850,11 +853,11 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
 
   // Trees, away from the road, the build plots and the buildings. Denser outside the battlefield.
   scatter(46, 5, (x, y) => {
-    const out = x < -10 || x > W + 10 || y < -20 || y > H + 20
+    const out = x < -10 || x > W + 10 || y < scene.field.top - 6 || y > H + 20
     const s = 0.8 + rnd() * 0.6
     if (rnd() > (out ? 0.8 : 0.45)) return
-    if (Math.abs(x - PATH[0][0]) < 48 && y < 110) return
-    if (distToRoad(x, y) < 46 || SLOTS.some((q) => Math.abs(q[0] - x) < 42 && y > q[1] - 58 && y < q[1] + 52)) return
+    if (Math.abs(x - path[0][0]) < 48 && y < path[1][1]) return
+    if (distToRoad(x, y) < 46 || slots.some((q) => Math.abs(q[0] - x) < 42 && y > q[1] - 58 && y < q[1] + 52)) return
     if ((x > 30 && x < 335 && y > -20 && y < 95) || (x > 385 && x < 605 && y > 520 && y < 775)) return
     disc(c, p.shade + '40', x + 3, y + 2, 15 * s, 6 * s)
     box(c, p.trunk, x - 2.2 * s, y - 12 * s, 4.4 * s, 14 * s, 1)
@@ -942,7 +945,7 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
   }
   c.restore()
 
-  for (const [x, y] of SLOTS) {
+  for (const [x, y] of slots) {
     disc(c, '#0003', x, y + 6, 30, 14)
     disc(c, stone?.[0] ?? (scene.act === 3 ? '#5b5380' : '#8a7a5e'), x, y + 4, 28, 13)
     disc(c, stone?.[1] ?? (scene.act === 3 ? '#746ba0' : '#a89676'), x, y + 2, 24, 10.5)
@@ -970,7 +973,7 @@ export function skinPreview(skin: SkinId): string {
     const b = { x0: 78, y0: 95, x1: 398, y1: 275 }
     c.scale(1.5, 1.5)
     c.translate(-b.x0, -b.y0)
-    drawScene(c, { act: 1, skin, flags: [], hurt: false }, b)
+    drawScene(c, { act: 1, skin, field: FIELDS[0], flags: [], hurt: false }, b)
     const before = worn
     worn = skin
     for (const [i, type] of (['ballista', 'archer', 'banner'] as const).entries()) {

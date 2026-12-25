@@ -4,8 +4,8 @@ import { skinPreview, towerIcon } from '../game/art.ts'
 import { setAudioPrefs } from '../game/audio.ts'
 import { formation, playHand, rowOf, rowTypes } from '../game/cards.ts'
 import {
-  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, FUSE_LEVEL, GUILD, H, PATH, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, W, actOf, nodeCost,
-  type Attack, type Node,
+  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, FUSE_LEVEL, GUILD, H, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, W, actOf, fieldOf, nodeCost,
+  type Attack, type Field, type Node,
 } from '../game/content.ts'
 import { fmt, fmtTime } from '../game/format.ts'
 import { act, game, replaceSave, ui } from '../game/loop.ts'
@@ -426,10 +426,10 @@ function Toggle({ label, hint, on, disabled = false, set }: { label: string; hin
   )
 }
 /** A saved defense over the outline of the road. */
-const PlanMap = ({ plan }: { plan: Planned[] }) => (
-  <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true" className="w-full rounded-xl bg-line/60">
-    <polyline points={PATH.join(' ')} fill="none" stroke="var(--rule)" strokeWidth="34" strokeLinejoin="round" strokeLinecap="round" opacity="0.5" />
-    {SLOTS.map(([x, y]) => <ellipse key={`${x},${y}`} cx={x} cy={y + 4} rx="26" ry="12" fill="var(--rule)" opacity="0.7" />)}
+const PlanMap = ({ plan, field = fieldOf(game.save) }: { plan: Planned[]; field?: Field }) => (
+  <svg viewBox={`0 ${field.top} ${W} ${H - field.top}`} aria-hidden="true" className="w-full rounded-xl bg-line/60">
+    <polyline points={field.path.join(' ')} fill="none" stroke="var(--rule)" strokeWidth="34" strokeLinejoin="round" strokeLinecap="round" opacity="0.5" />
+    {field.slots.map(([x, y]) => <ellipse key={`${x},${y}`} cx={x} cy={y + 4} rx="26" ry="12" fill="var(--rule)" opacity="0.7" />)}
     {plan.map((p) => <image key={p.slot} href={towerIcon(p.type, p.branch)} x={SLOTS[p.slot][0] - 55} y={SLOTS[p.slot][1] - 82} width="110" height="110" />)}
   </svg>
 )

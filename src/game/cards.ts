@@ -89,7 +89,7 @@ const DEFS = {
   drum: { name: 'Tambor de guerra', desc: 'Fuerza +0.5', rarity: 'common', face: 'drum', play: (h) => void (h.power += 0.5) },
   string: { name: 'Cuerda tensa', desc: 'Arqueros, ballestas y sus fusiones: fuerza +1', rarity: 'common', face: 'archer', play: only(['archer', 'ballista', 'watch', 'flame', 'glacier'], (h) => void (h.power += 1)) },
   quarry: { name: 'Cantera propia', desc: 'Catapultas, cañones, morteros y sus fusiones: fuerza +1', rarity: 'common', face: 'catapult', play: only(['catapult', 'cannon', 'mortar', 'mines', 'colossus'], (h) => void (h.power += 1)) },
-  gate: { name: 'Última línea', desc: 'Las tres filas junto al castillo: fuerza +0.8', rarity: 'common', face: 'wall', play: (h) => void (rowOf(h.t.slot) >= 3 && (h.power += 0.8)) },
+  gate: { name: 'Última línea', desc: 'Las tres filas junto al castillo: fuerza +0.8', rarity: 'common', face: 'wall', play: (h) => void (SLOTS[h.t.slot][1] > 480 && (h.power += 0.8)) },
   twins: { name: 'Pareja real', desc: 'Filas con torres repetidas: fuerza +0.7', rarity: 'common', face: 'twins', play: (h) => void (rowTypes(h.m.save, rowOf(h.t.slot)).filter((x, i, all) => all.indexOf(x) !== i).length && (h.power += 0.7)) },
   clover: { name: 'Trébol', desc: '+15% de crítico', rarity: 'common', face: 'clover', mods: (m) => void (m.crit += 0.15) },
   loot: { name: 'Botín', desc: '+40% de oro', rarity: 'common', face: 'coin', mods: (m) => void (m.gold *= 1.4) },
@@ -111,7 +111,7 @@ const DEFS = {
   blast: { name: 'Reacción en cadena', desc: 'Al morir, cada enemigo estalla y quita 15% de vida alrededor', rarity: 'legend', face: 'bomb', needs: boss(30), mods: rule('blast') },
   glass: { name: 'Corazón de cristal', desc: 'Fuerza ×3. La muralla queda en 5', rarity: 'legend', face: 'shard', needs: boss(20), mods: (m) => void (m.lives = -999), play: (h) => void (h.power *= 3) },
   rows: { name: 'Mariscal', desc: 'El bono de las formaciones vale el doble', rarity: 'legend', face: 'cards', needs: ascend(1), mods: (m) => void (m.rows = m.rows.map((r) => ({ ...r, power: 1 + (r.power - 1) * 2 }))) },
-  crown: { name: 'Corona vacía', desc: 'Fuerza ×1, más 0.7 por cada espacio libre del mazo', rarity: 'legend', face: 'crown', needs: ascend(1), play: (h) => void (h.power *= 1 + 0.7 * (deckSize(h.m.save) - h.m.save.cards.deck.length)) },
+  crown: { name: 'Corona vacía', desc: 'Fuerza ×1, más 0.7 por cada espacio libre del mazo (hasta 6)', rarity: 'legend', face: 'crown', needs: ascend(1), play: (h) => void (h.power *= 1 + 0.7 * Math.min(6, deckSize(h.m.save) - h.m.save.cards.deck.length)) },
   perfect: { name: 'Tormenta perfecta', desc: 'Super\u00adconductor y choque térmico hacen el triple', rarity: 'legend', face: 'storm', needs: ending, mods: rule('synergy') },
 } satisfies Record<string, CardDef>
 

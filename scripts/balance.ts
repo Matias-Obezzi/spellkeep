@@ -1,6 +1,6 @@
 // Headless greedy player: prints the pace of a career. Usage: npm run balance [prestiges]
 import { CARDS, deckSize, type CardId } from '../src/game/cards.ts'
-import { ASTRAL, GUILD, SHOP_IDS, SLOTS, TOWERS, nodeCost, type TowerId } from '../src/game/content.ts'
+import { ASTRAL, GUILD, SHOP_IDS, TOWERS, fieldOf, nodeCost, type TowerId } from '../src/game/content.ts'
 import * as sim from '../src/game/sim.ts'
 import type { Tower } from '../src/game/state.ts'
 
@@ -31,7 +31,7 @@ function shop() {
     const total = strength()
     const picks: { v: number; cost: number; go: () => unknown }[] = []
     // One candidate plot per row: which row matters for formations.
-    const free = SLOTS.map((p, i) => ({ i, y: p[1] })).filter((x) => !sim.towerAt(s, x.i))
+    const free = fieldOf(s).slots.map((p, i) => ({ i, y: p[1] })).filter((x) => !sim.towerAt(s, x.i))
     const plots = free.filter((x, k) => free.findIndex((z) => z.y === x.y) === k)
     for (const type of SHOP_IDS.filter((t) => sim.isUnlocked(s, t))) {
       const cost = sim.buildCost(s, type, m)
@@ -111,7 +111,7 @@ while (s.prestige < target && t < 3600 * 40) {
   if (gain && t - bestAt > 360) {
     console.log(`== asciende desde ${s.runMaxWave} con ${gain} fragmentos tras ${((t - runStart) / 60).toFixed(0)} min a x1`)
     sim.prestige(g)
-    const wanted = ASTRAL.filter((n) => ['might', 'fortune', 'haste', 'legacy'].includes(n.id))
+    const wanted = ASTRAL.filter((n) => ['might', 'fortune', 'haste', 'legacy', 'deck', 'estate'].includes(n.id))
     for (let k = 0; k < 80; k++) sim.buyAstral(g, wanted[k % wanted.length].id)
     runStart = bestAt = t
     best = 0

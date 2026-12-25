@@ -232,6 +232,7 @@ export const BRANCH_LEVEL = 10
 export const PRESTIGE_WAVE = 50
 export const AUTO_WAVE_AT = 20
 export const PLAN_SLOTS = 3
+const ESTATES = 3
 export const actOf = (wave: number) => (wave < 15 ? 1 : wave < 35 ? 2 : 3)
 
 export type EnemyId = 'raider' | 'runner' | 'wolf' | 'brute' | 'knight' | 'wraith' | 'golem' | 'riftling' | 'boss'
@@ -325,7 +326,7 @@ export const GUILD: Node<GuildId>[] = [
 ]
 
 export type AstralId = 'might' | 'haste' | 'fortune' | 'legacy' | 'gleaner' | 'architect' | 'dream' | 'echo' | 'catalyst'
-  | 'edge' | 'hunter' | 'geometry' | 'stars' | 'blueprint' | 'steward' | 'foundations' | 'alloy' | 'vanguard' | 'bulwark' | 'deck'
+  | 'edge' | 'hunter' | 'geometry' | 'stars' | 'blueprint' | 'steward' | 'foundations' | 'alloy' | 'vanguard' | 'bulwark' | 'deck' | 'estate'
 /** Paid in Astral Fragments, permanent. */
 export const ASTRAL: Node<AstralId>[] = [
   { id: 'might', name: 'Furia estelar', desc: '+40% de daño', mod: 'dmg', per: 0.4, cost: 1, growth: 1.45, max: 50 },
@@ -339,7 +340,8 @@ export const ASTRAL: Node<AstralId>[] = [
   { id: 'legacy', name: 'Herencia', desc: '+400 de oro inicial', mod: 'startGold', per: 400, cost: 2, growth: 1.6, max: 20 },
   { id: 'vanguard', name: 'Vanguardia', desc: 'Al ascender empiezas 5 oleadas más adelante, con su oro y su carta', per: 5, cost: 5, growth: 2, max: 4, needs: ['legacy', 1] },
   { id: 'bulwark', name: 'Muralla eterna', desc: '+4 de muralla', mod: 'lives', per: 4, cost: 2, growth: 1.6, max: 10, needs: ['legacy', 1] },
-  { id: 'deck', name: 'Baraja ancha', desc: '+1 espacio en el mazo', per: 1, cost: 12, growth: 3, max: 2, needs: ['legacy', 2] },
+  { id: 'deck', name: 'Baraja ancha', desc: '+1 espacio en el mazo, hasta 15', per: 1, cost: 12, growth: 1.5, max: 10, needs: ['legacy', 2] },
+  { id: 'estate', name: 'Tierras nuevas', desc: 'Agranda la parcela: 6 solares más y un tramo extra de camino', per: 1, cost: 15, growth: 3, max: ESTATES, needs: ['legacy', 1] },
   { id: 'edge', name: 'Filo estelar', desc: '+4% de crítico', mod: 'crit', per: 0.04, cost: 3, growth: 1.7, max: 10, needs: ['might', 2] },
   { id: 'hunter', name: 'Cazajefes', desc: '+35% de daño a jefes', mod: 'boss', per: 0.35, cost: 2, growth: 1.6, max: 15, needs: ['might', 1] },
   { id: 'geometry', name: 'Geometría sagrada', desc: '+10% al bono de las formaciones', per: 0.1, cost: 5, growth: 1.7, max: 10, needs: ['might', 3] },
@@ -368,28 +370,50 @@ export const nodeCost = (n: Node, level: number) => Math.ceil(n.cost * Math.pow(
 // --- Map: portrait, so a phone shows all of it with thumb-sized plots ---
 export const W = 600
 export const H = 760
-export const PATH: [number, number][] = [
-  [510, -80], [510, 110], [90, 110], [90, 270], [510, 270], [510, 430], [90, 430], [90, 640], [450, 640],
+const BASE_PATH: [number, number][] = [
+  [510, 110], [90, 110], [90, 270], [510, 270], [510, 430], [90, 430], [90, 640], [450, 640],
 ]
-export const SLOTS: [number, number][] = [
+const BASE_SLOTS: [number, number][] = [
   [355, 40], [430, 40],
   [170, 190], [245, 190], [320, 190], [395, 190], [470, 190], [545, 190],
   [55, 350], [130, 350], [205, 350], [280, 350], [355, 350], [430, 350],
   [170, 502], [245, 502], [320, 502], [395, 502], [207, 568], [282, 568], [357, 568],
   [55, 714], [130, 714], [205, 714], [280, 714], [355, 714],
 ]
-const segs = PATH.slice(1).map((b, i) => {
-  const a = PATH[i]
-  return { a, b, len: Math.hypot(b[0] - a[0], b[1] - a[1]) }
-})
-export const PATH_LEN = segs.reduce((s, x) => s + x.len, 0)
-export function pointAt(dist: number): [number, number] {
-  for (const s of segs) {
-    if (dist <= s.len) {
-      const t = Math.max(0, dist) / s.len
-      return [s.a[0] + (s.b[0] - s.a[0]) * t, s.a[1] + (s.b[1] - s.a[1]) * t]
-    }
-    dist -= s.len
+/** Each estate adds, on top of the map, one more stretch of road from side to side and a row of plots above it. */
+const roadY = (estate: number) => 110 - 160 * estate
+const estateRow = (estate: number) => [0, 1, 2, 3, 4, 5].map((i): [number, number] => [(estate % 2 ? 170 : 55) + i * 75, roadY(estate) - 80])
+/** Every plot there can be. Saves refer to them by index, so new ones go last. */
+export const SLOTS = [...BASE_SLOTS, ...Array.from({ length: ESTATES }, (_, i) => estateRow(i + 1)).flat()]
+
+export interface Field {
+  path: [number, number][]
+  len: number
+  slots: [number, number][]
+  /** Highest point worth showing. */
+  top: number
+}
+export const FIELDS = Array.from({ length: ESTATES + 1 }, (_, estates): Field => {
+  const path = [...BASE_PATH]
+  for (let i = 1; i <= estates; i++) path.unshift(...(i % 2 ? [90, 510] : [510, 90]).map((x): [number, number] => [x, roadY(i)]))
+  path.unshift([path[0][0], roadY(estates) - 190])
+  return {
+    path,
+    len: path.slice(1).reduce((n, b, i) => n + Math.hypot(b[0] - path[i][0], b[1] - path[i][1]), 0),
+    slots: SLOTS.slice(0, BASE_SLOTS.length + estates * 6),
+    top: estates ? roadY(estates) - 150 : -14,
   }
-  return PATH[PATH.length - 1]
+})
+export const fieldOf = (s: { astral: Partial<Record<AstralId, number>> }) => FIELDS[s.astral.estate ?? 0]
+export function pointAt({ path }: Field, dist: number): [number, number] {
+  for (let i = 1; i < path.length; i++) {
+    const [a, b] = [path[i - 1], path[i]]
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (dist <= len) {
+      const t = Math.max(0, dist) / len
+      return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+    }
+    dist -= len
+  }
+  return path[path.length - 1]
 }
