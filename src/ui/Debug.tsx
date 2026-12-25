@@ -38,6 +38,7 @@ export function DebugPanel() {
         <Btn label="+100 ✦" run={() => (game.save.fragments += 100)} />
         <Btn label="Carta" run={() => game.save.cards.pending++} />
         <Btn label="Visita" run={() => (game.save.event = { id: drawEvent(game.save, Math.random, game.save.lastEvent ?? undefined), left: 3 })} />
+        <Btn label="Intentos" run={() => (game.save.sieges.used = 0)} />
         <Btn label="Equipo" run={() => sim.foundGear(game)} />
         <Btn label="Meteorito" run={() => (game.goldenIn = 0)} />
         <Btn label="Brecha" run={() => (game.save.lives = 0)} />

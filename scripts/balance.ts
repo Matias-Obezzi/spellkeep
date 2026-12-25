@@ -1,17 +1,19 @@
-// Headless greedy player: prints the pace of a career. Usage: npm run balance [prestiges] [map], or: npm run balance daily [date]
+// Headless greedy player: prints the pace of a career. Usage: npm run balance [prestiges] [map], or: npm run balance daily [date], or: npm run balance siege [week]
 import { CARDS, deckSize, rowOf, type CardId } from '../src/game/cards.ts'
 import { ASTRAL, GUILD, MAP_IDS, SHOP_IDS, TOWERS, fieldOf, nodeCost, type TowerId } from '../src/game/content.ts'
 import { newDaily } from '../src/game/daily.ts'
+import { newSiege, siegePrize } from '../src/game/siege.ts'
 import * as sim from '../src/game/sim.ts'
 import { newSave, type Tower } from '../src/game/state.ts'
 
 let seed = 7
 const rng = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32
 const daily = process.argv[2] === 'daily' ? (process.argv[3] ?? '2026-12-25') : null
-const g = sim.createGame(daily ? newDaily(daily, newSave()) : undefined, rng)
+const week = process.argv[2] === 'siege' ? (process.argv[3] ?? '2026-W52') : null
+const g = sim.createGame(week ? newSiege(week, newSave()) : daily ? newDaily(daily, newSave()) : undefined, rng)
 const s = g.save
-const target = daily ? 1 : Number(process.argv[2] ?? 3)
-if (!daily) s.map = MAP_IDS.find((id) => id === process.argv[3]) ?? s.map
+const target = daily || week ? 1 : Number(process.argv[2] ?? 3)
+if (!daily && !week) s.map = MAP_IDS.find((id) => id === process.argv[3]) ?? s.map
 
 const dps = (a: ReturnType<typeof sim.towerStats>) =>
   a.dmg * a.rate * (1 + a.crit) * (1 + a.bleed + a.burn) * (a.range / 150) *
@@ -102,7 +104,9 @@ while (!g.over && s.prestige < target && t < 3600 * 40) {
   shop()
   if (s.event) sim.takeDeal(g, sim.deals(g).findIndex((d) => d.ok))
   if (!g.fighting) sim.callWave(g)
-  const lead = g.enemies[0]
+  const titan = g.enemies.find((e) => e.parts)
+  if (titan) g.focus = (['shield', 'legs', 'horn'] as const).find((p) => titan.parts![p] > 0) ?? null
+  const lead = titan ?? g.enemies[0]
   if (lead) {
     if (lead.type === 'boss' || g.enemies.length > 5) sim.cast(g, 'fury', lead.x, lead.y)
     if (lead.dist > fieldOf(s).len * 0.5) sim.cast(g, 'frost')
@@ -128,4 +132,5 @@ while (!g.over && s.prestige < target && t < 3600 * 40) {
   }
 }
 if (daily) console.log(`reto ${daily}, ${s.map}, ${s.challenge}: oleada ${s.runMaxWave} en ${(t / 60).toFixed(1)} min a x1`)
+else if (week) console.log(`asedio ${week}, ${s.map}: puntaje ${s.run.score}, ${siegePrize(s.run.score)} fragmentos, en ${(t / 60).toFixed(1)} min a x1`)
 else console.log('maestría', JSON.stringify(s.mastery)), console.log(`fin: ${s.prestige} ascensiones, ${(t / 3600).toFixed(1)} h simuladas a x1`)

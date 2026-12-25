@@ -5,14 +5,15 @@ import { setAudioPrefs, unlockAudio } from '../game/audio.ts'
 import { CARD_IDS } from '../game/cards.ts'
 import { ASTRAL, ENEMIES, GUILD, HEROES, TOWERS, TOWER_IDS, actOf, bossName, bossPower, fieldOf, nodeCost, SLOTS, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
-import { act, enterDaily, game, hasProgress, leaveDaily, noView, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
+import { act, enterDaily, game, hasProgress, leaveSide, noView, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
 import * as sim from '../game/sim.ts'
 import { isReady } from '../game/goals.ts'
 import { OPENS, isOpen, learn, lessonOf, type Part } from '../game/guide.ts'
+import { PARTS, PART_HP, PART_IDS, PHASE_STEP, isSiege, phaseOf, powerWave, siegeRules, type PartId } from '../game/siege.ts'
 import { SKIN_IDS } from '../game/skins.ts'
 import { DEBUG, type Tower } from '../game/state.ts'
-import { DailyOverModal, DailyPanel } from './Daily.tsx'
+import { SideOverModal, SidePanel } from './Daily.tsx'
 import { DeckButton, DeckPanel, OfferModal } from './Cards.tsx'
 import { DebugPanel } from './Debug.tsx'
 import { Dialogue } from './Dialogue.tsx'
@@ -28,7 +29,7 @@ const PANELS = {
   prestige: { title: 'Astral', Panel: PrestigePanel },
   stats: { title: 'Tu partida', Panel: StatsPanel },
   deck: { title: 'Mazo', Panel: DeckPanel },
-  daily: { title: 'Reto del día', Panel: DailyPanel },
+  daily: { title: 'Reto del día', Panel: SidePanel },
 }
 type Tab = keyof typeof PANELS
 
@@ -75,6 +76,7 @@ export function App() {
   const s = game.save
   const { view } = ui
   const { slots } = fieldOf(s)
+  const siege = isSiege(s)
 
   useEffect(() => {
     renderer.current = new Renderer(canvas.current!, () => {
@@ -97,10 +99,10 @@ export function App() {
     refresh()
   }
   const leave = () => setAsk({
-    title: '¿Volver a tu partida?', body: 'El reto queda guardado como está y puedes seguirlo hasta que termine el día.', yes: 'Volver',
+    title: '¿Volver a tu partida?', body: siege ? 'El asedio queda guardado en esta fase y puedes seguirlo hasta el domingo. No gasta otro intento.' : 'El reto queda guardado como está y puedes seguirlo hasta que termine el día.', yes: 'Volver',
     onYes: () => {
       close()
-      leaveDaily()
+      leaveSide()
     },
   })
   /** Casts at once, or waits for a target. A second press on the same spell cancels. */
@@ -163,6 +165,7 @@ export function App() {
 
   const lives = sim.maxLives(sim.getMods(game))
   const boss = game.enemies.find((e) => e.type === 'boss')
+  const bossTitle = boss && (siege ? `${siegeRules(s.daily!).titan.name.split(',')[0]}, fase ${phaseOf(boss.wave)}` : bossName(boss.wave))
   const buffs = ([['dmg', 'Daño ×2'], ['gold', 'Oro ×2'], ['haste', 'Frenesí']] as const).filter(([k]) => game.buffs[k] > 0)
   // Each kind of run has its own panels: going in or out of the daily one closes whatever was open.
   const [run, setRun] = useState(s.daily)
@@ -266,14 +269,14 @@ export function App() {
         {/* Everything that hangs under the HUD. */}
         <div className={`pointer-events-none absolute inset-x-3 top-[calc(3.9rem+env(safe-area-inset-top))] z-10 flex flex-col items-center gap-2 wide:left-25 ${open ? 'wide:right-[calc(min(23rem,46vw)+0.75rem)]' : ''}`}>
           {boss && (
-            <div role="img" aria-label={`Vida de ${bossName(boss.wave)}`} className="w-full max-w-sm text-center">
-              <p className="outlined font-display text-xl leading-none">{bossName(boss.wave)}</p>
+            <div role="img" aria-label={`Vida de ${bossTitle}`} className="w-full max-w-sm text-center">
+              <p className="outlined font-display text-xl leading-none">{bossTitle}</p>
               <div className="mt-1 h-4 overflow-hidden rounded-full bg-line/70">
                 <div className="h-full rounded-full bg-linear-to-b from-[#ff9a5c] to-[#ff2f5b] transition-[width] duration-150" style={{ width: `${Math.max(0, boss.hp / boss.maxHp) * 100}%` }} />
               </div>
               {boss.windup > 0 && (
                 <p className="pill mt-2 inline-flex min-h-8 animate-rise bg-[#d92e4a] text-base text-white">
-                  Prepara {bossPower(boss.wave).warn}{SPELL_IDS.some((id) => id !== 'fury' && sim.canCast(game, id)) && '. ¡Lánzale un hechizo!'}
+                  Prepara {bossPower(siege ? powerWave(boss.wave) : boss.wave).warn}{SPELL_IDS.some((id) => id !== 'fury' && sim.canCast(game, id)) && '. ¡Lánzale un hechizo!'}
                 </p>
               )}
             </div>
@@ -303,7 +306,7 @@ export function App() {
                 {lesson.text}
                 <button aria-label="Entendido" className="grid size-11 shrink-0 place-items-center" onClick={act(() => learn(s, ui.lesson!))}><Icon name="close" className="size-3.5" /></button>
               </p>
-            ) : <Scouts />}
+            ) : boss?.parts ? <Parts parts={boss.parts} max={boss.maxHp * PART_HP} /> : <Scouts />}
             <span className="flex-1" />
             {!view.placing && <Spells lit={lesson?.at === 'spell'} onCast={castSpell} />}
             {!hint && (
@@ -335,7 +338,7 @@ export function App() {
                 onPointerUp={(e) => e.clientY - swipe.current > 32 && close()}
               >
                 <h2 className="flex-1 font-display text-2xl leading-none">
-                  {tower ? towerName(tower) : PANELS[tab].title}
+                  {tower ? towerName(tower) : tab === 'daily' && siege ? 'Asedio de la semana' : PANELS[tab].title}
                 </h2>
                 {tower && <span className="rounded-lg bg-line px-2 py-1 font-extrabold text-gold">Nv. {tower.level}</span>}
                 <button className="-mr-2 grid size-11 place-items-center text-soft" aria-label="Cerrar" onClick={close}><Icon name="close" /></button>
@@ -360,7 +363,7 @@ export function App() {
             <WaveButton />
             {s.daily ? (
               <>
-                {dockItem({ id: 'daily', icon: 'flag', label: 'Reto' })}
+                {dockItem({ id: 'daily', icon: siege ? 'skull' : 'flag', label: siege ? 'Asedio' : 'Reto' })}
                 {dockTab({ icon: 'close', label: 'Salir', news: false, on: false, lit: false, wait: 0, onClick: leave })}
               </>
             ) : (
@@ -388,7 +391,7 @@ export function App() {
       {ui.playing && game.decision && !game.summary && <DecisionModal key={game.decision.id} />}
       {ui.picking && !game.decision && !game.ending && !ui.offline && <OfferModal />}
       {ui.visiting && !game.over && game.save.event && !ui.picking && !game.decision && !game.ending && !game.summary && !ui.offline && <VisitModal />}
-      {ui.result && <DailyOverModal />}
+      {ui.result && <SideOverModal />}
       {game.ending && <EndingModal key={game.ending} />}
       {ui.offline && !game.decision && <OfflineModal />}
       {ask && <ConfirmModal ask={ask} close={() => setAsk(null)} />}
@@ -436,8 +439,8 @@ function WaveButton() {
       className={`group relative -mt-10 mb-1 grid size-22 place-items-center justify-self-center rounded-full bg-[conic-gradient(var(--color-gold)_var(--left),var(--line)_0)] shadow-[0_6px_20px_#0009] transition-transform enabled:active:scale-95 wide:my-3 wide:size-18 wide:self-center ${callable && !game.fighting ? 'animate-beckon' : ''}`}
     >
       <span className="absolute inset-1.5 grid content-center justify-items-center rounded-full bg-linear-150 from-accent-2 to-accent text-on-accent shadow-[inset_0_2px_0_#ffffff70,inset_0_-5px_10px_#0000003d] group-disabled:from-card group-disabled:to-panel group-disabled:text-soft">
-        <span className="text-xs leading-none font-bold wide:text-[0.7rem]">Oleada</span>
-        <span className="font-display text-3xl leading-none wide:text-2xl">{s.wave}</span>
+        <span className="text-xs leading-none font-bold wide:text-[0.7rem]">{isSiege(s) ? 'Fase' : 'Oleada'}</span>
+        <span className="font-display text-3xl leading-none wide:text-2xl">{isSiege(s) ? phaseOf(s.wave) : s.wave}</span>
       </span>
       {callable && (
         <span className="absolute -bottom-1.5 inline-flex items-center gap-1 rounded-full bg-gold px-2 text-sm leading-5 font-extrabold whitespace-nowrap text-ember shadow-[0_2px_6px_#0007]">
@@ -448,14 +451,37 @@ function WaveButton() {
   )
 }
 
+/** Where everyone aims at the titan. Pressing the one in use goes back to the body. */
+function Parts({ parts, max }: { parts: Record<PartId, number>; max: number }) {
+  return (
+    <div role="group" aria-label="Apuntar a" className="flex gap-2 max-[350px]:gap-1">
+      {PART_IDS.map((id) => {
+        const { name, icon } = PARTS[id]
+        const on = game.focus === id
+        const left = parts[id] / max
+        return (
+          <button
+            key={id} aria-pressed={on} disabled={left <= 0} aria-label={left > 0 ? `${name}, ${Math.ceil(left * 100)}%` : `${name}, roto`}
+            onClick={act(() => sim.aimAt(game, id))}
+            style={{ '--ready': `${left * 360}deg` } as CSSProperties}
+            className={`relative grid size-12 place-items-center rounded-full bg-[conic-gradient(var(--color-gold)_var(--ready),var(--line)_0)] shadow-[0_3px_10px_#0008] transition-transform max-[350px]:size-9 disabled:opacity-60 ${on ? 'scale-110 ring-3 ring-white' : ''}`}
+          >
+            <span className={`absolute inset-1 grid place-items-center rounded-full ${on ? 'bg-linear-150 from-accent-2 to-accent text-on-accent' : 'bg-panel text-soft'}`}><Icon name={left > 0 ? icon : 'close'} className="size-6 max-[350px]:size-4" /></span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 /** Who comes next, as faces instead of a sentence. */
 function Scouts() {
-  const next = game.fighting ? game.save.wave + 1 : game.save.wave
+  const next = game.fighting ? game.save.wave + (isSiege(game.save) ? PHASE_STEP : 1) : game.save.wave
   return (
     <ul aria-label={game.fighting ? 'Después vienen' : 'Vienen'} className="pill h-11 min-w-0 gap-1.5 overflow-hidden px-2.5 py-0">
       {sim.groupsOf(game.save, next).map((f) => (
         <li key={f.type} className="flex items-center text-base">
-          <img src={enemyIcon(f.type, next)} alt={f.type === 'boss' ? bossName(next) : ENEMIES[f.type].name} className="size-8" />
+          <img src={enemyIcon(f.type, next)} alt={f.type === 'boss' ? (isSiege(game.save) ? 'El titán' : bossName(next)) : ENEMIES[f.type].name} className="size-8" />
           {(f.type !== 'boss' || f.count > 1) && `×${f.count}`}
         </li>
       ))}

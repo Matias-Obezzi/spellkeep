@@ -9,6 +9,7 @@ import { EVENT_IDS } from '../src/game/events.ts'
 import { fmt } from '../src/game/format.ts'
 import { GEAR, GEAR_IDS, GEAR_MAX, gainGear } from '../src/game/gear.ts'
 import { LESSON_IDS, comingUp, currentLesson, isOpen } from '../src/game/guide.ts'
+import { newSiege, siegePrize, siegeRules, weekOf } from '../src/game/siege.ts'
 import * as sim from '../src/game/sim.ts'
 import { SKINS } from '../src/game/skins.ts'
 import { exportSave, importSave, newSave, parseSave, type Save } from '../src/game/state.ts'
@@ -575,6 +576,50 @@ test('the daily run is the same for everybody, ignores the career, and ends with
   assert.deepEqual([a.over, s.breaches, s.run.time], [true, 0, time])
   assert.deepEqual([dailyPrize(DAILY_START - 1), dailyPrize(DAILY_START + 20)], [0, 5])
   assert.equal(parseSave({ version: 1, daily: '../x', dailies: { date: 4 } }).daily, null)
+})
+
+test('the weekly siege: same titan for all, parts to break, phases that harden, and no way past the castle', () => {
+  assert.deepEqual([weekOf(new Date(2026, 11, 25)), weekOf(new Date(2027, 0, 1)), weekOf(new Date(2024, 11, 30))], ['2026-W52', '2026-W53', '2025-W01'])
+  const weeks = Array.from({ length: 52 }, (_, i) => siegeRules(`2027-W${String(i + 1).padStart(2, '0')}`))
+  assert.deepEqual([new Set(weeks.map((x) => x.map)).size, new Set(weeks.map((x) => x.titan.name)).size], [4, 5])
+  const g = sim.createGame(newSiege('2026-W52', newSave()), seeded())
+  const s = g.save
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))), s)
+  const [plot] = FIELDS[s.map][0].slots
+  assert.ok(sim.build(g, plot, 'archer') && sim.callWave(g))
+  while (!g.enemies.some((e) => e.parts)) sim.step(g, 0.05)
+  const titan = g.enemies.find((e) => e.parts)!
+  const a = { ...TOWERS.archer.attack, crit: 0, bleed: 0, pierce: 1, dmg: 10 }
+  const m = sim.getMods(g)
+  const body = () => {
+    const { hp } = titan
+    sim.hit(g, titan, a, m)
+    return hp - titan.hp
+  }
+  assert.deepEqual([g.focus, body()], ['shield', 0])
+  sim.aimAt(g, 'shield')
+  const guarded = body()
+  sim.aimAt(g, 'shield')
+  const { gold } = s
+  sim.hit(g, titan, { ...a, dmg: 1e9 }, m)
+  assert.ok(titan.parts!.shield === 0 && g.focus === null && s.gold > gold && titan.hp > 0)
+  assert.ok(Math.abs(body() / guarded - 2.5) < 1e-6)
+  titan.hp = titan.maxHp * 0.4
+  sim.step(g, 0.01)
+  assert.equal(s.run.score, 60)
+  sim.hit(g, titan, { ...a, dmg: 1e12 }, m)
+  g.queue = []
+  g.enemies = []
+  sim.step(g, 0.01)
+  assert.deepEqual([s.run.score, s.wave, siegePrize(100)], [100, 25, 3])
+  sim.startWave(g)
+  while (!g.enemies.some((e) => e.parts)) sim.step(g, 0.05)
+  const next = g.enemies.find((e) => e.parts)!
+  assert.ok(next.maxHp > titan.maxHp * 2)
+  s.cards.deck = ['phoenix']
+  next.dist = 1e6
+  sim.step(g, 0.01)
+  assert.deepEqual([g.over, s.breaches], [true, 0])
 })
 
 test('a kind of tower gets better with use, for good, but not in a daily run', () => {

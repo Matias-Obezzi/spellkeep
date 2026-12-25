@@ -43,14 +43,18 @@ export interface Run {
   draws: number
   /** Record of the map when the run started. */
   best: number
+  /** Sieges only: see siegePrize. */
+  score: number
 }
-export const newRun = (best = 0): Run => ({ dmg: {}, kills: 0, bosses: 0, breaches: 0, time: 0, draws: 0, best })
+export const newRun = (best = 0): Run => ({ dmg: {}, kills: 0, bosses: 0, breaches: 0, time: 0, draws: 0, best, score: 0 })
 export interface Save {
   version: number
-  /** Date of the daily run this is, or null for the career. */
+  /** Date of the daily run this is, or week of the siege, or null for the career. */
   daily: string | null
   /** The career's last daily run: its date, best wave, and how many days it has played. */
   dailies: { date: string; best: number; days: number }
+  /** The career's last siege: tries used, best score, and whether one was left halfway. */
+  sieges: { week: string; used: number; best: number; open: boolean }
   gold: number
   fragments: number
   wave: number
@@ -121,6 +125,7 @@ export const newSave = (): Save => ({
   version: SAVE_VERSION,
   daily: null,
   dailies: { date: '', best: 0, days: 0 },
+  sieges: { week: '', used: 0, best: 0, open: false },
   gold: START_GOLD,
   fragments: 0,
   wave: 1,
@@ -226,6 +231,8 @@ export function parseSave(data: unknown): Save {
   const run = obj(s.run)
   const dailies = obj(s.dailies)
   const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v)
+  const sieges = obj(s.sieges)
+  const isWeek = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-W\d\d$/.test(v)
   const towerNums = (v: unknown) => Object.fromEntries(TOWER_IDS.map((id) => [id, num(obj(v)[id], 0)]).filter(([, n]) => n))
   const [event, omen] = [obj(s.event), obj(s.omen)]
   const eventId = (v: unknown) => EVENT_IDS.find((id) => id === v) ?? null
@@ -235,7 +242,8 @@ export function parseSave(data: unknown): Save {
   const options = narrative.decisions.flatMap((q) => q.options)
   return {
     version: SAVE_VERSION,
-    daily: isDate(s.daily) ? s.daily : null,
+    daily: isDate(s.daily) || isWeek(s.daily) ? s.daily : null,
+    sieges: { week: isWeek(sieges.week) ? sieges.week : '', used: int(sieges.used, 0, 0, 3), best: int(sieges.best, 0, 0, 9999), open: sieges.open === true },
     dailies: { date: isDate(dailies.date) ? dailies.date : '', best: int(dailies.best, 0, 0, 4000), days: int(dailies.days, 0) },
     gold: num(s.gold, d.gold),
     fragments: int(s.fragments, 0, 0, Number.MAX_SAFE_INTEGER),
@@ -293,7 +301,7 @@ export function parseSave(data: unknown): Save {
     auto: sameKeys(s.auto, d.auto),
     run: {
       dmg: towerNums(run.dmg),
-      kills: int(run.kills, 0), bosses: int(run.bosses, 0), breaches: int(run.breaches, 0), time: num(run.time, 0), draws: int(run.draws, 0), best: int(run.best, int(s.maxWaveEver, 0), 0, 4000),
+      kills: int(run.kills, 0), bosses: int(run.bosses, 0), breaches: int(run.breaches, 0), time: num(run.time, 0), draws: int(run.draws, 0), best: int(run.best, int(s.maxWaveEver, 0), 0, 4000), score: int(run.score, 0, 0, 9999),
     },
     stats: sameKeys(s.stats, d.stats),
     goldRate: num(s.goldRate, 0),

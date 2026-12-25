@@ -11,6 +11,7 @@ import { FEATS, MISSION_SLOTS, dealMission, isReady, missionOf, newFeats, type M
 import { DAILY_RAMP, DAILY_START, seeded } from './daily.ts'
 import { EVENT_EVERY, EVENT_WAIT, dealsOf, drawEvent, eventOf, type Visit } from './events.ts'
 import { SKINS, SKIN_IDS } from './skins.ts'
+import { HORN_EVERY, PARTS, PART_GOLD, PART_HP, PART_IDS, PHASE_STEP, SHIELDED, TITAN_GOLD, isSiege, phaseOf, powerWave, siegeRules, titanHp, type PartId } from './siege.ts'
 import { debuts } from './guide.ts'
 import { BELL_EVERY, EMBER_RADIUS, GEAR, gainGear, worn } from './gear.ts'
 import { BASE_LIVES, START_GOLD, newRun, newSave, type Planned, type Run, type Save, type Tower } from './state.ts'
@@ -52,6 +53,9 @@ export interface Enemy {
   ward: number
   /** Row a boss is about to switch off. */
   row: number
+  /** Titans only: life left in each part, and seconds until the horn sounds again. */
+  parts?: Record<PartId, number>
+  hornIn?: number
 }
 export interface Projectile {
   from: TowerId
@@ -147,6 +151,8 @@ export interface Game {
   over: boolean
   /** Where each member of the squad stands, in its order. */
   heroes: Hero[]
+  /** The part of the titan everyone aims at; null is the body. */
+  focus: PartId | null
   /** Fire left on the ground by a hero with a torch. */
   embers: { x: number; y: number; left: number; burn: number }[]
   toasts: { id: number; text: string; until: number }[]
@@ -168,7 +174,7 @@ export function createGame(save: Save = newSave(), rng: () => number = Math.rand
     save, enemies: [], shots: [], queue: [], goldPerHp: 0, clock: 0, fighting: false, hurt: false, timer: WAVE_PAUSE,
     cooldown: SLOTS.map(() => 0), aim: SLOTS.map(() => 0), buffs: { dmg: 0, gold: 0, haste: 0 }, golden: [],
     spellIn: { meteor: 0, frost: 0, fury: 0 }, fury: { row: -1, left: 0 }, hushed: { row: -1, left: 0 },
-    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, over: false, toasts: [], rng, heroes: [atGate(save)], embers: [],
+    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, over: false, toasts: [], rng, heroes: [atGate(save)], focus: null, embers: [],
   }
   checkDecisions(g)
   return g
@@ -613,14 +619,41 @@ function interrupt(g: Game, e: Enemy) {
   emit(g, { k: 'text', x: e.x, y: e.y - 60, text: '¡Interrumpido!', color: '#ffe45c' })
 }
 function strike(g: Game, e: Enemy, share: number, m: Mods) {
-  const dmg = e.maxHp * share * (e.type === 'boss' ? 0.2 : 1)
+  const dmg = e.maxHp * share * (e.parts ? 0.04 : e.type === 'boss' ? 0.2 : 1)
   e.shield = 0
   e.ward = 0
   interrupt(g, e)
-  e.hp -= dmg
+  const part = aimed(g, e)
+  // On a part it is worth much more: four rocks break one.
+  if (part) hurtPart(g, e, part, e.maxHp * PART_HP * share, m)
+  else e.hp -= dmg
   e.flash = 0.1
   emit(g, { k: 'hit', x: e.x, y: e.y - 12, dmg, crit: true, el: 'fire' })
   if (e.hp <= 0) kill(g, e, m)
+}
+
+// --- Titans ---
+/** The part that takes the blows, if it still stands. */
+const aimed = (g: Game, e: Enemy) => (e.parts && g.focus && e.parts[g.focus] > 0 ? g.focus : null)
+const guard = (e: Enemy) => (e.parts && e.parts.shield > 0 ? SHIELDED : 1)
+function hurtPart(g: Game, e: Enemy, part: PartId, dmg: number, m: Mods) {
+  e.parts![part] -= dmg
+  if (e.parts![part] > 0) return
+  e.parts![part] = 0
+  e.stun = 3
+  g.focus = null
+  earn(g, waveGold(e.wave) * PART_GOLD * m.gold)
+  emit(g, { k: 'boom', x: e.x, y: e.y - 20, r: 80, el: 'phys' })
+  toast(g, `${PARTS[part].name}: roto`)
+}
+export const aimAt = (g: Game, part: PartId) => void (g.focus = g.focus === part ? null : part)
+/** Calls for help, and writes down how far this try got. */
+function titanTurn(g: Game, e: Enemy, dt: number) {
+  const { run } = g.save
+  run.score = Math.max(run.score, (phaseOf(e.wave) - 1) * 100 + Math.min(99, Math.floor(100 * (1 - e.hp / e.maxHp))))
+  if (e.parts!.horn <= 0 || (e.hornIn! -= dt) > 0) return
+  e.hornIn = HORN_EVERY
+  for (let i = 0; i < 4; i++) spawn(g, i % 2 ? 'brute' : 'runner', e.wave, 0, e.dist - 20 - i * 16, e.road)
 }
 
 // --- Run lifecycle ---
@@ -693,7 +726,10 @@ export function newGamePlus(g: Game) {
 }
 
 // --- Waves ---
-export const groupsOf = (s: Save, wave = s.wave) => waveGroups(wave, s.challenge === 'duo' ? 2 : 1)
+export const groupsOf = (s: Save, wave = s.wave) => {
+  const groups = waveGroups(wave, s.challenge === 'duo' ? 2 : 1)
+  return isSiege(s) ? [...groups.filter((x) => x.type !== 'boss'), { type: 'boss' as const, count: 1 }] : groups
+}
 export function startWave(g: Game) {
   const s = g.save
   const groups = groupsOf(s)
@@ -710,10 +746,11 @@ export function startWave(g: Game) {
     at += 1
   }
   g.goldPerHp = waveGold(s.wave) / weight
+  g.focus = isSiege(s) ? 'shield' : null
   s.lives = Math.max(1, s.lives - 2 * (getMods(g).rules.blood ?? 0))
   g.clock = 0
   g.fighting = true
-  emit(g, { k: s.wave % 10 === 0 ? 'bossWave' : 'wave' })
+  emit(g, { k: s.wave % 10 === 0 || isSiege(s) ? 'bossWave' : 'wave' })
   say(g, `wave_${s.wave}`)
   say(g, `wave_${s.wave}_boss`)
   if (s.wave === 35) say(g, 'act_3')
@@ -737,7 +774,7 @@ export function callWave(g: Game) {
 function advanceWave(g: Game) {
   const { omen } = g.save
   if (omen && --omen.left <= 0) g.save.omen = null
-  g.save.wave++
+  g.save.wave += isSiege(g.save) ? PHASE_STEP : 1
   g.fighting = false
   g.timer = WAVE_PAUSE
   checkDecisions(g)
@@ -916,12 +953,15 @@ function bountyAt(s: Save, e: Enemy, m: Mods) {
 export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist = 0, road = 0) {
   const def = ENEMIES[type]
   const { omen } = g.save
-  const hp = enemyHp(wave) * def.hp * (omen?.hp ?? 1) * (g.save.daily ? DAILY_RAMP ** (wave - DAILY_START) : 1)
+  let hp = enemyHp(wave) * def.hp * (omen?.hp ?? 1) * (g.save.daily && !isSiege(g.save) ? DAILY_RAMP ** (wave - DAILY_START) : 1)
   gold *= omen?.gold ?? 1
   const field = fieldOf(g.save)
   dist = Math.max(field.roads[road].from, dist)
   const [x, y] = pointAt(field, dist, road)
+  const titan = type === 'boss' && isSiege(g.save)
+  if (titan) hp *= titanHp(wave)
   g.enemies.push({
+    ...(titan && { parts: Object.fromEntries(PART_IDS.map((id) => [id, hp * PART_HP])) as Record<PartId, number>, hornIn: HORN_EVERY }),
     type, wave, hp, maxHp: hp, armor: def.armor, gold, dist, road, lane: type === 'boss' ? 0 : (g.rng() - 0.5) * 18, x, y,
     slow: 0, slowT: 0, bleed: 0, bleedT: 0, burn: 0, burnT: 0, flash: 0, shield: def.shield ?? 0, blinkIn: def.blink ?? 0, pushed: 0, frozen: 0,
     powerIn: 5 + g.rng() * 2, windup: 0, stun: 0, dash: 0, ward: 0, row: -1,
@@ -929,7 +969,7 @@ export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist =
 }
 /** Bosses stop, warn, and then use the power their name carries. */
 function bossTurn(g: Game, e: Enemy, dt: number) {
-  const { id } = bossPower(e.wave)
+  const { id } = bossPower(e.parts ? powerWave(e.wave) : e.wave)
   if (e.windup <= 0) {
     if ((e.powerIn -= dt) > 0) return
     e.windup = POWER_WINDUP
@@ -970,6 +1010,7 @@ function kill(g: Game, e: Enemy, m: Mods) {
   const { spawns } = ENEMIES[e.type]
   if (spawns) for (let i = 0; i < spawns.count; i++) spawn(g, spawns.type, e.wave, 0, e.dist - 8 + i * 8, e.road)
   if (!boss) return
+  if (e.parts) s.run.score = phaseOf(e.wave) * 100
   s.stats.bosses++
   s.run.bosses++
   if (e.wave > s.runBossMax) {
@@ -1027,8 +1068,14 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false, by?: T
     e.shield--
     dmg *= 0.1
   }
+  const part = aimed(g, e)
+  if (e.parts) {
+    const { weak, resist } = siegeRules(g.save.daily!).titan
+    dmg *= (a.element === weak ? 1.5 : a.element === resist ? 0.5 : 1) * (part ? 1 : guard(e))
+  }
   credit(g, by, e, dmg)
-  e.hp -= dmg
+  if (part) hurtPart(g, e, part, dmg, m)
+  else e.hp -= dmg
   e.flash = 0.1
   if (a.corrode) e.armor = Math.max(0, e.armor - a.corrode)
   if (a.push) e.dist = Math.max(fieldOf(g.save).roads[e.road ?? 0].from, e.dist - (a.push * (e.type === 'boss' ? 0.2 : 1)) / (1 + e.pushed++ * 0.6))
@@ -1051,7 +1098,7 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false, by?: T
 }
 const inRange = (e: Enemy, x: number, y: number, r: number) => e.hp > 0 && e.dist > 0 && (e.x - x) ** 2 + (e.y - y) ** 2 <= r * r
 const enemySpeed = (e: Enemy, m: Mods) =>
-  SPEED * 1.25 ** (m.rules.rush ?? 0) * (m.save.challenge === 'march' ? 1.3 : 1) * (e.windup > 0 || e.stun > 0 ? 0 : e.dash > 0 ? 4 : 1) * ENEMIES[e.type].speed * (e.frozen > 0 ? (e.type === 'boss' ? 0.3 : 0) : e.slowT > 0 ? 1 - e.slow : 1) * (e.type === 'boss' && e.hp < e.maxHp * 0.3 ? 1.5 : 1)
+  SPEED * 1.25 ** (m.rules.rush ?? 0) * (m.save.challenge === 'march' ? 1.3 : 1) * (e.windup > 0 || e.stun > 0 ? 0 : e.dash > 0 ? 4 : 1) * (e.parts ? (e.parts.legs > 0 ? 0.75 : 0.42) : 1) * ENEMIES[e.type].speed * (e.frozen > 0 ? (e.type === 'boss' ? 0.3 : 0) : e.slowT > 0 ? 1 - e.slow : 1) * (e.type === 'boss' && e.hp < e.maxHp * 0.3 ? 1.5 : 1)
 
 // --- Hero ---
 export const heroOpen = (s: Save, id: HeroId) => s.maxWaveEver >= HEROES[id].unlockWave
@@ -1228,7 +1275,7 @@ export function step(g: Game, dt: number) {
 
   while (g.queue.length && g.queue[0].at <= g.clock) {
     const { type, road } = g.queue.shift()!
-    spawn(g, type, s.wave, type === 'boss' ? waveGold(s.wave) * 2 : ENEMIES[type].hp * g.goldPerHp, 0, road)
+    spawn(g, type, s.wave, type === 'boss' ? waveGold(s.wave) * (isSiege(s) ? TITAN_GOLD : 2) : ENEMIES[type].hp * g.goldPerHp, 0, road)
   }
 
   for (const e of g.enemies) {
@@ -1240,6 +1287,7 @@ export function step(g: Game, dt: number) {
     e.dash -= dt
     e.ward -= dt
     if (awake && e.type === 'boss' && e.hp > 0) bossTurn(g, e, dt)
+    if (e.parts && e.hp > 0) titanTurn(g, e, dt)
     if (awake && def.blink && e.dist > field.roads[e.road].from + 40 && (e.blinkIn -= dt) <= 0) {
       e.blinkIn = def.blink
       emit(g, { k: 'blink', x: e.x, y: e.y })
@@ -1251,7 +1299,7 @@ export function step(g: Game, dt: number) {
     e.y = y + e.lane
     e.flash -= dt
     e.slowT -= dt
-    const [bleed, burn] = [e.bleedT > 0 ? e.bleed : 0, e.burnT > 0 ? e.burn : 0]
+    const [bleed, burn] = [e.bleedT > 0 ? e.bleed * guard(e) : 0, e.burnT > 0 ? e.burn * guard(e) : 0]
     e.bleedT -= dt
     e.burnT -= dt
     if (bleed + burn && e.hp > 0) {
@@ -1265,6 +1313,11 @@ export function step(g: Game, dt: number) {
       s.lives -= def.leak ?? 1
       g.hurt = true
       emit(g, { k: 'leak' })
+      // No card saves a wall from a titan.
+      if (e.parts) {
+        g.over = true
+        return emit(g, { k: 'breach' })
+      }
     }
   }
   if (s.lives <= 0) return breach(g)

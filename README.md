@@ -10,6 +10,7 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Equipo del héroe.** Los jefes sueltan 12 armas y amuletos que cambian cómo pelea: deja fuego donde pisa, remata heridos o interrumpe jefes. Es permanente y sube de nivel al repetirse.
 - **Maestría.** Cada tipo de torre aprende con el uso y pega más fuerte para siempre, hasta 10 niveles.
 - **Reto del día.** Una partida aparte, con el mapa, la regla y las cartas iguales para todos, que cambia cada día. Tu carrera no influye. Termina cuando cae la muralla, paga fragmentos según tu mejor intento y se puede compartir.
+- **Asedio de la semana.** Desde la oleada 20: tres intentos por semana contra un titán que vuelve más fuerte en cada fase. Eliges si las torres apuntan al escudo, al cuerno, a las grebas o al cuerpo. Paga fragmentos según tu mejor intento.
 - **Visitas.** Cada tantas oleadas alguien llega a la puerta con un trato: un mercader, una apuesta, una ruina que fortalece a todos. Espera tres oleadas y se va.
 - **Fusiones.** Dos torres de nivel 5 o más se funden en una de las 8 que no se pueden comprar, y liberan un solar. Las recetas están en la pantalla Mazo.
 - **Ascensión.** Reinicia la partida a cambio de fragmentos, que se gastan en 23 mejoras permanentes: agrandar la parcela hasta 44 solares, empezar varias oleadas más adelante, sumar espacios al mazo, reforzar los hechizos, potenciar las formaciones y más.
@@ -35,7 +36,7 @@ npm install
 npm run dev       # servidor local
 npm test          # motor, narrativa y guardado
 npm run build     # typecheck + build estático en dist/
-npm run balance   # un bot juega varias ascensiones e imprime el ritmo (acepta cantidad y mapa: npm run balance 2 gates; el reto del día: npm run balance daily 2026-12-25)
+npm run balance   # un bot juega varias ascensiones e imprime el ritmo (acepta cantidad y mapa: npm run balance 2 gates; el reto del día: npm run balance daily 2026-12-25; el asedio: npm run balance siege 2026-W52)
 ```
 
 Usa Vite, React, TypeScript y Tailwind CSS. El motor (`src/game/sim.ts`) no depende del DOM ni de React: por eso los tests y el bot de balance corren en Node.
@@ -45,6 +46,7 @@ Usa Vite, React, TypeScript y Tailwind CSS. El motor (`src/game/sim.ts`) no depe
 | Torres, enemigos, hechizos, desafíos, costos, árboles, reliquias, mapas | `src/game/content.ts` |
 | Cartas y formaciones | `src/game/cards.ts` |
 | Reto del día | `src/game/daily.ts` |
+| Asedio de la semana | `src/game/siege.ts` |
 | Visitas entre oleadas | `src/game/events.ts` |
 | Equipo del héroe | `src/game/gear.ts` |
 | Misiones y logros | `src/game/goals.ts` |

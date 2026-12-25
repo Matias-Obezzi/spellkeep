@@ -3,8 +3,10 @@ import { playFx, setAudioPrefs, setMood, stopVoice } from './audio.ts'
 import { actOf, fieldOf } from './content.ts'
 import { dailyPrize, newDaily, today } from './daily.ts'
 import { currentLesson, lessonOf, type LessonId } from './guide.ts'
+import { gainGear, type GearId } from './gear.ts'
+import { GEAR_PHASE, TRIES, isSiege, newSiege, siegePrize, weekOf } from './siege.ts'
 import type { Renderer, View } from './render.ts'
-import { applyOffline, createGame, openOffer, say, step, toast, type Game } from './sim.ts'
+import { applyOffline, createGame, heroOf, openOffer, say, step, toast, type Game } from './sim.ts'
 import { SAVE_KEY, newSave, parseSave, type Save } from './state.ts'
 
 // One mutable game outside React. The UI re-reads it at most every UI_MS.
@@ -27,8 +29,8 @@ export const ui = {
   visiting: false,
   /** The player left them waiting. */
   snubbed: false,
-  /** How the daily run that just ended went. */
-  result: null as null | { fragments: number; best: number; before: number },
+  /** How the daily run or siege that just ended went. */
+  result: null as null | { fragments: number; best: number; before: number; gear?: GearId | null },
   /** What the guide is teaching right now. */
   lesson: null as LessonId | null,
   offline: null as null | (ReturnType<typeof applyOffline> & { away: number }),
@@ -46,10 +48,10 @@ function load(): { save: Save; broken: boolean } {
   }
   return { save: newSave(), broken: raw !== null }
 }
-/** The career, set aside while a daily run is on. */
+/** The career, set aside while a daily run or a siege is on. */
 let aside: Save | null = null
 export const career = () => aside
-const DAILY_KEY = SAVE_KEY + '-daily'
+const sideKey = (s: Save) => `${SAVE_KEY}-${isSiege(s) ? 'siege' : 'daily'}`
 const loaded = load()
 export const game: Game = createGame(loaded.save)
 if (loaded.broken) toast(game, `No se pudo leer tu partida. Quedó una copia en "${BACKUP_KEY}".`)
@@ -60,7 +62,7 @@ let saveFailed = false
 export function persist() {
   try {
     // A run that ended has nothing left to resume.
-    if (!game.over) localStorage.setItem(aside ? DAILY_KEY : SAVE_KEY, JSON.stringify(game.save))
+    if (!game.over) localStorage.setItem(aside ? sideKey(game.save) : SAVE_KEY, JSON.stringify(game.save))
     saveFailed = false
   } catch {
     if (!saveFailed) toast(game, 'El navegador no deja guardar. Exporta tu partida para no perderla.')
@@ -78,22 +80,37 @@ export function replaceSave(save: Save) {
   refresh()
 }
 
-// --- Daily run ---
-export function enterDaily() {
+// --- Side runs: the daily one and the siege ---
+const saveCareer = (s: Save) => {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)) } catch { /* it saves again when the player goes back */ }
+}
+/** Tries left this week. One left halfway doesn't cost another. */
+export const triesLeft = (s = aside ?? game.save) => (s.sieges.week === weekOf() ? TRIES - s.sieges.used : TRIES)
+export const siegeOpen = (s = aside ?? game.save) => s.sieges.open && s.sieges.week === weekOf()
+function newSide(siege: boolean) {
+  const s = aside!
+  if (!siege) return newDaily(today(), s)
+  const week = weekOf()
+  const same = s.sieges.week === week
+  s.sieges = { week, used: (same ? s.sieges.used : 0) + 1, best: same ? s.sieges.best : 0, open: true }
+  saveCareer(s)
+  return newSiege(week, s)
+}
+function enterSide(siege: boolean) {
   persist()
   aside ??= game.save
   let save: Save | null = null
   try {
-    save = parseSave(JSON.parse(localStorage.getItem(DAILY_KEY) ?? 'null'))
+    save = parseSave(JSON.parse(localStorage.getItem(`${SAVE_KEY}-${siege ? 'siege' : 'daily'}`) ?? 'null'))
   } catch { /* none left halfway, or unreadable: start over */ }
-  replaceSave(save?.daily === today() ? save : newDaily(today(), aside))
+  replaceSave(save && save.daily === (siege ? weekOf() : today()) && (!siege || siegeOpen()) ? save : newSide(siege))
   ui.playing = true
 }
-export function restartDaily() {
-  replaceSave(newDaily(today(), aside!))
-}
-/** Back to the career, which earned its absence. A run still standing can be resumed the same day. */
-export function leaveDaily() {
+export const enterDaily = () => enterSide(false)
+export const enterSiege = () => void ((siegeOpen() || triesLeft() > 0) && enterSide(true))
+export const restartSide = () => replaceSave(newSide(isSiege(game.save)))
+/** Back to the career, which earned its absence. A run still standing can be resumed the same day, or week. */
+export function leaveSide() {
   persist()
   const back = { ...aside!, audioPrefs: game.save.audioPrefs }
   aside = null
@@ -101,8 +118,24 @@ export function leaveDaily() {
   play()
 }
 /** Writes the result down in the career at once, whatever the player does next. */
-function closeDaily() {
+function closeSide() {
   const s = aside!
+  if (isSiege(game.save)) closeSiege(s)
+  else closeDaily(s)
+  try { localStorage.removeItem(sideKey(game.save)) } catch { /* storage unavailable */ }
+  saveCareer(s)
+}
+function closeSiege(s: Save) {
+  const { score } = game.save.run
+  const before = s.sieges.best
+  const best = Math.max(before, score)
+  const fragments = siegePrize(best) - siegePrize(before)
+  s.fragments += fragments
+  Object.assign(s.sieges, { best, open: false })
+  const earned = heroOf(s) && before < GEAR_PHASE * 100 && best >= GEAR_PHASE * 100
+  ui.result = { fragments, best, before, gear: earned ? gainGear(s, Math.random) : null }
+}
+function closeDaily(s: Save) {
   const { daily, runMaxWave: wave } = game.save
   const same = s.dailies.date === daily
   const before = same ? s.dailies.best : 0
@@ -111,10 +144,6 @@ function closeDaily() {
   s.fragments += fragments
   s.dailies = { date: daily!, best, days: s.dailies.days + (same ? 0 : 1) }
   ui.result = { fragments, best, before }
-  try {
-    localStorage.removeItem(DAILY_KEY)
-    localStorage.setItem(SAVE_KEY, JSON.stringify(s))
-  } catch { /* the career saves again when the player goes back */ }
 }
 
 function creditAbsence() {
@@ -175,7 +204,7 @@ export function startLoop(renderer: Renderer): () => void {
     // A frozen tab (laptop asleep) resumes here without a visibility event.
     if (ui.playing && now - prev > OFFLINE_MIN * 1000) creditAbsence()
     prev = now
-    if (game.over && !ui.result) closeDaily()
+    if (game.over && !ui.result) closeSide()
     if (ui.playing) {
       game.save.lastSeen = Date.now()
       const { pending } = game.save.cards

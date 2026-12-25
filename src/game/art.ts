@@ -587,8 +587,8 @@ export function drawProjectile(c: Ctx, from: TowerId, el: Element, angle: number
 // --- Enemies ---
 export function drawEnemy(c: Ctx, e: Enemy, t: number, facing: number) {
   const def = ENEMIES[e.type]
-  const r = def.radius * ENEMY_SCALE
-  const phase = t * 9 * def.speed + e.lane
+  const r = def.radius * ENEMY_SCALE * (e.parts ? 1.55 : 1)
+  const phase = t * (e.parts ? 4 : 9) * def.speed + e.lane
   const bob = Math.abs(Math.sin(phase)) * r * 0.18
   c.save()
   c.translate(e.x, e.y)
@@ -692,6 +692,21 @@ export function drawEnemy(c: Ctx, e: Enemy, t: number, facing: number) {
       box(c, light, -r * 0.12, -r * 1.15, r * 0.42, 3, 1)
       line(c, '#aab3d0', 5, r * 0.8, r * 0.4, r * 1.2, -r * 1.3)
       poly(c, '#c7ccd6', r * 0.9, -r * 1.5, r * 1.7, -r * 1.2, r * 1.1, -r * 0.75)
+      if (e.parts) {
+        if (e.parts.legs > 0) for (const [x, k] of [[-0.45, 0.6], [0.1, -0.6]]) {
+          const s = Math.sin(phase) * r * 0.35 * k
+          box(c, '#ffcf4a', x * r + s - 2, r * 0.3, r * 0.42, r * 0.4 + bob, 3)
+        }
+        if (e.parts.horn > 0) {
+          line(c, '#c98a1f', r * 0.16, -r * 0.75, -r * 0.2, -r * 1.2, -r * 0.7, -r * 1.15, -r * 1.35)
+          disc(c, '#ffe08a', -r * 1.12, -r * 1.42, r * 0.26, r * 0.18)
+        }
+        if (e.parts.shield > 0) {
+          poly(c, '#c98a1f', r * 0.2, -r * 0.95, r * 1.25, -r * 0.95, r * 1.25, r * 0.15, r * 0.72, r * 0.75, r * 0.2, r * 0.15)
+          poly(c, '#ffe08a', r * 0.32, -r * 0.83, r * 1.13, -r * 0.83, r * 1.13, r * 0.1, r * 0.72, r * 0.58, r * 0.32, r * 0.1)
+          box(c, '#c98a1f', r * 0.66, -r * 0.8, r * 0.13, r * 1.2, 2)
+        }
+      }
       break
     }
     default: {
