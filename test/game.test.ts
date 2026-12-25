@@ -386,6 +386,27 @@ test('a challenge bends the run and pays on the next ascension', () => {
   assert.deepEqual([g.save.challenge, g.save.trials.mute], [null, 90])
 })
 
+test('missions count from when they were dealt; feats pay once', () => {
+  const g = game()
+  const s = g.save
+  s.stats.kills = 500
+  s.missions = [{ id: 'kills', from: 500 }]
+  sim.build(g, 4, 'archer')
+  sim.step(g, 0.01)
+  assert.equal(new Set(s.missions.map((m) => m.id)).size, 3)
+  assert.equal(sim.claimMission(g, 'kills'), false)
+  s.stats.kills += 120
+  const { gold } = s
+  assert.ok(sim.claimMission(g, 'kills') && s.gold > gold && s.missions.length === 3)
+  assert.ok(!s.missions.some((m) => m.id === 'kills'))
+  s.maxWaveEver = 25
+  for (let i = 0; i < 30; i++) sim.step(g, 0.05)
+  assert.deepEqual([s.feats, s.fragments], [['wave10', 'wave25'], 2])
+  const back = parseSave(JSON.parse(JSON.stringify(s)))
+  assert.deepEqual([back.feats, back.missions.length, back.stats.missions], [s.feats, 3, 1])
+  assert.deepEqual(parseSave({ version: 1, missions: [{ id: 'x' }, 4], feats: ['toString'] }).missions, [])
+})
+
 test('every rebirth unlocks a skin, and locked ones cannot be worn', () => {
   const g = ascended({})
   assert.ok(sim.prestige(g))

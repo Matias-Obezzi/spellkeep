@@ -8,6 +8,7 @@ import { fmt } from '../game/format.ts'
 import { act, game, hasProgress, noView, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
 import * as sim from '../game/sim.ts'
+import { isReady } from '../game/goals.ts'
 import { SKIN_IDS } from '../game/skins.ts'
 import { DEBUG, type Tower } from '../game/state.ts'
 import { DeckButton, DeckPanel, OfferModal } from './Cards.tsx'
@@ -316,7 +317,7 @@ export function App() {
             {dockItem({ id: 'build', icon: 'build', label: 'Construir' })}
             {dockItem({ id: 'guild', icon: 'guild', label: 'Gremio', news: canBuy(GUILD, s.guild, s.gold) })}
             <WaveButton />
-            {dockItem({ id: 'story', icon: 'story', label: 'Crónica', news: narrative.endings.some((e) => !s.endingsUnlocked.includes(e.id) && endingReady(e, s)) })}
+            {dockItem({ id: 'story', icon: 'story', label: 'Crónica', news: s.missions.some((m) => isReady(s, m)) || narrative.endings.some((e) => !s.endingsUnlocked.includes(e.id) && endingReady(e, s)) })}
             {dockItem({ id: 'prestige', icon: 'astral', label: 'Astral', news: sim.prestigeGain(game) > 0 || canBuy(ASTRAL, s.astral, s.fragments) })}
             </div>
           </nav>

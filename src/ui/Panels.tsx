@@ -9,6 +9,7 @@ import {
 } from '../game/content.ts'
 import { fmt, fmtTime } from '../game/format.ts'
 import { act, game, noView, replaceSave, ui } from '../game/loop.ts'
+import { FEATS, FEAT_IDS, isReady, missionDone, missionOf } from '../game/goals.ts'
 import * as sim from '../game/sim.ts'
 import { SKINS, SKIN_IDS } from '../game/skins.ts'
 import { exportSave, importSave, newSave, type Planned, type Tower } from '../game/state.ts'
@@ -30,6 +31,21 @@ const Rows = ({ rows, className = '' }: { rows: [string, string][]; className?: 
     ))}
   </dl>
 )
+
+function Tabs<T extends string>({ views, view, set }: { views: Record<T, string>; view: T; set: (v: T) => void }) {
+  return (
+    <div className="mb-4 grid grid-cols-3 gap-1 rounded-2xl bg-line/60 p-1">
+      {(Object.keys(views) as T[]).map((v) => (
+        <button key={v} aria-pressed={v === view} onClick={(e) => {
+          set(v)
+          e.currentTarget.closest('.overflow-y-auto')!.scrollTop = 0
+        }} className={`min-h-11 rounded-xl text-[clamp(0.8rem,3.9vw,1rem)] font-extrabold ${v === view ? 'bg-card text-gold' : 'text-soft'}`}>
+          {views[v]}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 const KIND: Record<Attack['kind'], string> = { shot: 'Proyectil', lob: 'Área', beam: 'Haz', chain: 'Cadena', aura: 'Aura' }
 const ELEMENT: Record<Attack['element'], string> = { phys: 'físico', fire: 'fuego', ice: 'hielo', bolt: 'rayo', arcane: 'arcano', acid: 'ácido' }
@@ -333,7 +349,80 @@ const ACTS = [
   ['Acto III: Arcano y ascensión', 'La magia vuelve desde las ruinas y las torres cambian de forma.'],
 ]
 
-export function ChroniclePanel({ ask }: PanelProps) {
+const STORY_VIEWS = { missions: 'Misiones', feats: 'Logros', story: 'Historia' }
+
+export function ChroniclePanel(props: PanelProps) {
+  const s = game.save
+  // An ending within reach is the reason to come here.
+  const [view, setView] = useState<keyof typeof STORY_VIEWS>(() =>
+    narrative.endings.some((e) => !s.endingsUnlocked.includes(e.id) && endingReady(e, s)) && !s.missions.some((m) => isReady(s, m)) ? 'story' : 'missions')
+  return (
+    <>
+      <Tabs views={STORY_VIEWS} view={view} set={setView} />
+      {view === 'missions' && <Missions />}
+      {view === 'feats' && <Feats />}
+      {view === 'story' && <Story {...props} />}
+    </>
+  )
+}
+
+function Missions() {
+  const s = game.save
+  return (
+    <>
+      <p className="mb-3 text-soft">Al cobrar una misión llega otra. El premio crece con la oleada.</p>
+      <ul className="grid gap-2">
+        {s.missions.map((m) => {
+          const { text, need } = missionOf(m.id)
+          const done = missionDone(s, m)
+          return (
+            <li key={m.id} className={`tile p-3 ${isReady(s, m) ? 'border-gold!' : ''}`}>
+              <div className="flex items-center justify-between gap-3 leading-tight">
+                <span className="font-extrabold">{text}</span>
+                <button className="btn-gold shrink-0 px-3" disabled={!isReady(s, m)} aria-label={`Cobrar: ${text}`} onClick={act(() => sim.claimMission(game, m.id))}>
+                  <Cost value={`+${fmt(sim.missionGold(game, m.id))}`} />
+                </button>
+              </div>
+              <div className="mt-2 flex items-center gap-3">
+                <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-line">
+                  <div className="h-full rounded-full bg-gold transition-[width]" style={{ width: `${(done / need) * 100}%` }} />
+                </div>
+                <span className="text-sm font-bold text-soft tabular-nums">{done} de {need}</span>
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      {!s.missions.length && <p className="font-bold">Las misiones llegan cuando empieza la batalla.</p>}
+    </>
+  )
+}
+
+function Feats() {
+  const { feats } = game.save
+  return (
+    <>
+      <p className="mb-3 text-soft">Se consiguen una sola vez y pagan fragmentos. Tienes {feats.length} de {FEAT_IDS.length}.</p>
+      <ul className="grid gap-2">
+        {[...FEAT_IDS].sort((a, b) => +feats.includes(a) - +feats.includes(b)).map((id) => {
+          const { name, desc, prize } = FEATS[id]
+          const got = feats.includes(id)
+          return (
+            <li key={id} className={`tile flex items-center gap-3 px-3 py-2 leading-tight ${got ? 'opacity-70' : ''}`}>
+              <span className="min-w-0 flex-1">
+                <span className="block font-extrabold">{name}</span>
+                <span className="block text-sm text-soft">{desc}</span>
+              </span>
+              {got ? <><Icon name="check" className="size-6 text-good" /><span className="sr-only">Conseguido</span></> : <Cost value={`+${prize}`} unit="fragmentos" className="text-lg font-extrabold text-shard" />}
+            </li>
+          )
+        })}
+      </ul>
+    </>
+  )
+}
+
+function Story({ ask }: PanelProps) {
   const s = game.save
   const [title, text] = ACTS[actOf(s.wave) - 1]
   const taken = narrative.decisions.filter((d) => s.decisions[d.id])
@@ -581,16 +670,7 @@ export function PrestigePanel({ ask }: PanelProps) {
   const nextSkin = SKIN_IDS[s.rebirths + 1]
   return (
     <>
-      <div className="mb-4 grid grid-cols-3 gap-1 rounded-2xl bg-line/60 p-1">
-        {(Object.keys(ASTRAL_VIEWS) as (keyof typeof ASTRAL_VIEWS)[]).map((v) => (
-          <button key={v} aria-pressed={v === view} onClick={(e) => {
-            setView(v)
-            e.currentTarget.closest('.overflow-y-auto')!.scrollTop = 0
-          }} className={`min-h-11 rounded-xl text-[clamp(0.8rem,3.9vw,1rem)] font-extrabold ${v === view ? 'bg-card text-gold' : 'text-soft'}`}>
-            {ASTRAL_VIEWS[v]}
-          </button>
-        ))}
-      </div>
+      <Tabs views={ASTRAL_VIEWS} view={view} set={setView} />
       {view === 'skins' && <Skins />}
       {view === 'tree' && (
         <>

@@ -1,5 +1,6 @@
 import { ASTRAL, CHALLENGE_IDS, FUSION_IDS, GUILD, PLAN_SLOTS, RELICS, TOWERS, fieldOf, type AstralId, type ChallengeId, type GuildId, type RelicId, type TowerId } from './content.ts'
 import { CARD_EVERY, CARD_IDS, deckSize, type CardId } from './cards.ts'
+import { FEAT_IDS, MISSION_IDS, MISSION_SLOTS, type FeatId, type MissionId } from './goals.ts'
 import { SKIN_IDS, type SkinId } from './skins.ts'
 import { narrative, type Doctrine } from '../data/narrative.ts'
 
@@ -57,6 +58,9 @@ export interface Save {
   /** Rule of this run, and the best wave each one was carried to. */
   challenge: ChallengeId | null
   trials: Partial<Record<ChallengeId, number>>
+  /** Current missions; `from` is what their stat was when dealt. */
+  missions: { id: MissionId; from: number }[]
+  feats: FeatId[]
   breaches: number
   storyFlags: string[]
   doctrineScore: Doctrine
@@ -67,7 +71,7 @@ export interface Save {
   audioPrefs: AudioPrefs
   speed: number
   auto: { wave: boolean; upgrade: boolean; collect: boolean; build: boolean; guild: boolean }
-  stats: { kills: number; bosses: number; crits: number; synergies: number; goldEarned: number; goldenClicks: number; spells: number; playTime: number }
+  stats: { kills: number; bosses: number; crits: number; synergies: number; goldEarned: number; goldenClicks: number; spells: number; upgrades: number; calls: number; fusions: number; cards: number; clean: number; streak: number; cleanBosses: number; missions: number; playTime: number }
   goldRate: number
   lastSeen: number
 }
@@ -96,6 +100,8 @@ export const newSave = (): Save => ({
   skins: { towers: 'classic', map: 'classic' },
   challenge: null,
   trials: {},
+  missions: [],
+  feats: [],
   breaches: 0,
   storyFlags: [],
   doctrineScore: { orderVsAmbition: 0, peopleVsPower: 0, sealVsAscend: 0 },
@@ -105,7 +111,7 @@ export const newSave = (): Save => ({
   audioPrefs: { sfxVolume: 0.5, voVolume: 0.9, voEnabled: true, muted: false },
   speed: 1,
   auto: { wave: false, upgrade: true, collect: true, build: true, guild: true },
-  stats: { kills: 0, bosses: 0, crits: 0, synergies: 0, goldEarned: 0, goldenClicks: 0, spells: 0, playTime: 0 },
+  stats: { kills: 0, bosses: 0, crits: 0, synergies: 0, goldEarned: 0, goldenClicks: 0, spells: 0, upgrades: 0, calls: 0, fusions: 0, cards: 0, clean: 0, streak: 0, cleanBosses: 0, missions: 0, playTime: 0 },
   goldRate: 0,
   lastSeen: Date.now(),
 })
@@ -158,6 +164,7 @@ export function parseSave(data: unknown): Save {
   const dec = obj(s.decisions)
   const cards = obj(s.cards)
   const deck = (strs(cards.deck, CARD_IDS) as CardId[]).slice(0, deckSize({ astral }))
+  const missions = list(s.missions).map(obj)
   const options = narrative.decisions.flatMap((q) => q.options)
   return {
     version: SAVE_VERSION,
@@ -189,6 +196,8 @@ export function parseSave(data: unknown): Save {
     skins: { towers: skin(skins.towers), map: skin(skins.map) },
     challenge: CHALLENGE_IDS.find((id) => id === s.challenge) ?? null,
     trials: levels(s.trials, CHALLENGE_IDS.map((id) => ({ id }))),
+    missions: MISSION_IDS.flatMap((id) => missions.filter((m) => m.id === id).slice(0, 1).map((m) => ({ id, from: num(m.from, 0) }))).slice(0, MISSION_SLOTS),
+    feats: strs(s.feats, FEAT_IDS) as FeatId[],
     breaches: int(s.breaches, 0),
     storyFlags: strs(s.storyFlags, options.map((o) => o.flag)),
     doctrineScore: sameKeys(s.doctrineScore, d.doctrineScore, -99, 99),

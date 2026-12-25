@@ -7,6 +7,7 @@ import {
   CARD_EVERY, activeCards, deckSize, CARDS, drawOffer, formation, formations, playHand, rowOf, rowTypes, type CardId, type Formation, type Rule,
 } from './cards.ts'
 import { endingReady, narrative, type Decision, type DoctrineKey, type Effects, type Line } from '../data/narrative.ts'
+import { FEATS, MISSION_SLOTS, dealMission, isReady, missionOf, newFeats, type MissionId } from './goals.ts'
 import { SKINS, SKIN_IDS } from './skins.ts'
 import { BASE_LIVES, START_GOLD, newSave, type Planned, type Save, type Tower } from './state.ts'
 
@@ -81,6 +82,8 @@ export interface Game {
   goldPerHp: number
   clock: number
   fighting: boolean
+  /** The wall lost points since the last clear. */
+  hurt: boolean
   /** Seconds until the next wave starts by itself; frozen until the first tower exists. */
   timer: number
   cooldown: number[]
@@ -109,7 +112,7 @@ const STATUS_TIME = 3
 
 export function createGame(save: Save = newSave(), rng: () => number = Math.random): Game {
   const g: Game = {
-    save, enemies: [], shots: [], queue: [], goldPerHp: 0, clock: 0, fighting: false, timer: WAVE_PAUSE,
+    save, enemies: [], shots: [], queue: [], goldPerHp: 0, clock: 0, fighting: false, hurt: false, timer: WAVE_PAUSE,
     cooldown: SLOTS.map(() => 0), aim: SLOTS.map(() => 0), buffs: { dmg: 0, gold: 0, haste: 0 }, golden: [],
     spellIn: { meteor: 0, frost: 0, fury: 0 }, fury: { row: -1, left: 0 },
     goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, toasts: [], rng,
@@ -243,6 +246,7 @@ export function upgrade(g: Game, slot: number, count: number) {
   const plan = upgradePlan(t, getMods(g), count, g.save.gold)
   if (!pay(g, plan.cost)) return false
   t.level += plan.levels
+  g.save.stats.upgrades += plan.levels
   t.spent += plan.cost
   buildFx(g, slot)
   return true
@@ -358,6 +362,7 @@ export function fuse(g: Game, slot: number, to: TowerId) {
     Object.assign(t, { type: to, level: plan.level, branch: null, spent: t.spent + plan.partner.spent + plan.pays })
   })
   if (!s.fused.includes(to)) s.fused.push(to)
+  s.stats.fusions++
   emit(g, { k: 'fuse', from, slot, name: TOWERS[to].name })
   buildFx(g, slot)
   return true
@@ -390,6 +395,7 @@ export function takeCard(g: Game, id: CardId, out?: CardId) {
   if (!c.offer.includes(id) || at < 0 || at >= deckSize(g.save) || (out && g.save.challenge === 'keep')) return false
   const before = maxLives(getMods(g))
   c.deck[at] = id
+  g.save.stats.cards++
   closeOffer(g)
   const max = maxLives(getMods(g))
   g.save.lives = Math.min(g.save.lives + Math.max(0, max - before), max)
@@ -550,6 +556,7 @@ function clearField(g: Game) {
   g.shots = []
   g.queue = []
   g.fighting = false
+  g.hurt = false
   g.timer = WAVE_PAUSE
 }
 /** `skip` waves count as cleared: their gold and cards come along. */
@@ -559,7 +566,7 @@ function resetRun(g: Game, skip = 0) {
   for (const c of [...g.golden]) if (c.kind === 'chest') collectGolden(g, c, false)
   g.golden = []
   clearField(g)
-  Object.assign(s, { wave: 1 + skip, runMaxWave: skip, runBossMax: 0, towers: [], guild: {}, goldRate: 0, cards: newSave().cards })
+  Object.assign(s, { wave: 1 + skip, runMaxWave: skip, runBossMax: 0, towers: [], guild: {}, missions: [], goldRate: 0, cards: newSave().cards })
   g.rateAcc = 0
   const m = getMods(g)
   s.gold = START_GOLD + m.startGold
@@ -645,6 +652,7 @@ export const callBonus = (g: Game) =>
 export function callWave(g: Game) {
   if (!canCallWave(g)) return false
   earn(g, callBonus(g))
+  g.save.stats.calls++
   if (g.fighting) advanceWave(g)
   if (!g.decision) startWave(g)
   return true
@@ -662,6 +670,12 @@ function waveCleared(g: Game) {
   if (s.cards.pending) say(g, 'first_card')
   s.runMaxWave = Math.max(s.runMaxWave, s.wave)
   s.maxWaveEver = Math.max(s.maxWaveEver, s.wave)
+  s.stats.streak = g.hurt ? 0 : s.stats.streak + 1
+  if (!g.hurt) {
+    s.stats.clean++
+    if (s.wave % 10 === 0) s.stats.cleanBosses++
+  }
+  g.hurt = false
   const m = getMods(g)
   s.lives = Math.min(maxLives(m), s.lives + 1)
   if (m.rules.interest) earn(g, Math.min(s.gold * 0.05, waveGold(s.wave) * 2 * m.gold) * m.rules.interest)
@@ -679,6 +693,7 @@ function breach(g: Game) {
     return toast(g, 'El Fénix ardió y la muralla volvió a levantarse.')
   }
   announcingEndings(g, () => s.breaches++)
+  s.stats.streak = 0
   say(g, 'first_breach')
   if (s.breaches >= 10) say(g, 'tenth_breach')
   clearField(g)
@@ -717,6 +732,30 @@ export function collectGolden(g: Game, item: Golden, manual = true) {
     g.buffs[id] = 25
     label(text)
   }
+}
+export const missionGold = (g: Game, id: MissionId) => Math.ceil(waveGold(g.save.wave) * missionOf(id).pay * getMods(g).gold)
+/** Pays a finished mission and deals another in its place. */
+export function claimMission(g: Game, id: MissionId) {
+  const { missions, stats } = g.save
+  const i = missions.findIndex((m) => m.id === id)
+  if (i < 0 || !isReady(g.save, missions[i])) return false
+  earn(g, missionGold(g, id))
+  stats.missions++
+  missions[i] = dealMission(g.save, g.rng, id)
+  emit(g, { k: 'golden' })
+  return true
+}
+function checkGoals(g: Game) {
+  const s = g.save
+  while (s.missions.length < MISSION_SLOTS) s.missions.push(dealMission(s, g.rng))
+  const feats = newFeats(s)
+  if (!feats.length) return
+  const prize = feats.reduce((n, id) => n + FEATS[id].prize, 0)
+  s.feats.push(...feats)
+  s.fragments += prize
+  emit(g, { k: 'golden' })
+  // Old saves collect many at once.
+  toast(g, `${feats.length > 1 ? `${feats.length} logros` : `Logro: ${FEATS[feats[0]].name}`}. +${prize} ${prize > 1 ? 'fragmentos' : 'fragmento'}`)
 }
 export const OFFLINE_CAP = 8 * 3600
 export function offlineGain(s: Save, seconds: number) {
@@ -940,6 +979,7 @@ export function step(g: Game, dt: number) {
     if (e.dist >= field.len && e.hp > 0) {
       e.hp = 0
       s.lives -= def.leak ?? 1
+      g.hurt = true
       emit(g, { k: 'leak' })
     }
   }
@@ -997,6 +1037,7 @@ export function step(g: Game, dt: number) {
   g.autoIn -= dt
   if (g.autoIn <= 0) {
     g.autoIn = 0.4
+    checkGoals(g)
     const saving = s.auto.build && autoBuild(g, m)
     if (!saving && s.auto.guild && s.astral.steward) autoGuild(g)
     if (!saving && s.auto.upgrade && s.astral.architect) autoUpgrade(g, m)
