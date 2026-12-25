@@ -4,8 +4,8 @@ import { skinPreview, towerIcon } from '../game/art.ts'
 import { setAudioPrefs } from '../game/audio.ts'
 import { formation, playHand, rowOf, rowSize, rowTypes } from '../game/cards.ts'
 import {
-  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, CHALLENGE_IDS, FIELDS, FUSE_LEVEL, GUILD, H, MAPS, MAP_IDS, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, W, actOf, fieldOf, nodeCost,
-  type Attack, type ChallengeId, type Field, type Node,
+  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, CHALLENGE_IDS, FIELDS, FUSE_LEVEL, GUILD, H, MAPS, MAP_IDS, MASTERY_DMG, MASTERY_MAX, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, TOWER_IDS, W, actOf, fieldOf, masteryLevel, masteryXp, nodeCost,
+  type Attack, type ChallengeId, type Field, type Node, type TowerId,
 } from '../game/content.ts'
 import { fmt, fmtTime } from '../game/format.ts'
 import { act, game, noView, replaceSave, ui } from '../game/loop.ts'
@@ -139,6 +139,18 @@ const Chip = ({ icon, label, value }: { icon: IconName; label: string; value: st
   </div>
 )
 
+function Practice({ type }: { type: TowerId }) {
+  const xp = game.save.mastery[type] ?? 0
+  const level = masteryLevel(xp)
+  const [from, to] = [masteryXp(level), masteryXp(level + 1)]
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-soft">
+      <div className="h-2.5 min-w-24 flex-1 overflow-hidden rounded-full bg-line/70"><div className="h-full bg-shard" style={{ width: `${level === MASTERY_MAX ? 100 : ((xp - from) / (to - from)) * 100}%` }} /></div>
+      Maestría {level}{level > 0 && `: daño +${Math.round(level * MASTERY_DMG * 100)}%`}
+    </div>
+  )
+}
+
 function TowerCard({ t, ask, close }: PanelProps & { t: Tower }) {
   const s = game.save
   const m = sim.getMods(game)
@@ -191,6 +203,8 @@ function TowerCard({ t, ask, close }: PanelProps & { t: Tower }) {
         <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-line/70"><div className="h-full bg-gold" style={{ width: `${step * 100}%` }} /></div>
         Nivel {t.level + 10 - (t.level % 10)}: daño ×1.6
       </div>
+
+      {!s.daily && <Practice type={t.type} />}
 
       {!branch && def.branches.length > 0 && (
         <>
@@ -317,10 +331,25 @@ function Tree<Id extends string>({ nodes, levels, budget, unit, buy }: {
 
 export function GuildPanel() {
   const s = game.save
+  const known = TOWER_IDS.filter((id) => s.mastery[id]).sort((a, b) => s.mastery[b]! - s.mastery[a]!)
   return (
     <>
       <p className="mb-3 text-soft">Mejora todas las torres. Se reinicia al ascender.</p>
       <Tree nodes={GUILD} levels={s.guild} budget={s.gold} unit="oro" buy={(id) => sim.buyGuild(game, id)} />
+      {!s.daily && <>
+      <H3>Maestría</H3>
+      <p className="mb-2 text-soft">Cada tipo de torre aprende con lo que derrota y con cada oleada que resiste. Es permanente: +{MASTERY_DMG * 100}% de daño por nivel, hasta {MASTERY_MAX}.</p>
+      {known.length > 0 ? (
+        <ul className="grid grid-cols-2 gap-2">
+          {known.map((type) => (
+            <li key={type} className="tile p-2 leading-tight">
+              <p className="flex items-center gap-1.5 font-extrabold"><img src={towerIcon(type)} alt="" className="size-10" /><span className="min-w-0">{TOWERS[type].name}</span></p>
+              <Practice type={type} />
+            </li>
+          ))}
+        </ul>
+      ) : <p className="tile p-3">Todavía ninguna torre peleó.</p>}
+      </>}
       <H3>Reliquias</H3>
       <p className="mb-2 text-soft">Salen del cofre de cada jefe. Son permanentes y suben de nivel al repetirse.</p>
       <ul className="grid grid-cols-2 gap-2">

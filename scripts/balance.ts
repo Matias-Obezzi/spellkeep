@@ -128,4 +128,4 @@ while (!g.over && s.prestige < target && t < 3600 * 40) {
   }
 }
 if (daily) console.log(`reto ${daily}, ${s.map}, ${s.challenge}: oleada ${s.runMaxWave} en ${(t / 60).toFixed(1)} min a x1`)
-else console.log(`fin: ${s.prestige} ascensiones, ${(t / 3600).toFixed(1)} h simuladas a x1`)
+else console.log('maestría', JSON.stringify(s.mastery)), console.log(`fin: ${s.prestige} ascensiones, ${(t / 3600).toFixed(1)} h simuladas a x1`)

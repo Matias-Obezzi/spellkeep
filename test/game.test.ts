@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import { endingReady, narrative } from '../src/data/narrative.ts'
 import { CARD_IDS, activeCards, deckSize, formation, rowOf } from '../src/game/cards.ts'
-import { ENEMIES, FIELDS, FUSION_IDS, SLOTS, pointAt, TOWERS, TOWER_IDS, waveGroups } from '../src/game/content.ts'
+import { ENEMIES, FIELDS, FUSION_IDS, MASTERY_DMG, MASTERY_MAX, SLOTS, masteryLevel, masteryXp, pointAt, TOWERS, TOWER_IDS, waveGroups } from '../src/game/content.ts'
 import { DAILY_START, dailyPrize, newDaily } from '../src/game/daily.ts'
 import { EVENT_IDS } from '../src/game/events.ts'
 import { fmt } from '../src/game/format.ts'
@@ -552,6 +552,29 @@ test('the daily run is the same for everybody, ignores the career, and ends with
   assert.deepEqual([a.over, s.breaches, s.run.time], [true, 0, time])
   assert.deepEqual([dailyPrize(DAILY_START - 1), dailyPrize(DAILY_START + 20)], [0, 5])
   assert.equal(parseSave({ version: 1, daily: '../x', dailies: { date: 4 } }).daily, null)
+})
+
+test('a kind of tower gets better with use, for good, but not in a daily run', () => {
+  for (let l = 1; l <= MASTERY_MAX; l++) assert.deepEqual([masteryLevel(masteryXp(l)), masteryLevel(masteryXp(l) - 1)], [l, l - 1])
+  const g = ascended({}, 5)
+  const s = g.save
+  sim.build(g, 4, 'archer')
+  const dmg = () => sim.towerStats(s.towers[0], sim.getMods(g)).dmg
+  const plain = dmg()
+  s.mastery.archer = masteryXp(1) - 1
+  sim.spawn(g, 'raider', 1, 1)
+  const kill = () => sim.hit(g, g.enemies.at(-1)!, { ...sim.towerStats(s.towers[0], sim.getMods(g)), dmg: 1e9 }, sim.getMods(g), true, 'archer')
+  kill()
+  assert.ok(Math.abs(dmg() / plain - 1 - MASTERY_DMG) < 1e-9 && g.toasts.some((t) => t.text.includes('maestría 1')))
+  const { archer } = parseSave(JSON.parse(JSON.stringify(s))).mastery
+  assert.equal(archer, masteryXp(1))
+  s.runMaxWave = 60
+  sim.prestige(g)
+  assert.equal(s.mastery.archer, masteryXp(1))
+  s.daily = '2026-12-25'
+  sim.spawn(g, 'raider', 1, 1)
+  sim.hit(g, g.enemies.at(-1)!, { ...sim.towerStats({ slot: 0, type: 'archer', level: 1, branch: null } as never, sim.getMods(g)), dmg: 1e9 }, sim.getMods(g), true, 'archer')
+  assert.equal(s.mastery.archer, masteryXp(1))
 })
 
 test('every rebirth unlocks a skin, and locked ones cannot be worn', () => {

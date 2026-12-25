@@ -1,5 +1,5 @@
 import {
-  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GUILD, H, METEOR_RADIUS, METEOR_SHARE, POWER_EVERY, POWER_WINDUP, RELICS, SLOTS, SPELLS, SPELL_IDS, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor,
+  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GUILD, H, METEOR_RADIUS, METEOR_SHARE, MASTERY_DMG, POWER_EVERY, POWER_WINDUP, RELICS, SLOTS, SPELLS, SPELL_IDS, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel,
   nodeCost, pointAt, waveGold, waveGroups, type Attack, type AstralId, type ChallengeId, type Element, type EnemyId, type GuildId, type MapId,
   type ModKey, type PowerId, type SpellId, type TowerId,
 } from './content.ts'
@@ -231,7 +231,7 @@ const baseAttack = (t: Tower): Attack => ({ ...TOWERS[t.type].attack, ...branchO
 export function towerStats(t: Tower, m: Mods): Attack {
   const b = branchOf(t)
   const a = baseAttack(t)
-  a.dmg *= (b?.mult?.dmg ?? 1) * levelFactor(t.level) * m.dmg
+  a.dmg *= (b?.mult?.dmg ?? 1) * levelFactor(t.level) * m.dmg * (1 + MASTERY_DMG * masteryLevel(m.save.mastery[t.type]))
   a.rate *= (b?.mult?.rate ?? 1) * m.rate * (1 + (m.rally[rowOf(t.slot)] ?? 0))
   a.range *= (b?.mult?.range ?? 1) * m.range
   a.crit = Math.min(1, a.crit + m.crit)
@@ -735,6 +735,7 @@ function waveCleared(g: Game) {
   s.lives = Math.min(maxLives(m), s.lives + 1)
   if (m.rules.interest) earn(g, Math.min(s.gold * 0.05, waveGold(s.wave) * 2 * m.gold) * m.rules.interest)
   if (s.runMaxWave >= 50) say(g, 'prestige_ready')
+  for (const type of new Set(s.towers.map((t) => t.type))) practice(g, type, 3)
   visits(g)
   advanceWave(g)
 }
@@ -942,7 +943,18 @@ function kill(g: Game, e: Enemy, m: Mods) {
 }
 /** Life really taken, not overkill. */
 function credit(g: Game, by: TowerId | undefined, e: Enemy, dmg: number) {
-  if (by) g.save.run.dmg[by] = (g.save.run.dmg[by] ?? 0) + Math.min(dmg, Math.max(0, e.hp))
+  if (!by) return
+  g.save.run.dmg[by] = (g.save.run.dmg[by] ?? 0) + Math.min(dmg, Math.max(0, e.hp))
+  if (e.hp > 0 && dmg >= e.hp) practice(g, by, 1)
+}
+/** A kind of tower learns from its kills and from every wave it stands through. Daily runs start even and stay so. */
+function practice(g: Game, type: TowerId, xp: number) {
+  const { daily, mastery } = g.save
+  if (daily) return
+  const before = masteryLevel(mastery[type])
+  mastery[type] = (mastery[type] ?? 0) + xp
+  const level = masteryLevel(mastery[type])
+  if (level > before) toast(g, `${TOWERS[type].name}: maestría ${level}`)
 }
 export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false, by?: TowerId) {
   if (e.hp <= 0) return

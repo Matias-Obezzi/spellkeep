@@ -61,6 +61,8 @@ export interface Save {
   guild: Partial<Record<GuildId, number>>
   astral: Partial<Record<AstralId, number>>
   relics: Partial<Record<RelicId, number>>
+  /** Experience of each kind of tower. Permanent. */
+  mastery: Partial<Record<TowerId, number>>
   /** Lost on Ascension. `pending` choices wait until the player opens them; `offer` is the current one. */
   cards: { deck: CardId[]; offer: CardId[]; pending: number; rerolls: number }
   /** Who is at the gate and for how many more waves; the wave that brings the next one, and who came last. */
@@ -121,6 +123,7 @@ export const newSave = (): Save => ({
   guild: {},
   astral: {},
   relics: {},
+  mastery: {},
   cards: { deck: [], offer: [], pending: 0, rerolls: 0 },
   event: null,
   eventAt: EVENT_EVERY[0],
@@ -209,7 +212,7 @@ export function parseSave(data: unknown): Save {
   const run = obj(s.run)
   const dailies = obj(s.dailies)
   const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v)
-  const damage = obj(run.dmg)
+  const towerNums = (v: unknown) => Object.fromEntries(TOWER_IDS.map((id) => [id, num(obj(v)[id], 0)]).filter(([, n]) => n))
   const [event, omen] = [obj(s.event), obj(s.omen)]
   const eventId = (v: unknown) => EVENT_IDS.find((id) => id === v) ?? null
   const visitor = eventId(event.id)
@@ -229,6 +232,7 @@ export function parseSave(data: unknown): Save {
     guild: levels(s.guild, GUILD),
     astral,
     relics: levels(s.relics, RELICS),
+    mastery: towerNums(s.mastery),
     cards: {
       deck,
       offer: (strs(cards.offer, CARD_IDS) as CardId[]).filter((id) => !deck.includes(id)).slice(0, 3),
@@ -267,7 +271,7 @@ export function parseSave(data: unknown): Save {
     speed: int(s.speed, 1, 1, 3),
     auto: sameKeys(s.auto, d.auto),
     run: {
-      dmg: Object.fromEntries(TOWER_IDS.map((id) => [id, num(damage[id], 0)]).filter(([, v]) => v)),
+      dmg: towerNums(run.dmg),
       kills: int(run.kills, 0), bosses: int(run.bosses, 0), breaches: int(run.breaches, 0), time: num(run.time, 0), draws: int(run.draws, 0), best: int(run.best, int(s.maxWaveEver, 0), 0, 4000),
     },
     stats: sameKeys(s.stats, d.stats),

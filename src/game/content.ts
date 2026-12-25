@@ -227,6 +227,11 @@ export const TOWER_IDS = Object.keys(TOWERS) as TowerId[]
 /** What the shop sells, in the order it unlocks. */
 export const SHOP_IDS = TOWER_IDS.filter((id) => !TOWERS[id].fusion).sort((a, b) => TOWERS[a].unlockWave - TOWERS[b].unlockWave)
 export const FUSION_IDS = TOWER_IDS.filter((id) => TOWERS[id].fusion)
+/** Mastery: each kind of tower gets better for good the more it is used. */
+export const MASTERY_MAX = 10
+export const MASTERY_DMG = 0.05
+export const masteryXp = (level: number) => Math.ceil(50 * level ** 2.4)
+export const masteryLevel = (xp = 0) => Math.min(MASTERY_MAX, Math.floor((xp / 50) ** (1 / 2.4) + 1e-9))
 export const FUSE_LEVEL = 5
 export const BRANCH_LEVEL = 10
 export const PRESTIGE_WAVE = 50
