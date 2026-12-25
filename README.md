@@ -5,6 +5,7 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Formaciones.** Cada fila de torres puntúa como una mano: pareja, trío, full, prisma. El multiplicador se aplica a toda la fila.
 - **Mazo.** Cada 5 oleadas eliges una de tres cartas que cambian las reglas. Hay 50, caben 5 (hasta 15 con mejoras) y juegan de izquierda a derecha, así que el orden cambia el resultado. Las malditas son las más fuertes y siempre cobran algo. El mazo se pierde al ascender. Algunas cartas se desbloquean con jefes, ascensiones y finales.
 - **Hechizos.** Meteorito, Invierno y Furia se lanzan a mano, tienen recarga y se desbloquean en las oleadas 8, 16 y 24. Mientras apuntas, el tiempo corre más lento.
+- **Héroe.** Mara, Bram, Tomás o Lyra pelean en el campo, donde los mandes. Cada uno ayuda a su manera: apura torres, repara la muralla, junta más oro o frena enemigos. Se elige en Gremio.
 - **Maestría.** Cada tipo de torre aprende con el uso y pega más fuerte para siempre, hasta 10 niveles.
 - **Reto del día.** Una partida aparte, con el mapa, la regla y las cartas iguales para todos, que cambia cada día. Tu carrera no influye. Termina cuando cae la muralla, paga fragmentos según tu mejor intento y se puede compartir.
 - **Visitas.** Cada tantas oleadas alguien llega a la puerta con un trato: un mercader, una apuesta, una ruina que fortalece a todos. Espera tres oleadas y se va.
@@ -58,6 +59,7 @@ En el teléfono, toca un solar para construir o una torre para mejorarla. Si agr
 | Espacio | Llamar la siguiente oleada (paga oro extra) |
 | 1, 2, 3 | Velocidad |
 | Q, W, E | Lanzar un hechizo. Con el mapa enfocado, Enter lo apunta al primer enemigo |
+| R | Mandar al héroe a otro lugar |
 | P / M | Pausar / silenciar |
 | Flechas, con el mapa enfocado | Recorrer los solares |
 | Esc | Cancelar la selección |

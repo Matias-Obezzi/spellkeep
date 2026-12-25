@@ -1,8 +1,8 @@
-import { EL_COLOR, TOWER_SCALE, drawEnemy, drawProjectile, drawScene, drawTower, glow, wear, type Scene } from './art.ts'
-import { FIELDS, H, METEOR_RADIUS, POWER_WINDUP, SLOTS, W, actOf, fieldOf, pointAt, type Field, type SpellId, type TowerId } from './content.ts'
+import { EL_COLOR, TOWER_SCALE, drawEnemy, drawHero, drawProjectile, drawScene, drawTower, glow, wear, type Scene } from './art.ts'
+import { FIELDS, H, HEROES, HERO_AURA, METEOR_RADIUS, POWER_WINDUP, SLOTS, W, actOf, fieldOf, pointAt, type Field, type SpellId, type TowerId } from './content.ts'
 import { rowOf } from './cards.ts'
 import { fmt } from './format.ts'
-import { getMods, maxLives, rowNear, towerAt, towerStats, type Game } from './sim.ts'
+import { getMods, heroOf, maxLives, rowNear, towerAt, towerStats, type Game } from './sim.ts'
 
 interface Particle { x: number; y: number; vx: number; vy: number; g: number; r: number; life: number; max: number; color: string; lit: boolean }
 interface Float { x: number; y: number; vx: number; text: string; color: string; size: number; life: number; max: number; crit: boolean }
@@ -13,8 +13,8 @@ export interface View {
   selected: number | null
   placing: TowerId | null
   hover: number | null
-  /** Spell waiting for a target, and where the finger points. */
-  casting: SpellId | null
+  /** Spell or hero waiting for a place to go, and where the finger points. */
+  casting: SpellId | 'hero' | null
   aim: [number, number] | null
 }
 /** CSS pixels the interface takes from each side. `cover*` is a panel that slides over the map. */
@@ -299,6 +299,15 @@ export class Renderer {
       c.globalAlpha = 1
     }
     if (view.casting && view.aim) this.drawAim(s, view.casting, view.aim)
+    if (view.casting === 'hero') {
+      c.strokeStyle = '#ffd23f'
+      c.lineWidth = 3
+      c.setLineDash([8, 8])
+      c.beginPath()
+      c.arc(g.hero.x, g.hero.y, HERO_AURA, 0, TAU)
+      c.stroke()
+      c.setLineDash([])
+    }
 
     // Painter's order by foot position, so towers and enemies overlap correctly.
     const things: { y: number; draw: () => void }[] = []
@@ -323,6 +332,8 @@ export class Renderer {
       if (e.burnT > 0 && Math.random() < dt * 6) this.burst(e.x, e.y - 8, 1, '#ff8a3c', 20, 3, 0.4, true, -90)
       if (e.bleedT > 0 && Math.random() < dt * 5) this.burst(e.x, e.y, 1, '#c0243a', 25, 2, 0.4)
     }
+    const hero = heroOf(s)
+    if (hero) things.push({ y: g.hero.y, draw: () => drawHero(c, hero, g.hero, t, Math.max(0, 1 - (1 / HEROES[hero].attack.rate - g.hero.cool) * 5)) })
     things.sort((a, b) => a.y - b.y).forEach((x) => x.draw())
     this.drawFormations(s, m, true)
     if (g.hushed.left > 0) {
@@ -454,14 +465,15 @@ export class Renderer {
     c.stroke()
     c.globalAlpha = 1
   }
-  private drawAim(s: Game['save'], id: SpellId, [x, y]: [number, number]) {
+  private drawAim(s: Game['save'], id: SpellId | 'hero', [x, y]: [number, number]) {
     if (id === 'fury') return this.band(s, rowNear(s, x, y), '#ff8a3c', 0.75)
     const c = this.ctx
-    c.fillStyle = '#ff5a2a40'
+    const hero = id === 'hero'
+    c.fillStyle = hero ? '#ffd23f30' : '#ff5a2a40'
     c.strokeStyle = '#ffb13c'
     c.lineWidth = 3
     c.beginPath()
-    c.arc(x, y, METEOR_RADIUS, 0, TAU)
+    c.arc(x, y, hero ? HEROES[s.hero].attack.range : METEOR_RADIUS, 0, TAU)
     c.fill()
     c.stroke()
   }

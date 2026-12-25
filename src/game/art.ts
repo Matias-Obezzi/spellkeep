@@ -1,6 +1,6 @@
 // Procedural drawings shared by the battlefield and the UI icons. The only state is the skin in use.
-import { ENEMIES, FIELDS, H, SLOTS, W, type Element, type EnemyId, type Field, type Point, type TowerId } from './content.ts'
-import type { Enemy } from './sim.ts'
+import { ENEMIES, FIELDS, H, SLOTS, W, type Element, type EnemyId, type Field, type HeroId, type Point, type TowerId } from './content.ts'
+import type { Enemy, Game } from './sim.ts'
 import { SKINS, type Land, type SkinId } from './skins.ts'
 
 type Ctx = CanvasRenderingContext2D
@@ -738,6 +738,73 @@ export function drawEnemy(c: Ctx, e: Enemy, t: number, facing: number) {
     box(c, '#0b0a10cc', e.x - w / 2 - 1, y - 1, w + 2, 6, 2)
     box(c, e.bleedT > 0 ? '#e0455a' : '#8fd05a', e.x - w / 2, y, w * Math.max(0, e.hp / e.maxHp), 4, 2)
   }
+}
+
+/** Heroes: same build as the enemies, larger, over a gold ring so the eye finds them. `kick` swings the arm. */
+export function drawHero(c: Ctx, id: HeroId, { x, y, face, walking }: Game['hero'], t: number, kick: number) {
+  const r = 17
+  const phase = walking ? t * 13 : 0
+  const bob = walking ? Math.abs(Math.sin(phase)) * 3 : Math.sin(t * 2.4) * 0.8
+  const [cloth, dark, trim, hair, skin] = {
+    captain_mara: ['#9aa6bf', '#5d6880', '#d8433a', '#43261c', '#d99a6c'],
+    alchemist_bram: ['#c8b48a', '#6b4424', '#6b4424', '#a85a2c', '#e0a883'],
+    archmage_lyra: ['#6d3fd0', '#3b1d86', '#e07bff', '#eef0ff', '#f0c9ae'],
+    chronicler_tomas: ['#4f7a6b', '#2c4a41', '#ffd23f', '#d8d3c8', '#c98d64'],
+  }[id]
+  c.save()
+  c.translate(x, y)
+  disc(c, '#0005', 0, r * 0.75, r * 1.1, r * 0.42)
+  c.strokeStyle = '#ffd23f'
+  c.lineWidth = 2.5
+  c.beginPath()
+  c.ellipse(0, r * 0.75, r * 1.25, r * 0.5, 0, 0, Math.PI * 2)
+  c.stroke()
+  c.scale(face, 1)
+  c.translate(0, -bob)
+  const s = Math.sin(phase) * r * 0.35
+  box(c, '#2b2536', -r * 0.45 + s * 0.6, r * 0.2, r * 0.36, r * 0.6 + bob, 1)
+  box(c, '#2b2536', r * 0.1 - s * 0.6, r * 0.2, r * 0.36, r * 0.6 + bob, 1)
+  // Cape, body and belt. Lyra and Tomás wear long robes.
+  const robe = id === 'archmage_lyra' || id === 'chronicler_tomas'
+  poly(c, id === 'captain_mara' ? trim : dark, -r * 0.3, -r * 0.7, -r * 1.15 - s * 0.4, r * 0.65, -r * 0.2, r * 0.45)
+  if (robe) poly(c, cloth, -r * 0.55, -r * 0.7, r * 0.55, -r * 0.7, r * 0.8, r * 0.7, -r * 0.8, r * 0.7)
+  else box(c, cloth, -r * 0.62, -r * 0.7, r * 1.24, r * 1.1, r * 0.3)
+  box(c, '#0002', 0, -r * 0.65, r * 0.55, r * 1.05, r * 0.2)
+  box(c, trim, -r * 0.6, 0, r * 1.2, r * 0.2, 1)
+  disc(c, hair, -r * 0.08, -r * 1.18, r * 0.58)
+  disc(c, skin, r * 0.12, -r * 1.08, r * 0.45)
+  disc(c, '#140d0a', r * 0.3, -r * 1.12, 1.6)
+  if (id === 'captain_mara') poly(c, hair, -r * 0.6, -r * 1.25, -r * 0.1, -r * 1.8, r * 0.6, -r * 1.4, r * 0.1, -r * 1.3)
+  if (id === 'alchemist_bram') {
+    poly(c, hair, -r * 0.3, -r * 0.95, r * 0.6, -r * 0.95, r * 0.25, -r * 0.35)
+    box(c, '#3f2a18', -r * 0.6, -r * 1.5, r * 1.15, 3)
+    disc(c, '#8fd8ff', r * 0.32, -r * 1.42, r * 0.2)
+  }
+  if (id === 'archmage_lyra') {
+    poly(c, dark, -r * 0.85, -r * 1.4, r * 0.8, -r * 1.4, -r * 0.35, -r * 2.5)
+    box(c, trim, -r * 0.55, -r * 1.55, r * 1.05, 3)
+  }
+  if (id === 'chronicler_tomas') disc(c, cloth, -r * 0.22, -r * 1.35, r * 0.5, r * 0.36)
+  // The arm: raised at rest, swung forward by `kick`.
+  c.translate(r * 0.5, -r * 0.3)
+  c.rotate(kick * 1.5)
+  if (id === 'captain_mara') {
+    line(c, '#f4f7ff', 4, r * 0.1, 0, r * 0.75, -r * 1.5)
+    line(c, '#ffd23f', 3.5, -r * 0.05, -r * 0.5, r * 0.55, -r * 0.2)
+  } else if (id === 'alchemist_bram') {
+    disc(c, '#ff8a3c', r * 0.4, -r * 0.4, r * 0.3)
+    box(c, '#e8f6ff', r * 0.3, -r * 0.9, r * 0.2, r * 0.3)
+    glow(c, '#ff8a3c', r * 0.4, -r * 0.4, r * 0.7, 0.6)
+  } else if (id === 'archmage_lyra') {
+    line(c, '#a5622f', 3, r * 0.2, r * 0.9, r * 0.45, -r * 1.3)
+    disc(c, '#f3c8ff', r * 0.48, -r * 1.5, r * 0.24)
+    glow(c, '#e07bff', r * 0.48, -r * 1.5, r * (1.1 + 0.15 * Math.sin(t * 5)), 0.9)
+  } else {
+    box(c, '#7a2f3a', 0, -r * 0.35, r * 0.75, r * 0.6, 2)
+    box(c, '#fff4d8', r * 0.08, -r * 0.28, r * 0.6, r * 0.46, 1)
+    poly(c, '#ffffff', r * 0.5, -r * 0.3, r * 0.75, -r * 1.2, r * 1, -r * 1.05)
+  }
+  c.restore()
 }
 
 // --- Battlefield background ---

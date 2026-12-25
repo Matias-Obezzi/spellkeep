@@ -1,3 +1,4 @@
+import type { SpeakerId } from '../data/narrative.ts'
 export type Element = 'phys' | 'fire' | 'ice' | 'bolt' | 'arcane' | 'acid'
 export type AttackKind = 'shot' | 'lob' | 'beam' | 'chain' | 'aura'
 
@@ -391,6 +392,41 @@ export const SPELLS: Record<SpellId, SpellDef> = {
   fury: { name: 'Furia', desc: (p) => `Una fila dispara al doble por ${+(8 * p).toFixed(1)} s`, unlockWave: 24, cooldown: 34, aim: 'la fila' },
 }
 export const SPELL_IDS = Object.keys(SPELLS) as SpellId[]
+
+/** One of the four fights on the field, where the player sends them. Nothing can hurt them. */
+export interface HeroDef {
+  name: string
+  desc: string
+  unlockWave: number
+  /** Its `dmg` is damage per second, as a share of the player's strongest tower: a hero helps a board, never replaces it. */
+  attack: Attack
+}
+export type HeroId = SpeakerId
+export const HERO_SPEED = 150
+/** How far a hero helps: towers with Mara, purses with Tomás. */
+export const HERO_AURA = 130
+export const MARA_RATE = 0.25
+export const TOMAS_GOLD = 0.5
+export const BRAM_MEND = 12
+export const HEROES: Record<HeroId, HeroDef> = {
+  captain_mara: {
+    name: 'Mara', unlockWave: 12, desc: `Golpea a todos los que tiene cerca. Las torres a su lado disparan ${MARA_RATE * 100}% más rápido`,
+    attack: atk({ kind: 'aura', element: 'phys', dmg: 1, rate: 1.2, range: 80, pierce: 1 }),
+  },
+  alchemist_bram: {
+    name: 'Bram', unlockWave: 20, desc: `Lanza frascos que explotan. Repara 1 de muralla cada ${BRAM_MEND} s de combate`,
+    attack: atk({ kind: 'lob', element: 'fire', dmg: 0.8, rate: 0.6, range: 160, splash: 60, burn: 0.5 }),
+  },
+  chronicler_tomas: {
+    name: 'Tomás', unlockWave: 30, desc: `Pega poco. Los enemigos que caen cerca de él dan ${TOMAS_GOLD * 100}% más de oro`,
+    attack: atk({ kind: 'beam', element: 'phys', dmg: 0.7, rate: 1.2, range: 130, pierce: 1 }),
+  },
+  archmage_lyra: {
+    name: 'Lyra', unlockWave: 40, desc: 'Alcanza a tres enemigos lejanos a la vez y los frena',
+    attack: atk({ kind: 'beam', element: 'arcane', dmg: 0.6, rate: 0.9, range: 200, targets: 3, slow: 0.35 }),
+  },
+}
+export const HERO_IDS = Object.keys(HEROES) as HeroId[]
 
 export type ChallengeId = 'keep' | 'mute' | 'paper' | 'duo' | 'march' | 'fire' | 'bare'
 /** A rule taken on ascending. It lasts the whole run and pays when ascending again. */

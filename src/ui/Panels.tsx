@@ -4,7 +4,7 @@ import { skinPreview, towerIcon } from '../game/art.ts'
 import { setAudioPrefs } from '../game/audio.ts'
 import { formation, playHand, rowOf, rowSize, rowTypes } from '../game/cards.ts'
 import {
-  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, CHALLENGE_IDS, FIELDS, FUSE_LEVEL, GUILD, H, MAPS, MAP_IDS, MASTERY_DMG, MASTERY_MAX, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, TOWER_IDS, W, actOf, fieldOf, masteryLevel, masteryXp, nodeCost,
+  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, CHALLENGE_IDS, FIELDS, FUSE_LEVEL, GUILD, H, HEROES, HERO_IDS, MAPS, MAP_IDS, MASTERY_DMG, MASTERY_MAX, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, TOWER_IDS, W, actOf, fieldOf, masteryLevel, masteryXp, nodeCost,
   type Attack, type ChallengeId, type Field, type Node, type TowerId,
 } from '../game/content.ts'
 import { fmt, fmtTime } from '../game/format.ts'
@@ -15,6 +15,7 @@ import * as sim from '../game/sim.ts'
 import { SKINS, SKIN_IDS } from '../game/skins.ts'
 import { exportSave, importSave, newSave, type Planned, type Tower } from '../game/state.ts'
 import { DailyCard } from './Daily.tsx'
+import { Portrait } from './Portrait.tsx'
 import { Cost, Icon, type IconName } from './Icon.tsx'
 import { Modal, type Ask } from './Modals.tsx'
 
@@ -331,9 +332,29 @@ function Tree<Id extends string>({ nodes, levels, budget, unit, buy }: {
 
 export function GuildPanel() {
   const s = game.save
+  const hero = sim.heroOf(s)
   const known = TOWER_IDS.filter((id) => s.mastery[id]).sort((a, b) => s.mastery[b]! - s.mastery[a]!)
   return (
     <>
+      <H3>Héroe</H3>
+      <ul className="grid grid-cols-4 gap-2">
+        {HERO_IDS.map((id) => {
+          const { name, unlockWave } = HEROES[id]
+          const open = sim.heroOpen(s, id)
+          const on = hero === id
+          return (
+            <li key={id}>
+              <button aria-pressed={on} disabled={!open} onClick={act(() => sim.chooseHero(game, id))} className={`tile h-full w-full p-1.5 text-center leading-tight ${on ? 'border-gold ring-2 ring-gold' : ''}`}>
+                <span className="mx-auto block size-12 overflow-hidden rounded-full bg-linear-160 from-[#6f86ff] to-[#2b2f8f]"><Portrait who={id} emotion={on ? 'euphoric' : 'neutral'} className={`block w-full ${open ? '' : 'brightness-0'}`} /></span>
+                <span className="mt-1 block font-extrabold">{name}</span>
+                {!open && <span className="block text-xs text-soft">Oleada {unlockWave}</span>}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="mt-2 text-soft">{hero ? `${HEROES[hero].desc}. Pelea con la fuerza de tu mejor torre: toca su retrato, junto a la velocidad, y luego a dónde va.` : 'Uno de ellos bajará a pelear donde lo mandes.'}</p>
+      <H3>Mejoras</H3>
       <p className="mb-3 text-soft">Mejora todas las torres. Se reinicia al ascender.</p>
       <Tree nodes={GUILD} levels={s.guild} budget={s.gold} unit="oro" buy={(id) => sim.buyGuild(game, id)} />
       {!s.daily && <>

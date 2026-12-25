@@ -1,13 +1,32 @@
 import type { CSSProperties } from 'react'
-import { SPELLS, SPELL_IDS, type SpellId } from '../game/content.ts'
+import { HEROES, SPELLS, SPELL_IDS, type SpellId } from '../game/content.ts'
 import { game, ui } from '../game/loop.ts'
 import * as sim from '../game/sim.ts'
 import { Icon, type IconName } from './Icon.tsx'
+import { Portrait } from './Portrait.tsx'
 
 export const SPELL_LOOK: Record<SpellId, { icon: IconName; tint: string }> = {
   meteor: { icon: 'meteor', tint: 'from-[#ffab4a] to-[#d8302f]' },
   frost: { icon: 'snow', tint: 'from-[#8be4ff] to-[#2a6fe0]' },
   fury: { icon: 'rate', tint: 'from-[#ffe14d] to-[#ff6a1f]' },
+}
+
+/** Press, then tap where they should go. */
+export function HeroButton({ onSend }: { onSend: () => void }) {
+  const hero = sim.heroOf(game.save)
+  if (!hero) return null
+  const on = ui.view.casting === 'hero'
+  return (
+    <button
+      aria-pressed={on}
+      aria-label={`Mover a ${HEROES[hero].name}`}
+      disabled={ui.paused}
+      onClick={onSend}
+      className={`size-12 shrink-0 overflow-hidden rounded-full border-3 bg-linear-160 from-[#6f86ff] to-[#2b2f8f] shadow-[0_3px_10px_#0008] transition-transform active:scale-92 disabled:opacity-75 ${on ? 'scale-115 border-white' : 'border-gold'}`}
+    >
+      <Portrait who={hero} emotion="neutral" className="block w-full" />
+    </button>
+  )
 }
 
 /** One round key per spell, with its recharge as a ring. They float beside the castle, where nothing can be built. */

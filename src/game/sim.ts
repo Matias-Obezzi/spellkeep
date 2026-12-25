@@ -1,6 +1,6 @@
 import {
-  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GUILD, H, METEOR_RADIUS, METEOR_SHARE, MASTERY_DMG, POWER_EVERY, POWER_WINDUP, RELICS, SLOTS, SPELLS, SPELL_IDS, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel,
-  nodeCost, pointAt, waveGold, waveGroups, type Attack, type AstralId, type ChallengeId, type Element, type EnemyId, type GuildId, type MapId,
+  ASTRAL, AUTO_WAVE_AT, BRAM_MEND, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GUILD, H, HEROES, HERO_AURA, HERO_SPEED, MARA_RATE, METEOR_RADIUS, METEOR_SHARE, MASTERY_DMG, POWER_EVERY, POWER_WINDUP, RELICS, SLOTS, SPELLS, SPELL_IDS, TOMAS_GOLD, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel,
+  nodeCost, pointAt, waveGold, waveGroups, type Attack, type AstralId, type ChallengeId, type Element, type EnemyId, type GuildId, type HeroId, type MapId,
   type ModKey, type PowerId, type SpellId, type TowerId,
 } from './content.ts'
 import {
@@ -131,6 +131,7 @@ export interface Game {
   summary: Summary | null
   /** The daily run ended. */
   over: boolean
+  hero: { x: number; y: number; tx: number; ty: number; face: 1 | -1; walking: boolean; cool: number; mendIn: number }
   toasts: { id: number; text: string; until: number }[]
   rng: () => number
 }
@@ -139,12 +140,18 @@ export const WAVE_PAUSE = 12
 const SPEED = 62
 const STATUS_TIME = 3
 
+/** A hero waits by the castle until sent somewhere. */
+function atGate(s: Save): Game['hero'] {
+  const field = fieldOf(s)
+  const [x, y] = pointAt(field, field.len - 80)
+  return { x, y, tx: x, ty: y, face: -1, walking: false, cool: 0, mendIn: BRAM_MEND }
+}
 export function createGame(save: Save = newSave(), rng: () => number = Math.random): Game {
   const g: Game = {
     save, enemies: [], shots: [], queue: [], goldPerHp: 0, clock: 0, fighting: false, hurt: false, timer: WAVE_PAUSE,
     cooldown: SLOTS.map(() => 0), aim: SLOTS.map(() => 0), buffs: { dmg: 0, gold: 0, haste: 0 }, golden: [],
     spellIn: { meteor: 0, frost: 0, fury: 0 }, fury: { row: -1, left: 0 }, hushed: { row: -1, left: 0 },
-    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, over: false, toasts: [], rng,
+    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, over: false, toasts: [], rng, hero: atGate(save),
   }
   checkDecisions(g)
   return g
@@ -623,6 +630,7 @@ function resetRun(g: Game, skip = 0) {
   for (let w = 1; w <= skip; w++) s.gold += waveGold(w)
   s.cards.pending = s.challenge === 'bare' ? 0 : Math.floor(skip / CARD_EVERY)
   s.lives = maxLives(m)
+  g.hero = atGate(s)
 }
 function rebirth(g: Game) {
   const id = SKIN_IDS[++g.save.rebirths]
@@ -736,6 +744,7 @@ function waveCleared(g: Game) {
   if (m.rules.interest) earn(g, Math.min(s.gold * 0.05, waveGold(s.wave) * 2 * m.gold) * m.rules.interest)
   if (s.runMaxWave >= 50) say(g, 'prestige_ready')
   for (const type of new Set(s.towers.map((t) => t.type))) practice(g, type, 3)
+  if (heroOf(s)) say(g, 'first_hero')
   visits(g)
   advanceWave(g)
 }
@@ -916,7 +925,7 @@ function bossTurn(g: Game, e: Enemy, dt: number) {
 }
 function kill(g: Game, e: Enemy, m: Mods) {
   const s = g.save
-  const gold = e.gold * m.gold * (1 + bountyAt(s, e, m))
+  const gold = e.gold * m.gold * (1 + bountyAt(s, e, m) + (besideHero(g, 'chronicler_tomas', e.x, e.y) ? TOMAS_GOLD : 0))
   earn(g, gold)
   g.rateAcc += gold / (g.buffs.gold > 0 ? 2 : 1)
   s.stats.kills++
@@ -1016,6 +1025,60 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false, by?: T
 const inRange = (e: Enemy, x: number, y: number, r: number) => e.hp > 0 && e.dist > 0 && (e.x - x) ** 2 + (e.y - y) ** 2 <= r * r
 const enemySpeed = (e: Enemy, m: Mods) =>
   SPEED * 1.25 ** (m.rules.rush ?? 0) * (m.save.challenge === 'march' ? 1.3 : 1) * (e.windup > 0 || e.stun > 0 ? 0 : e.dash > 0 ? 4 : 1) * ENEMIES[e.type].speed * (e.frozen > 0 ? (e.type === 'boss' ? 0.3 : 0) : e.slowT > 0 ? 1 - e.slow : 1) * (e.type === 'boss' && e.hp < e.maxHp * 0.3 ? 1.5 : 1)
+
+// --- Hero ---
+export const heroOpen = (s: Save, id: HeroId) => s.maxWaveEver >= HEROES[id].unlockWave
+export const heroOf = (s: Save) => (heroOpen(s, s.hero) ? s.hero : null)
+export function chooseHero(g: Game, id: HeroId) {
+  if (heroOpen(g.save, id)) g.save.hero = id
+}
+export function sendHero(g: Game, x: number, y: number) {
+  if (!heroOf(g.save)) return
+  g.hero.tx = Math.min(W - 20, Math.max(20, x))
+  g.hero.ty = Math.min(H - 20, Math.max(fieldOf(g.save).top, y))
+}
+const besideHero = (g: Game, id: HeroId, x: number, y: number) => heroOf(g.save) === id && Math.hypot(g.hero.x - x, g.hero.y - y) <= HERO_AURA
+function heroTurn(g: Game, dt: number, m: Mods) {
+  const id = heroOf(g.save)
+  if (!id) return
+  const h = g.hero
+  const [dx, dy] = [h.tx - h.x, h.ty - h.y]
+  const left = Math.hypot(dx, dy)
+  h.walking = left > HERO_SPEED * dt
+  if (h.walking) {
+    h.x += (dx / left) * HERO_SPEED * dt
+    h.y += (dy / left) * HERO_SPEED * dt
+    if (Math.abs(dx) > 2) h.face = dx < 0 ? -1 : 1
+  } else [h.x, h.y] = [h.tx, h.ty]
+  if (id === 'alchemist_bram' && g.fighting && (h.mendIn -= dt) <= 0) {
+    h.mendIn = BRAM_MEND
+    if (g.save.lives < maxLives(m)) {
+      g.save.lives++
+      emit(g, { k: 'text', x: h.x, y: h.y - 44, text: '+1 muralla', color: '#6df0a0' })
+    }
+  }
+  h.cool = Math.max(0, h.cool - dt)
+  if (h.cool > 0) return
+  const { attack } = HEROES[id]
+  const near = g.enemies.filter((e) => inRange(e, h.x, h.y, attack.range))
+  if (!near.length) return
+  const [first] = near
+  h.cool = 1 / attack.rate
+  if (Math.abs(first.x - h.x) > 2) h.face = first.x < h.x ? -1 : 1
+  const best = Math.max(5, ...g.save.towers.map((t) => {
+    const { dmg, rate } = towerStats(t, m)
+    return dmg * rate
+  }))
+  const a = { ...attack, dmg: (attack.dmg * best) / attack.rate, crit: attack.crit + m.crit }
+  if (a.kind === 'aura') emit(g, { k: 'aura', x: h.x, y: h.y, r: a.range, el: a.element })
+  if (a.splash) emit(g, { k: 'boom', x: first.x, y: first.y, r: a.splash, el: a.element })
+  const hits = a.kind === 'aura' ? near : a.splash ? g.enemies.filter((e) => inRange(e, first.x, first.y, a.splash)) : near.slice(0, a.targets)
+  for (const e of hits) {
+    if (a.kind === 'beam') emit(g, { k: 'beam', pts: [[h.x, h.y - 26], [e.x, e.y - 6]], el: a.element })
+    hit(g, e, a, m)
+  }
+  g.enemies = g.enemies.filter((e) => e.hp > 0)
+}
 
 /** `enemies` is sorted by progress, so the first in range is the most advanced. Returns false if nothing to shoot. */
 function fire(g: Game, t: Tower, a: Attack, m: Mods) {
@@ -1136,10 +1199,12 @@ export function step(g: Game, dt: number) {
   if (s.lives <= 0) return breach(g)
   g.enemies = g.enemies.filter((e) => e.hp > 0).sort((a, b) => b.dist - a.dist)
 
+  heroTurn(g, dt, m)
   for (const t of s.towers) {
     g.cooldown[t.slot] -= dt
     if (g.cooldown[t.slot] > 0 || (g.hushed.left > 0 && rowOf(t.slot) === g.hushed.row)) continue
     const a = towerStats(t, m)
+    if (besideHero(g, 'captain_mara', ...SLOTS[t.slot])) a.rate *= 1 + MARA_RATE
     // Carry the overshoot so fast towers aren't capped by the frame rate; idle towers stay ready.
     const again = m.rules.again && g.rng() < 0.25 * m.rules.again ? 0.12 : 1 / a.rate
     g.cooldown[t.slot] = fire(g, t, a, m) ? Math.max(-dt, g.cooldown[t.slot]) + Math.min(again, 1 / a.rate) : 0

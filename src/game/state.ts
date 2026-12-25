@@ -1,4 +1,4 @@
-import { ASTRAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, TOWER_IDS, fieldOf, type AstralId, type ChallengeId, type GuildId, type MapId, type RelicId, type TowerId } from './content.ts'
+import { ASTRAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, HERO_IDS, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, TOWER_IDS, fieldOf, type AstralId, type ChallengeId, type GuildId, type HeroId, type MapId, type RelicId, type TowerId } from './content.ts'
 import { CARD_EVERY, CARD_IDS, deckSize, type CardId } from './cards.ts'
 import { FEAT_IDS, MISSION_IDS, MISSION_SLOTS, type FeatId, type MissionId } from './goals.ts'
 import { EVENT_EVERY, EVENT_IDS, EVENT_WAIT, type EventId } from './events.ts'
@@ -83,6 +83,8 @@ export interface Save {
   /** Ascensions and new careers ever: each one unlocks a skin. */
   rebirths: number
   skins: { towers: SkinId; map: SkinId }
+  /** Who fights on the field. */
+  hero: HeroId
   /** Where this run is fought, and the best wave reached on each map. */
   map: MapId
   mapBest: Partial<Record<MapId, number>>
@@ -137,6 +139,7 @@ export const newSave = (): Save => ({
   ngPlus: 0,
   rebirths: 0,
   skins: { towers: 'classic', map: 'classic' },
+  hero: 'captain_mara',
   map: 'valley',
   mapBest: {},
   challenge: null,
@@ -252,6 +255,7 @@ export function parseSave(data: unknown): Save {
     ngPlus,
     rebirths,
     skins: { towers: skin(skins.towers), map: skin(skins.map) },
+    hero: HERO_IDS.find((id) => id === s.hero) ?? 'captain_mara',
     map,
     // Careers from before the maps were all fought in the valley.
     mapBest: s.mapBest ? levels(s.mapBest, MAP_IDS.map((id) => ({ id }))) : { valley: int(s.maxWaveEver, 0, 0, 4000) },

@@ -3,7 +3,7 @@ import { endingReady, narrative } from '../data/narrative.ts'
 import { enemyIcon } from '../game/art.ts'
 import { setAudioPrefs, unlockAudio } from '../game/audio.ts'
 import { CARD_IDS } from '../game/cards.ts'
-import { ASTRAL, ENEMIES, GUILD, TOWERS, TOWER_IDS, actOf, bossName, bossPower, fieldOf, nodeCost, SLOTS, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
+import { ASTRAL, ENEMIES, GUILD, HEROES, TOWERS, TOWER_IDS, actOf, bossName, bossPower, fieldOf, nodeCost, SLOTS, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
 import { act, enterDaily, game, hasProgress, leaveDaily, noView, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
@@ -17,7 +17,7 @@ import { DebugPanel } from './Debug.tsx'
 import { Dialogue } from './Dialogue.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { ConfirmModal, DecisionModal, EndingModal, OfflineModal, SummaryModal, VisitModal, type Ask } from './Modals.tsx'
-import { Spells } from './Spells.tsx'
+import { HeroButton, Spells } from './Spells.tsx'
 import { BuildPanel, ChroniclePanel, GuildPanel, PrestigePanel, StatsPanel } from './Panels.tsx'
 
 const PANELS = {
@@ -103,16 +103,17 @@ export function App() {
     },
   })
   /** Casts at once, or waits for a target. A second press on the same spell cancels. */
-  const castSpell = (id: SpellId) => {
+  const castSpell = (id: SpellId | 'hero') => {
     const again = ui.view.casting === id
     close()
-    if (again || ui.paused || !sim.canCast(game, id)) return
-    if (SPELLS[id].aim) ui.view.casting = id
+    if (again || ui.paused || !(id === 'hero' ? sim.heroOf(game.save) : sim.canCast(game, id))) return
+    if (id === 'hero' || SPELLS[id].aim) ui.view.casting = id
     else sim.cast(game, id)
     refresh()
   }
   const release = (at: [number, number]) => {
-    sim.cast(game, view.casting!, ...at)
+    if (view.casting === 'hero') sim.sendHero(game, ...at)
+    else sim.cast(game, view.casting!, ...at)
     close()
   }
   useEffect(() => {
@@ -124,6 +125,7 @@ export function App() {
       else if (e.key === 'p') togglePause()
       else if (e.key === 'm') toggleMute()
       else if ('qwe'.includes(e.key)) castSpell(SPELL_IDS['qwe'.indexOf(e.key)])
+      else if (e.key === 'r') castSpell('hero')
       else if (e.key === 'Escape') close()
       else return
       e.preventDefault()
@@ -166,7 +168,7 @@ export function App() {
     setTab(null)
   }
   const open = tab !== null && !view.placing
-  const hint = view.casting ? `${SPELLS[view.casting].name}: toca ${SPELLS[view.casting].aim}` : view.placing && `Toca un solar para ${TOWERS[view.placing].name}`
+  const hint = view.casting === 'hero' ? `Toca a dónde va ${HEROES[s.hero].name}` : view.casting ? `${SPELLS[view.casting].name}: toca ${SPELLS[view.casting].aim}` : view.placing && `Toca un solar para ${TOWERS[view.placing].name}`
   const tower = tab === 'build' && view.selected !== null ? sim.towerAt(s, view.selected) : undefined
   const swipe = useRef(0)
 
@@ -224,7 +226,10 @@ export function App() {
               view.selected = slot
               if (!view.placing) setTab('build')
               refresh()
-            } else if (e.key === 'Enter' && view.casting) release([game.enemies[0]?.x ?? 0, game.enemies[0]?.y ?? 0])
+            } else if (e.key === 'Enter' && view.casting) {
+              const { x, y } = game.enemies[0] ?? game.hero
+              release([x, y])
+            }
             else if (e.key === 'Enter' && view.selected !== null && view.placing) pickSlot(view.selected)
           }}
         />
@@ -294,6 +299,7 @@ export function App() {
             {!view.placing && <Spells onCast={castSpell} />}
             {!hint && (
               <>
+                <HeroButton onSend={() => castSpell('hero')} />
                 <DeckButton onClick={() => {
                   clearView()
                   setTab(tab === 'deck' ? null : 'deck')
@@ -435,7 +441,7 @@ function WaveButton() {
 function Scouts() {
   const next = game.fighting ? game.save.wave + 1 : game.save.wave
   return (
-    <ul aria-label={game.fighting ? 'Después vienen' : 'Vienen'} className="pill h-11 min-w-0 gap-1.5 px-2.5 py-0">
+    <ul aria-label={game.fighting ? 'Después vienen' : 'Vienen'} className="pill h-11 min-w-0 gap-1.5 overflow-hidden px-2.5 py-0">
       {sim.groupsOf(game.save, next).map((f) => (
         <li key={f.type} className="flex items-center text-base">
           <img src={enemyIcon(f.type, next)} alt={f.type === 'boss' ? bossName(next) : ENEMIES[f.type].name} className="size-8" />

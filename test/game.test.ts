@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import { endingReady, narrative } from '../src/data/narrative.ts'
 import { CARD_IDS, activeCards, deckSize, formation, rowOf } from '../src/game/cards.ts'
-import { ENEMIES, FIELDS, FUSION_IDS, MASTERY_DMG, MASTERY_MAX, SLOTS, masteryLevel, masteryXp, pointAt, TOWERS, TOWER_IDS, waveGroups } from '../src/game/content.ts'
+import { ENEMIES, FIELDS, FUSION_IDS, HERO_IDS, MASTERY_DMG, MASTERY_MAX, SLOTS, masteryLevel, masteryXp, pointAt, TOWERS, TOWER_IDS, waveGroups } from '../src/game/content.ts'
 import { DAILY_START, dailyPrize, newDaily } from '../src/game/daily.ts'
 import { EVENT_IDS } from '../src/game/events.ts'
 import { fmt } from '../src/game/format.ts'
@@ -575,6 +575,46 @@ test('a kind of tower gets better with use, for good, but not in a daily run', (
   sim.spawn(g, 'raider', 1, 1)
   sim.hit(g, g.enemies.at(-1)!, { ...sim.towerStats({ slot: 0, type: 'archer', level: 1, branch: null } as never, sim.getMods(g)), dmg: 1e9 }, sim.getMods(g), true, 'archer')
   assert.equal(s.mastery.archer, masteryXp(1))
+})
+
+test('the hero goes where sent, fights there, and each one helps in their own way', () => {
+  const g = ascended({}, 5)
+  const s = g.save
+  s.maxWaveEver = 11
+  sim.sendHero(g, 100, 300)
+  assert.ok(!sim.heroOf(s) && g.hero.tx !== 100, 'nobody yet')
+  s.maxWaveEver = 60
+  sim.sendHero(g, -500, 300)
+  run(g, 6)
+  assert.deepEqual([g.hero.x, g.hero.y, g.hero.walking], [20, 300, false])
+  const foe = () => {
+    sim.spawn(g, 'golem', 5, 100, 200)
+    const e = g.enemies.at(-1)!
+    sim.step(g, 0.001)
+    Object.assign(g.hero, { x: e.x, y: e.y, tx: e.x, ty: e.y, cool: 0 })
+    return e
+  }
+  for (const id of HERO_IDS) {
+    g.enemies = []
+    sim.chooseHero(g, id)
+    const e = foe()
+    sim.step(g, 0.001)
+    assert.ok(e.hp < e.maxHp, id)
+    assert.equal(e.slowT > 0, id === 'archmage_lyra')
+    e.hp = 0.0001
+    s.gold = 0
+    g.hero.cool = 0
+    sim.step(g, 0.001)
+    assert.equal(Math.round(s.gold), id === 'chronicler_tomas' ? 150 : 100)
+  }
+  sim.chooseHero(g, 'alchemist_bram')
+  s.gold = 1e6
+  assert.ok(sim.build(g, 4, 'archer') && sim.callWave(g))
+  s.lives = 3
+  g.hero.mendIn = 0.01
+  sim.step(g, 0.02)
+  assert.equal(s.lives, 4)
+  assert.equal(parseSave(JSON.parse(JSON.stringify(s))).hero, 'alchemist_bram')
 })
 
 test('every rebirth unlocks a skin, and locked ones cannot be worn', () => {
