@@ -1,4 +1,4 @@
-import { ASTRAL, CHALLENGE_IDS, FUSION_IDS, GUILD, PLAN_SLOTS, RELICS, TOWERS, fieldOf, type AstralId, type ChallengeId, type GuildId, type RelicId, type TowerId } from './content.ts'
+import { ASTRAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, fieldOf, type AstralId, type ChallengeId, type GuildId, type MapId, type RelicId, type TowerId } from './content.ts'
 import { CARD_EVERY, CARD_IDS, deckSize, type CardId } from './cards.ts'
 import { FEAT_IDS, MISSION_IDS, MISSION_SLOTS, type FeatId, type MissionId } from './goals.ts'
 import { SKIN_IDS, type SkinId } from './skins.ts'
@@ -45,7 +45,7 @@ export interface Save {
   cards: { deck: CardId[]; offer: CardId[]; pending: number; rerolls: number }
   /** Recipes made at least once. */
   fused: TowerId[]
-  /** Boards the game can rebuild by itself, and which one is in use. */
+  /** Boards the game can rebuild by itself, and which one is in use. Each holds a defense per map: plots are unique across maps. */
   plans: Planned[][]
   plan: number
   /** The board of the last ascension, to turn into a plan. */
@@ -55,6 +55,9 @@ export interface Save {
   /** Ascensions and new careers ever: each one unlocks a skin. */
   rebirths: number
   skins: { towers: SkinId; map: SkinId }
+  /** Where this run is fought, and the best wave reached on each map. */
+  map: MapId
+  mapBest: Partial<Record<MapId, number>>
   /** Rule of this run, and the best wave each one was carried to. */
   challenge: ChallengeId | null
   trials: Partial<Record<ChallengeId, number>>
@@ -98,6 +101,8 @@ export const newSave = (): Save => ({
   ngPlus: 0,
   rebirths: 0,
   skins: { towers: 'classic', map: 'classic' },
+  map: 'valley',
+  mapBest: {},
   challenge: null,
   trials: {},
   missions: [],
@@ -141,19 +146,21 @@ export function parseSave(data: unknown): Save {
   }
   const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
   const astral = levels(s.astral, ASTRAL)
-  const plots = fieldOf({ astral }).slots.length
+  const map = MAP_IDS.find((id) => id === s.map) ?? 'valley'
+  const here = fieldOf({ map, astral }).slots
+  const anywhere = MAP_IDS.flatMap((id) => FIELDS[id][astral.estate ?? 0].slots)
   /** Real towers on real plots, one per plot, next to the raw entry they came from. */
-  const board = (v: unknown) => {
+  const board = (v: unknown, plots: number[]) => {
     const slots = new Set<number>()
     return list(v).map(obj).flatMap((raw): { raw: typeof raw; at: Planned }[] => {
       const slot = int(raw.slot, -1, -1)
-      if (typeof raw.type !== 'string' || !Object.hasOwn(TOWERS, raw.type) || slot < 0 || slot >= plots || slots.has(slot)) return []
+      if (typeof raw.type !== 'string' || !Object.hasOwn(TOWERS, raw.type) || !plots.includes(slot) || slots.has(slot)) return []
       slots.add(slot)
       return [{ raw, at: { type: raw.type as TowerId, slot, branch: raw.branch === 0 || raw.branch === 1 ? raw.branch : null } }]
     })
   }
-  const planned = (v: unknown) => board(v).map((x) => x.at)
-  const towers = board(s.towers).map(({ raw, at }): Tower => ({
+  const planned = (v: unknown) => board(v, anywhere).map((x) => x.at)
+  const towers = board(s.towers, here).map(({ raw, at }): Tower => ({
     ...at, level: int(raw.level, 1, 1, 5000), spent: num(raw.spent, 0), ...(raw.standIn === true && { standIn: true }),
   }))
   const prestige = int(s.prestige, 0)
@@ -194,6 +201,9 @@ export function parseSave(data: unknown): Save {
     ngPlus,
     rebirths,
     skins: { towers: skin(skins.towers), map: skin(skins.map) },
+    map,
+    // Careers from before the maps were all fought in the valley.
+    mapBest: s.mapBest ? levels(s.mapBest, MAP_IDS.map((id) => ({ id }))) : { valley: int(s.maxWaveEver, 0, 0, 4000) },
     challenge: CHALLENGE_IDS.find((id) => id === s.challenge) ?? null,
     trials: levels(s.trials, CHALLENGE_IDS.map((id) => ({ id }))),
     missions: MISSION_IDS.flatMap((id) => missions.filter((m) => m.id === id).slice(0, 1).map((m) => ({ id, from: num(m.from, 0) }))).slice(0, MISSION_SLOTS),

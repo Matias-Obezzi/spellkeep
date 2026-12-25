@@ -3,7 +3,7 @@ import { endingReady, narrative } from '../data/narrative.ts'
 import { enemyIcon } from '../game/art.ts'
 import { setAudioPrefs, unlockAudio } from '../game/audio.ts'
 import { CARD_IDS } from '../game/cards.ts'
-import { ASTRAL, ENEMIES, GUILD, TOWERS, TOWER_IDS, actOf, bossName, bossPower, fieldOf, nodeCost, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
+import { ASTRAL, ENEMIES, GUILD, TOWERS, TOWER_IDS, actOf, bossName, bossPower, fieldOf, nodeCost, SLOTS, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
 import { act, game, hasProgress, noView, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
@@ -46,6 +46,11 @@ function nearest(points: readonly (readonly [number, number])[], [x, y]: number[
     if (d < max) [best, max] = [i, d]
   }
   return best
+}
+/** The plot under a finger, or null. */
+const plotNear = (slots: number[], p: number[], max: number) => {
+  const i = nearest(slots.map((slot) => SLOTS[slot]), p, max)
+  return i === null ? null : slots[i]
 }
 const towerName = (t: Tower) => (TOWERS[t.type].branches[t.branch ?? 0] && t.branch !== null ? TOWERS[t.type].branches[t.branch]! : TOWERS[t.type]).name
 const canBuy = <Id extends string>(nodes: Node<Id>[], levels: Partial<Record<Id, number>>, budget: number) =>
@@ -137,7 +142,7 @@ export function App() {
     const reach = Math.max(38, 24 * r.unit)
     const gold = nearest(game.golden.map((g) => [g.x, g.y] as const), p, reach + 10)
     if (gold !== null) act(() => sim.collectGolden(game, game.golden[gold]))()
-    else pickSlot(nearest(slots, p, reach))
+    else pickSlot(plotNear(slots, p, reach))
   }
   /** Where the finger is, and whether it already moved enough to be a drag instead of a tap. */
   const finger = useRef({ y: 0, down: false, moved: false })
@@ -192,14 +197,15 @@ export function App() {
               renderer.current!.drag(e.clientY - f.y)
               Object.assign(f, { y: e.clientY, moved: true })
             }
-            if (e.pointerType === 'mouse') view.hover = nearest(slots, renderer.current!.toWorld(e.clientX, e.clientY), 38)
+            if (e.pointerType === 'mouse') view.hover = plotNear(slots, renderer.current!.toWorld(e.clientX, e.clientY), 38)
           }}
           onPointerLeave={() => (view.hover = null)}
           onKeyDown={(e) => {
             const dir = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
             if (dir) {
               e.preventDefault()
-              const slot = ((view.selected ?? (dir > 0 ? -1 : 0)) + dir + slots.length) % slots.length
+              const at = view.selected === null ? (dir > 0 ? -1 : 0) : slots.indexOf(view.selected)
+              const slot = slots[(at + dir + slots.length) % slots.length]
               view.selected = slot
               if (!view.placing) setTab('build')
               refresh()

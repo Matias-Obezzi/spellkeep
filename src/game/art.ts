@@ -1,5 +1,5 @@
 // Procedural drawings shared by the battlefield and the UI icons. The only state is the skin in use.
-import { ENEMIES, FIELDS, H, SLOTS, W, type Element, type EnemyId, type Field, type TowerId } from './content.ts'
+import { ENEMIES, FIELDS, H, SLOTS, W, type Element, type EnemyId, type Field, type Point, type TowerId } from './content.ts'
 import type { Enemy } from './sim.ts'
 import { SKINS, type Land, type SkinId } from './skins.ts'
 
@@ -769,13 +769,19 @@ function landOf({ act, skin }: Scene): Land {
   }
 }
 
-const roadDistance = ({ path }: Field, x: number, y: number) =>
-  Math.min(...path.slice(1).map((b, i) => {
+/** The roads as drawn: prolonged past the edge of any screen. */
+const drawnRoads = ({ roads }: Field) =>
+  roads.map(({ path: [a, b, ...rest] }): Point[] => {
+    const k = 3000 / Math.hypot(a[0] - b[0], a[1] - b[1])
+    return [[a[0] + (a[0] - b[0]) * k, a[1] + (a[1] - b[1]) * k], b, ...rest]
+  })
+const roadDistance = (roads: Point[][], x: number, y: number) =>
+  Math.min(...roads.flatMap((path) => path.slice(1).map((b, i) => {
     const a = path[i]
     const cx = Math.max(Math.min(a[0], b[0]), Math.min(Math.max(a[0], b[0]), x))
     const cy = Math.max(Math.min(a[1], b[1]), Math.min(Math.max(a[1], b[1]), y))
     return Math.hypot(x - cx, y - cy)
-  }))
+  })))
 
 function house(c: Ctx, x: number, y: number, s: number, burnt: boolean, dark: boolean) {
   c.save()
@@ -801,8 +807,9 @@ export interface Bounds { x0: number; y0: number; x1: number; y1: number }
 /** Paints the battlefield plus as much countryside as the screen shows around it. */
 export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
   const p = landOf(scene)
-  const { path, slots } = scene.field
-  const distToRoad = (x: number, y: number) => roadDistance(scene.field, x, y)
+  const slots = scene.field.slots.map((i) => SLOTS[i])
+  const roads = drawnRoads(scene.field)
+  const distToRoad = (x: number, y: number) => roadDistance(roads, x, y)
   const stone = SKINS[scene.skin].towers?.stone
   const has = (f: string) => scene.flags.includes(f)
   let seed = 42
@@ -836,15 +843,25 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
   })
 
   // Road, prolonged to the edge of the screen
-  const road = [path[0][0], b.y0 - 60, ...path.flat()]
   c.lineJoin = c.lineCap = 'round'
-  for (const [color, w] of [[p.shade + '30', 64], [p.edge, 54], [p.road, 45], ['#ffffff24', 26]] as const) line(c, color, w, ...road)
+  /** One stroke for all of them, so they blend where they meet. */
+  const pave = (color: string, w: number) => {
+    c.strokeStyle = color
+    c.lineWidth = w
+    c.beginPath()
+    for (const [a, ...rest] of roads) {
+      c.moveTo(...a)
+      for (const q of rest) c.lineTo(...q)
+    }
+    c.stroke()
+  }
+  for (const [color, w] of [[p.shade + '30', 64], [p.edge, 54], [p.road, 45], ['#ffffff24', 26]] as const) pave(color, w)
   scatter(15, 3, (x, y) => {
     if (distToRoad(x, y) < 19) disc(c, rnd() < 0.5 ? '#0000001c' : '#ffffff20', x, y, 1 + rnd() * 3.5, 1 + rnd() * 2)
   })
   if (scene.act === 3) {
     c.setLineDash([3, 26])
-    line(c, '#e879f999', 4, ...road)
+    pave('#e879f999', 4)
     c.setLineDash([])
   }
 
@@ -864,7 +881,6 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
     const out = x < -10 || x > W + 10 || y < scene.field.top - 6 || y > H + 20
     const s = 0.8 + rnd() * 0.6
     if (rnd() > (out ? 0.8 : 0.45)) return
-    if (Math.abs(x - path[0][0]) < 48 && y < path[1][1]) return
     if (distToRoad(x, y) < 46 || slots.some((q) => Math.abs(q[0] - x) < 42 && y > q[1] - 58 && y < q[1] + 52)) return
     if ((x > 30 && x < 335 && y > -20 && y < 95) || (x > 385 && x < 605 && y > 520 && y < 775)) return
     disc(c, p.shade + '40', x + 3, y + 2, 15 * s, 6 * s)
@@ -981,7 +997,7 @@ export function skinPreview(skin: SkinId): string {
     const b = { x0: 78, y0: 95, x1: 398, y1: 275 }
     c.scale(1.5, 1.5)
     c.translate(-b.x0, -b.y0)
-    drawScene(c, { act: 1, skin, field: FIELDS[0], flags: [], hurt: false }, b)
+    drawScene(c, { act: 1, skin, field: FIELDS.valley[0], flags: [], hurt: false }, b)
     const before = worn
     worn = skin
     for (const [i, type] of (['ballista', 'archer', 'banner'] as const).entries()) {

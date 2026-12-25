@@ -415,45 +415,111 @@ export const RELICS: { id: RelicId; name: string; desc: string; mod: ModKey; per
 
 export const nodeCost = (n: Node, level: number) => Math.ceil(n.cost * Math.pow(n.growth, level))
 
-// --- Map: portrait, so a phone shows all of it with thumb-sized plots ---
+// --- Maps: portrait, so a phone shows all of it with thumb-sized plots ---
 export const W = 600
 export const H = 760
-const BASE_PATH: [number, number][] = [
-  [510, 110], [90, 110], [90, 270], [510, 270], [510, 430], [90, 430], [90, 640], [450, 640],
-]
-const BASE_SLOTS: [number, number][] = [
-  [355, 40], [430, 40],
-  [170, 190], [245, 190], [320, 190], [395, 190], [470, 190], [545, 190],
-  [55, 350], [130, 350], [205, 350], [280, 350], [355, 350], [430, 350],
-  [170, 502], [245, 502], [320, 502], [395, 502], [207, 568], [282, 568], [357, 568],
-  [55, 714], [130, 714], [205, 714], [280, 714], [355, 714],
-]
+export type Point = [number, number]
+export type MapId = 'valley' | 'cliffs' | 'cross' | 'gates'
+interface MapDef {
+  name: string
+  desc: string
+  /** Every road ends at the castle. The first one starts at [510, 110], where new land joins; the rest come in from the side. */
+  roads: Point[][]
+  /** Rows of plots, top to bottom, as [y, ...xs]. */
+  rows: number[][]
+}
+export const MAPS: Record<MapId, MapDef> = {
+  valley: {
+    name: 'Valle del Sello', desc: 'Filas largas, un solo camino',
+    roads: [[[510, 110], [90, 110], [90, 270], [510, 270], [510, 430], [90, 430], [90, 640], [450, 640]]],
+    rows: [
+      [40, 355, 430], [190, 170, 245, 320, 395, 470, 545], [350, 55, 130, 205, 280, 355, 430], [502, 170, 245, 320, 395], [568, 207, 282, 357],
+      [714, 55, 130, 205, 280, 355],
+    ],
+  },
+  cliffs: {
+    name: 'Desfiladero', desc: 'Muchas filas cortas, de cuatro solares o menos',
+    roads: [[[510, 110], [60, 110], [60, 640], [210, 640], [210, 215], [360, 215], [360, 640], [450, 640]]],
+    rows: [
+      [40, 355, 430], [190, 135, 435, 510], [280, 135, 285, 435, 510], [360, 135, 285, 435, 510], [440, 135, 285, 435, 510], [520, 135, 285],
+      [585, 135, 285], [714, 135, 210, 285, 360],
+    ],
+  },
+  cross: {
+    name: 'Encrucijada', desc: 'El camino pasa dos veces por el centro',
+    roads: [[[510, 110], [510, 335], [90, 335], [90, 110], [300, 110], [300, 500], [90, 500], [90, 640], [450, 640]]],
+    rows: [
+      [40, 355, 430], [185, 160, 235, 370, 440], [260, 160, 235, 370, 440], [417, 85, 160, 235, 370, 445, 520], [498, 380], [575, 160, 235, 310],
+      [714, 55, 130, 205, 280, 355],
+    ],
+  },
+  gates: {
+    name: 'Dos puertas', desc: 'Los enemigos entran por dos lados a la vez',
+    roads: [
+      [[510, 110], [360, 110], [360, 255], [510, 255], [510, 400], [300, 400], [300, 520], [90, 520], [90, 640], [450, 640]],
+      [[-140, 110], [240, 110], [240, 255], [90, 255], [90, 400], [300, 400], [300, 520], [90, 520], [90, 640], [450, 640]],
+    ],
+    rows: [
+      [40, 355, 430], [182, 90, 165, 300, 435, 510], [327, 160, 230, 300, 370, 440], [460, 160, 230, 370, 440, 512], [580, 160, 235, 310],
+      [714, 55, 130, 205, 280, 355],
+    ],
+  },
+}
+export const MAP_IDS = Object.keys(MAPS) as MapId[]
 /** Each estate adds, on top of the map, one more stretch of road from side to side and a row of plots above it. */
 const roadY = (estate: number) => 110 - 160 * estate
-const estateRow = (estate: number) => [0, 1, 2, 3, 4, 5].map((i): [number, number] => [(estate % 2 ? 170 : 55) + i * 75, roadY(estate) - 80])
-/** Every plot there can be. Saves refer to them by index, so new ones go last. */
-export const SLOTS = [...BASE_SLOTS, ...Array.from({ length: ESTATES }, (_, i) => estateRow(i + 1)).flat()]
+const estateRow = (estate: number) => [roadY(estate) - 80, ...[0, 1, 2, 3, 4, 5].map((i) => (estate % 2 ? 170 : 55) + i * 75)]
 
+/** Every plot of every map. Saves refer to them by index, so new maps go last. */
+export const SLOTS: Point[] = []
+/** The row of each plot, counted within its map. */
+export const ROW_OF: number[] = []
+
+export interface Road {
+  path: Point[]
+  /** Where it begins. Distances are counted so that every road of a map ends at `len`. */
+  from: number
+}
 export interface Field {
-  path: [number, number][]
+  map: MapId
+  roads: Road[]
   len: number
-  slots: [number, number][]
+  /** Indexes in SLOTS. */
+  slots: number[]
+  /** Plots each row has. */
+  rows: number[]
   /** Highest point worth showing. */
   top: number
+  /** The three rows closest to the castle start at this height. */
+  near: number
 }
-export const FIELDS = Array.from({ length: ESTATES + 1 }, (_, estates): Field => {
-  const path = [...BASE_PATH]
-  for (let i = 1; i <= estates; i++) path.unshift(...(i % 2 ? [90, 510] : [510, 90]).map((x): [number, number] => [x, roadY(i)]))
-  path.unshift([path[0][0], roadY(estates) - 190])
-  return {
-    path,
-    len: path.slice(1).reduce((n, b, i) => n + Math.hypot(b[0] - path[i][0], b[1] - path[i][1]), 0),
-    slots: SLOTS.slice(0, BASE_SLOTS.length + estates * 6),
-    top: estates ? roadY(estates) - 150 : -14,
-  }
-})
-export const fieldOf = (s: { astral: Partial<Record<AstralId, number>> }) => FIELDS[s.astral.estate ?? 0]
-export function pointAt({ path }: Field, dist: number): [number, number] {
+const lengthOf = (path: Point[]) => path.slice(1).reduce((n, b, i) => n + Math.hypot(b[0] - path[i][0], b[1] - path[i][1]), 0)
+/** One field per map and number of estates. */
+export const FIELDS = Object.fromEntries(MAP_IDS.map((map) => {
+  const { roads, rows } = MAPS[map]
+  const land = [...rows, ...Array.from({ length: ESTATES }, (_, i) => estateRow(i + 1))]
+  const first = SLOTS.length
+  for (const [row, [y, ...xs]] of land.entries()) for (const x of xs) (SLOTS.push([x, y]), ROW_OF.push(row))
+  return [map, Array.from({ length: ESTATES + 1 }, (_, estates): Field => {
+    const main = [...roads[0]]
+    for (let i = 1; i <= estates; i++) main.unshift(...(i % 2 ? [90, 510] : [510, 90]).map((x): Point => [x, roadY(i)]))
+    main.unshift([main[0][0], roadY(estates) - 190])
+    const paths = [main, ...roads.slice(1)]
+    const len = Math.max(...paths.map(lengthOf))
+    const owned = land.slice(0, rows.length + estates).map(([, ...xs]) => xs.length)
+    return {
+      map, len, rows: owned,
+      roads: paths.map((path) => ({ path, from: len - lengthOf(path) })),
+      slots: Array.from({ length: owned.reduce((a, b) => a + b, 0) }, (_, i) => first + i),
+      top: estates ? roadY(estates) - 150 : -14,
+      near: rows[rows.length - 3][0],
+    }
+  })]
+})) as Record<MapId, Field[]>
+export const fieldOf = (s: { map: MapId; astral: Partial<Record<AstralId, number>> }) => FIELDS[s.map][s.astral.estate ?? 0]
+export function pointAt({ roads }: Field, dist: number, road = 0): Point {
+  const { path, from } = roads[road]
+  dist -= from
   for (let i = 1; i < path.length; i++) {
     const [a, b] = [path[i - 1], path[i]]
     const len = Math.hypot(b[0] - a[0], b[1] - a[1])

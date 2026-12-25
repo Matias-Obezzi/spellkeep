@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import { endingReady, narrative } from '../src/data/narrative.ts'
 import { CARD_IDS, activeCards, deckSize, formation, rowOf } from '../src/game/cards.ts'
-import { ENEMIES, FIELDS, FUSION_IDS, pointAt, TOWERS, TOWER_IDS, waveGroups } from '../src/game/content.ts'
+import { ENEMIES, FIELDS, FUSION_IDS, SLOTS, pointAt, TOWERS, TOWER_IDS, waveGroups } from '../src/game/content.ts'
 import { fmt } from '../src/game/format.ts'
 import * as sim from '../src/game/sim.ts'
 import { SKINS } from '../src/game/skins.ts'
@@ -40,15 +40,21 @@ test('narrative data is consistent and every voiced line has its audio file', ()
 })
 
 test('build plots stay clear of the road and of each other, at every size of the map', () => {
-  assert.deepEqual(FIELDS.map((f) => f.slots.length), [26, 32, 38, 44])
-  for (const f of FIELDS)
-    for (const [i, [x, y]] of f.slots.entries()) {
-      for (let d = 0; d <= f.len; d += 5) {
-        const [px, py] = pointAt(f, d)
-        assert.ok(Math.hypot(px - x, py - y) > 50, `slot ${i} on the road`)
-      }
-      for (const [a, b] of f.slots.slice(i + 1)) assert.ok(Math.hypot(a - x, b - y) > 60, `slot ${i} overlaps`)
+  assert.deepEqual(FIELDS.valley.map((f) => f.slots.length), [26, 32, 38, 44])
+  assert.deepEqual([FIELDS.valley[3].slots[43], rowOf(0), rowOf(43)], [43, 0, 8], 'saved plots keep their index')
+  for (const f of Object.values(FIELDS).flat()) {
+    assert.equal(f.rows.length, new Set(f.slots.map(rowOf)).size)
+    for (const [i, slot] of f.slots.entries()) {
+      const [x, y] = SLOTS[slot]
+      for (const [road, { from }] of f.roads.entries())
+        for (let d = from; d <= f.len; d += 5) {
+          const [px, py] = pointAt(f, d, road)
+          assert.ok(Math.hypot(px - x, py - y) > 50, `${f.map} slot ${x},${y} on the road`)
+        }
+      for (const other of f.slots.slice(i + 1)) assert.ok(Math.hypot(SLOTS[other][0] - x, SLOTS[other][1] - y) > 60, `${f.map} slot ${x},${y} overlaps`)
     }
+    for (const road of f.roads.keys()) assert.deepEqual(pointAt(f, f.len, road), [450, 640])
+  }
 })
 
 test('every ending is reachable through real decisions', () => {
@@ -161,7 +167,7 @@ test('saves round-trip, and hostile imports are cleaned or rejected', () => {
 })
 
 test('rows score like hands', () => {
-  const hand = (...types: Parameters<typeof formation>[0]) => formation(types, 2)
+  const hand = (...types: Parameters<typeof formation>[0]) => formation(types, 6)
   assert.equal(hand('archer').power, 1)
   assert.equal(hand('archer', 'archer').name, 'Pareja')
   assert.equal(hand('archer', 'archer', 'cannon', 'cannon').name, 'Doble pareja')
@@ -325,6 +331,29 @@ test('a plan leaves towers the player put elsewhere alone', () => {
   assert.equal(sim.towerAt(g.save, 2)!.type, 'mage')
 })
 
+test('each map has its own plots, plans and record, and both gates are used', () => {
+  const g = ascended({ blueprint: 1 })
+  const s = g.save
+  s.gold = 1e6
+  sim.build(g, 2, 'archer')
+  assert.ok(sim.savePlan(g, 0))
+  s.mapBest.valley = 50
+  assert.ok(sim.prestige(g, null, 'gates'))
+  s.auto = { ...s.auto, upgrade: false }
+  s.gold = 1e6
+  run(g, 1)
+  assert.deepEqual([s.map, s.towers.length, sim.build(g, 2, 'archer')], ['gates', 0, false], 'the valley plan waits')
+  const [plot] = FIELDS.gates[0].slots
+  assert.ok(sim.build(g, plot, 'archer') && sim.savePlan(g, 0))
+  assert.deepEqual(s.plans[0].map((p) => p.slot), [2, plot], 'one plan, a defense per map')
+  sim.startWave(g)
+  for (let i = 0; i < 60; i++) sim.step(g, 0.05)
+  assert.equal(new Set(g.enemies.map((e) => e.road)).size, 2)
+  const back = parseSave(JSON.parse(JSON.stringify(s)))
+  assert.deepEqual([back.map, back.towers.length, back.plans, back.mapBest], ['gates', 1, s.plans, { valley: 50 }])
+  assert.deepEqual(parseSave({ version: 1, map: 'toString', maxWaveEver: 9 }).mapBest, { valley: 9 })
+})
+
 test('astral upgrades that act outside the modifiers', () => {
   const g = ascended({ vanguard: 2, foundations: 1, deck: 1, steward: 1, geometry: 5 })
   const s = g.save
@@ -349,7 +378,7 @@ test('new land opens plots without moving whoever is on the road, and the deck g
   const [e] = g.enemies
   const at = [e.x, e.y]
   assert.ok(sim.buyAstral(g, 'estate'))
-  assert.deepEqual(pointAt(FIELDS[1], e.dist), at.map((v) => v))
+  assert.deepEqual(pointAt(FIELDS.valley[1], e.dist), at.map((v) => v))
   assert.ok(sim.build(g, 26, 'archer'))
   assert.equal(parseSave(JSON.parse(JSON.stringify(s))).towers.length, 1)
   assert.equal(parseSave({ ...s, astral: {} }).towers.length, 0, 'no plot, no tower')

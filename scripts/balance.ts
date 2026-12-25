@@ -1,6 +1,6 @@
-// Headless greedy player: prints the pace of a career. Usage: npm run balance [prestiges]
-import { CARDS, deckSize, type CardId } from '../src/game/cards.ts'
-import { ASTRAL, GUILD, SHOP_IDS, TOWERS, fieldOf, nodeCost, type TowerId } from '../src/game/content.ts'
+// Headless greedy player: prints the pace of a career. Usage: npm run balance [prestiges] [map]
+import { CARDS, deckSize, rowOf, type CardId } from '../src/game/cards.ts'
+import { ASTRAL, GUILD, MAP_IDS, SHOP_IDS, TOWERS, fieldOf, nodeCost, type TowerId } from '../src/game/content.ts'
 import * as sim from '../src/game/sim.ts'
 import type { Tower } from '../src/game/state.ts'
 
@@ -9,6 +9,7 @@ const rng = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32
 const g = sim.createGame(undefined, rng)
 const s = g.save
 const target = Number(process.argv[2] ?? 3)
+s.map = MAP_IDS.find((id) => id === process.argv[3]) ?? s.map
 
 const dps = (a: ReturnType<typeof sim.towerStats>) =>
   a.dmg * a.rate * (1 + a.crit) * (1 + a.bleed + a.burn) * (a.range / 150) *
@@ -31,8 +32,8 @@ function shop() {
     const total = strength()
     const picks: { v: number; cost: number; go: () => unknown }[] = []
     // One candidate plot per row: which row matters for formations.
-    const free = fieldOf(s).slots.map((p, i) => ({ i, y: p[1] })).filter((x) => !sim.towerAt(s, x.i))
-    const plots = free.filter((x, k) => free.findIndex((z) => z.y === x.y) === k)
+    const free = fieldOf(s).slots.map((i) => ({ i, row: rowOf(i) })).filter((x) => !sim.towerAt(s, x.i))
+    const plots = free.filter((x, k) => free.findIndex((z) => z.row === x.row) === k)
     for (const type of SHOP_IDS.filter((t) => sim.isUnlocked(s, t))) {
       const cost = sim.buildCost(s, type, m)
       for (const { i: slot } of plots)

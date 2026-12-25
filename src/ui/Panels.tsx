@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { DOCTRINE_LABELS, endingChecks, endingReady, narrative, type DoctrineKey } from '../data/narrative.ts'
 import { skinPreview, towerIcon } from '../game/art.ts'
 import { setAudioPrefs } from '../game/audio.ts'
-import { formation, playHand, rowOf, rowTypes } from '../game/cards.ts'
+import { formation, playHand, rowOf, rowSize, rowTypes } from '../game/cards.ts'
 import {
-  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, CHALLENGE_IDS, FUSE_LEVEL, GUILD, H, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, W, actOf, fieldOf, nodeCost,
+  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, CHALLENGE_IDS, FIELDS, FUSE_LEVEL, GUILD, H, MAPS, MAP_IDS, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, W, actOf, fieldOf, nodeCost,
   type Attack, type ChallengeId, type Field, type Node,
 } from '../game/content.ts'
 import { fmt, fmtTime } from '../game/format.ts'
@@ -84,8 +84,8 @@ function Shop({ close }: PanelProps) {
   const wouldMake = (id: (typeof SHOP_IDS)[number]) => {
     if (row === null) return null
     const types = rowTypes(s, row)
-    const after = formation([...types, id], row)
-    return after.power > formation(types, row).power ? after : null
+    const after = formation([...types, id], rowSize(s, row))
+    return after.power > formation(types, rowSize(s, row)).power ? after : null
   }
   const card = 'tall:w-40 tall:shrink-0 tall:snap-start flex tall:flex-col items-center gap-x-3 p-2 text-center wide:text-left'
   return (
@@ -518,8 +518,8 @@ function Toggle({ label, hint, on, disabled = false, set }: { label: string; hin
 /** A saved defense over the outline of the road. */
 const PlanMap = ({ plan, field = fieldOf(game.save) }: { plan: Planned[]; field?: Field }) => (
   <svg viewBox={`0 ${field.top} ${W} ${H - field.top}`} aria-hidden="true" className="w-full rounded-xl bg-line/60">
-    <polyline points={field.path.join(' ')} fill="none" stroke="var(--rule)" strokeWidth="34" strokeLinejoin="round" strokeLinecap="round" opacity="0.5" />
-    {field.slots.map(([x, y]) => <ellipse key={`${x},${y}`} cx={x} cy={y + 4} rx="26" ry="12" fill="var(--rule)" opacity="0.7" />)}
+    <path d={field.roads.map((r) => `M${r.path.join('L')}`).join('')} fill="none" stroke="var(--rule)" strokeWidth="34" strokeLinejoin="round" strokeLinecap="round" opacity="0.5" />
+    {field.slots.map((i) => <ellipse key={i} cx={SLOTS[i][0]} cy={SLOTS[i][1] + 4} rx="26" ry="12" fill="var(--rule)" opacity="0.7" />)}
     {plan.map((p) => <image key={p.slot} href={towerIcon(p.type, p.branch)} x={SLOTS[p.slot][0] - 55} y={SLOTS[p.slot][1] - 82} width="110" height="110" />)}
   </svg>
 )
@@ -528,7 +528,8 @@ function Plans({ ask }: Pick<PanelProps, 'ask'>) {
   const s = game.save
   const owned = sim.planSlots(s)
   const missing = sim.planMissing(s, sim.getMods(game))
-  const plan = s.plans[s.plan]
+  const boards = s.plans.map((p) => sim.planHere(s, p))
+  const plan = boards[s.plan]
   const store = (last: boolean) => () => {
     const go = () => void sim.savePlan(game, s.plan, last)
     if (!plan.length) act(go)()
@@ -539,7 +540,7 @@ function Plans({ ask }: Pick<PanelProps, 'ask'>) {
       <H3>Planos</H3>
       <p className="mb-3 text-soft">
         {owned
-          ? 'Un plano recuerda qué torre va en cada solar, con su especialización. El juego compra primero la más barata y cubre los huecos con arqueros.'
+          ? 'Un plano recuerda qué torre va en cada solar, con su especialización. El juego compra primero la más barata y cubre los huecos con arqueros. Cada plano guarda una defensa por mapa.'
           : 'Guarda tu defensa y el juego la vuelve a construir solo en cada ascensión. Requiere Planos, en el árbol.'}
       </p>
       <div className="grid grid-cols-3 gap-2">
@@ -551,9 +552,9 @@ function Plans({ ask }: Pick<PanelProps, 'ask'>) {
               onClick={act(() => (s.plan = i))}
               className={`key bg-card p-1 pb-2 text-base leading-tight ${i === s.plan ? 'ring-3 ring-gold' : ''}`}
             >
-              <PlanMap plan={s.plans[i]} />
+              <PlanMap plan={boards[i]} />
               <span className="mt-1.5 block">Plano {i + 1}</span>
-              <span className="block text-sm font-medium text-soft">{s.plans[i].length ? `${s.plans[i].length} torres` : 'Vacío'}</span>
+              <span className="block text-sm font-medium text-soft">{boards[i].length ? `${boards[i].length} torres` : 'Vacío'}</span>
             </button>
           ) : (
             <div key={i} className="grid min-h-32 content-center justify-items-center gap-1 rounded-2xl border-2 border-dashed border-rule text-soft">
@@ -570,7 +571,7 @@ function Plans({ ask }: Pick<PanelProps, 'ask'>) {
             </p>
           )}
           <button className="btn mt-3 w-full" disabled={!s.towers.length} onClick={store(false)}>Guardar mi defensa actual</button>
-          {s.lastBoard.length > 0 && <button className="btn-line mt-2 w-full" onClick={store(true)}>Usar la de mi última ascensión</button>}
+          {sim.planHere(s, s.lastBoard).length > 0 && <button className="btn-line mt-2 w-full" onClick={store(true)}>Usar la de mi última ascensión</button>}
         </>
       )}
     </>
@@ -623,13 +624,27 @@ function Skins() {
 function AscendModal({ close }: { close: () => void }) {
   const s = game.save
   const [rule, setRule] = useState<ChallengeId | null>(null)
+  const [map, setMap] = useState(s.map)
   const choices: { id: ChallengeId | null; name: string; desc: string; bonus?: number }[] = [
     { id: null, name: 'Sin desafío', desc: 'Una partida normal' },
     ...CHALLENGE_IDS.map((id) => ({ id, ...CHALLENGES[id] })),
   ]
   return (
     <Modal title="¿Reiniciar el tiempo?" onCancel={close}>
-      <p className="leading-snug">Ganas <strong>{fmt(sim.prestigeGain(game))} fragmentos</strong> y empiezas sin torres. Un desafío dura toda la próxima partida y suma fragmentos cuando vuelvas a ascender.</p>
+      <p className="leading-snug">Ganas <strong>{fmt(sim.prestigeGain(game))} fragmentos</strong> y empiezas sin torres.</p>
+      <H3>Mapa</H3>
+      <div role="radiogroup" aria-label="Mapa" className="grid grid-cols-2 gap-2">
+        {MAP_IDS.map((id) => (
+          <label key={id} className={`tile flex cursor-pointer flex-col p-2 leading-tight has-focus-visible:outline-3 has-focus-visible:outline-gold ${id === map ? 'ring-3 ring-gold' : ''}`}>
+            <input type="radio" name="map" className="sr-only" checked={id === map} onChange={() => setMap(id)} />
+            <div className="px-5"><PlanMap plan={[]} field={FIELDS[id][0]} /></div>
+            <span className="mt-1.5 font-extrabold">{MAPS[id].name}</span>
+            <span className="text-sm text-soft">{MAPS[id].desc}{s.mapBest[id] ? `. Tu récord: ${s.mapBest[id]}` : ''}</span>
+          </label>
+        ))}
+      </div>
+      <H3>Desafío</H3>
+      <p className="leading-snug text-soft">Dura toda la próxima partida y suma fragmentos cuando vuelvas a ascender.</p>
       <div role="radiogroup" aria-label="Desafío" className="mt-3 grid gap-1.5">
         {choices.map(({ id, name, desc, bonus }) => (
           <label key={name} className={`tile flex cursor-pointer items-center gap-3 px-3 py-2 leading-tight ${id === rule ? 'ring-3 ring-gold' : ''}`}>
@@ -648,7 +663,7 @@ function AscendModal({ close }: { close: () => void }) {
           className="btn"
           onClick={act(() => {
             close()
-            sim.prestige(game, rule)
+            sim.prestige(game, rule, map)
             ui.view = noView()
           })}
         >

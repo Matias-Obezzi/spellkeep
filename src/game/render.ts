@@ -67,7 +67,7 @@ export class Renderer {
     const freeH = h - l.top - l.bottom
     this.edges = [l.top + 12, h - l.bottom - 12]
     const fit = (f: Field) => Math.min(MAX_ZOOM, (w - l.left) / W, freeH / (H - f.top))
-    const k = Math.max(0.2, fit(field), Math.min(fit(FIELDS[0]), READABLE_ZOOM))
+    const k = Math.max(0.2, fit(field), Math.min(fit(FIELDS[field.map][0]), READABLE_ZOOM))
     const tall = (H - field.top) * k
     const hidden = Math.max(0, tall - freeH)
     const x = l.left + (w - l.left - W * k) / 2
@@ -229,7 +229,7 @@ export class Renderer {
           break
         case 'leak':
           this.bump(4)
-          this.burst(...fieldOf(g.save).path.at(-1)!, 10, '#ff5a5a', 130, 3, 0.5)
+          this.burst(...fieldOf(g.save).roads[0].path.at(-1)!, 10, '#ff5a5a', 130, 3, 0.5)
           break
         case 'breach':
           this.bump(9)
@@ -258,7 +258,7 @@ export class Renderer {
     const hurt = s.lives < maxLives(m) * 0.5
     const field = fieldOf(s)
     const scene: Scene = { act: actOf(s.wave), skin: s.skins.map, field, flags: s.storyFlags, hurt }
-    const key = `${scene.act}|${scene.skin}|${field.slots.length}|${scene.flags}|${hurt}`
+    const key = `${scene.act}|${scene.skin}|${field.map}|${field.slots.length}|${scene.flags}|${hurt}`
     if (key !== this.bgKey) {
       this.bgKey = key
       this.bg.width = this.canvas.width + cam.overX * dpr
@@ -315,8 +315,8 @@ export class Renderer {
       })
     }
     for (const e of g.enemies) {
-      const [ax] = pointAt(field, e.dist)
-      const [bx] = pointAt(field, Math.min(field.len, e.dist + 12))
+      const [ax] = pointAt(field, e.dist, e.road)
+      const [bx] = pointAt(field, Math.min(field.len, e.dist + 12), e.road)
       things.push({ y: e.y, draw: () => drawEnemy(c, e, t, bx < ax ? -1 : 1) })
       if (e.burnT > 0 && Math.random() < dt * 6) this.burst(e.x, e.y - 8, 1, '#ff8a3c', 20, 3, 0.4, true, -90)
       if (e.bleedT > 0 && Math.random() < dt * 5) this.burst(e.x, e.y, 1, '#c0243a', 25, 2, 0.4)
@@ -466,7 +466,8 @@ export class Renderer {
 
   private drawSelection(g: Game, view: View, m: ReturnType<typeof getMods>) {
     const { ctx: c, t } = this
-    for (const [i, [x, y]] of fieldOf(g.save).slots.entries()) {
+    for (const i of fieldOf(g.save).slots) {
+      const [x, y] = SLOTS[i]
       const free = !towerAt(g.save, i)
       const on = i === view.selected || i === view.hover
       const invite = free && (view.placing || !g.save.towers.length)

@@ -1,4 +1,4 @@
-import { SLOTS, TOWERS, type Attack, type Element, type TowerId } from './content.ts'
+import { ROW_OF, SLOTS, TOWERS, fieldOf, type Attack, type Element, type TowerId } from './content.ts'
 import type { Mods } from './sim.ts'
 import type { Save, Tower } from './state.ts'
 
@@ -8,9 +8,9 @@ import type { Save, Tower } from './state.ts'
  */
 
 // --- Formations: the "hands" of the map ---
-const ROW_YS = [...new Set(SLOTS.map((p) => p[1]))]
-export const rowOf = (slot: number) => ROW_YS.indexOf(SLOTS[slot][1])
-const ROW_SIZE = ROW_YS.map((y) => SLOTS.filter((p) => p[1] === y).length)
+export const rowOf = (slot: number) => ROW_OF[slot]
+/** Plots in a row of the current map. */
+export const rowSize = (s: Save, row: number) => fieldOf(s).rows[row]
 
 export interface Formation {
   name: string
@@ -28,8 +28,8 @@ export const FORMATIONS = {
 }
 export const FULL_ROW = 0.25
 
-/** Best formation a set of towers makes in a row. A complete row of 3 or more adds a bit on top. */
-export function formation(types: TowerId[], row: number): Formation {
+/** Best formation a set of towers makes in a row of `size` plots. A complete row of 3 or more adds a bit on top. */
+export function formation(types: TowerId[], size: number): Formation {
   const counts = Object.values(Object.groupBy(types, (t) => t)).map((g) => g!.length).sort((a, b) => b - a)
   const [first = 0, second = 0] = counts
   const elements = new Set(types.map((t) => TOWERS[t].attack.element)).size
@@ -44,12 +44,13 @@ export function formation(types: TowerId[], row: number): Formation {
     : second === 2 ? F.twoPair
     : first === 2 ? F.pair
     : { name: '', power: 1 }
-  const whole = isWhole(types, row)
+  const whole = isWhole(types, size)
   return { name: best.name || (whole ? 'Fila llena' : ''), power: best.power + (whole ? FULL_ROW : 0) }
 }
-const isWhole = (types: TowerId[], row: number) => types.length === ROW_SIZE[row] && types.length >= 3
+const isWhole = (types: TowerId[], size: number) => types.length === size && types.length >= 3
 export const rowTypes = (s: Save, row: number) => s.towers.filter((t) => rowOf(t.slot) === row).map((t) => t.type)
-export const formations = (s: Save) => ROW_YS.map((_, row) => formation(rowTypes(s, row), row))
+export const formations = (s: Save) => fieldOf(s).rows.map((size, row) => formation(rowTypes(s, row), size))
+
 
 // --- Cards ---
 const DECK_SIZE = 5
@@ -93,7 +94,7 @@ const DEFS = {
   drum: { name: 'Tambor de guerra', desc: 'Fuerza +0.5', rarity: 'common', face: 'drum', play: (h) => void (h.power += 0.5) },
   string: { name: 'Cuerda tensa', desc: 'Arqueros, ballestas y sus fusiones: fuerza +1', rarity: 'common', face: 'archer', play: only(['archer', 'ballista', 'watch', 'flame', 'glacier'], (h) => void (h.power += 1)) },
   quarry: { name: 'Cantera propia', desc: 'Catapultas, cañones, morteros y sus fusiones: fuerza +1', rarity: 'common', face: 'catapult', play: only(['catapult', 'cannon', 'mortar', 'mines', 'colossus'], (h) => void (h.power += 1)) },
-  gate: { name: 'Última línea', desc: 'Las tres filas junto al castillo: fuerza +0.8', rarity: 'common', face: 'wall', play: (h) => void (SLOTS[h.t.slot][1] > 480 && (h.power += 0.8)) },
+  gate: { name: 'Última línea', desc: 'Las tres filas junto al castillo: fuerza +0.8', rarity: 'common', face: 'wall', play: (h) => void (SLOTS[h.t.slot][1] >= fieldOf(h.m.save).near && (h.power += 0.8)) },
   twins: { name: 'Pareja real', desc: 'Filas con torres repetidas: fuerza +0.7', rarity: 'common', face: 'twins', play: (h) => void (rowTypes(h.m.save, rowOf(h.t.slot)).filter((x, i, all) => all.indexOf(x) !== i).length && (h.power += 0.7)) },
   clover: { name: 'Trébol', desc: '+15% de crítico', rarity: 'common', face: 'clover', mods: (m) => void (m.crit += 0.15) },
   loot: { name: 'Botín', desc: '+40% de oro', rarity: 'common', face: 'coin', mods: (m) => void (m.gold *= 1.4) },
@@ -121,7 +122,7 @@ const DEFS = {
   melting: { name: 'Crisol', desc: 'Fuerza +0.5 por cada elemento distinto en el mapa', rarity: 'rare', face: 'greekfire', needs: boss(20), play: (h) => void (h.power += 0.5 * new Set(h.m.save.towers.map((t) => TOWERS[t.type].attack.element)).size) },
   monolith: { name: 'Monocultivo', desc: 'Fuerza +0.15 por cada otra torre igual en el mapa', rarity: 'rare', face: 'colossus', play: (h) => void (h.power += 0.15 * (h.m.save.towers.filter((t) => t.type === h.t.type).length - 1)) },
   rainbow: { name: 'Arcoíris', desc: 'Filas con Prisma o Mosaico: fuerza ×1.5', rarity: 'rare', face: 'prism', needs: boss(15), play: (h) => void ([FORMATIONS.prism.name, FORMATIONS.mosaic.name].includes(h.m.rows[rowOf(h.t.slot)].name) && (h.power *= 1.5)) },
-  ranks: { name: 'Filas cerradas', desc: 'Filas completas: fuerza ×1.6', rarity: 'rare', face: 'watch', needs: boss(10), play: (h) => void (isWhole(rowTypes(h.m.save, rowOf(h.t.slot)), rowOf(h.t.slot)) && (h.power *= 1.6)) },
+  ranks: { name: 'Filas cerradas', desc: 'Filas completas: fuerza ×1.6', rarity: 'rare', face: 'watch', needs: boss(10), play: (h) => void (isWhole(rowTypes(h.m.save, rowOf(h.t.slot)), rowSize(h.m.save, rowOf(h.t.slot))) && (h.power *= 1.6)) },
   collector: { name: 'Coleccionista', desc: 'Fuerza +0.2 por cada otra carta del mazo', rarity: 'rare', face: 'story', play: (h) => void (h.power += 0.2 * (h.m.save.cards.deck.length - 1)) },
   gambler: { name: 'Tahúr', desc: 'Fuerza ×1.25 por cada carta legendaria o maldita del mazo', rarity: 'rare', face: 'astral', needs: boss(25), play: (h) => void (h.power *= 1.25 ** h.m.save.cards.deck.filter((id) => ['legend', 'curse'].includes(CARDS[id].rarity)).length) },
   veteran: { name: 'Veteranos', desc: 'Fuerza +0.02 por cada oleada superada en esta ascensión', rarity: 'rare', face: 'flag', needs: boss(20), play: (h) => void (h.power += 0.02 * h.m.save.runMaxWave) },

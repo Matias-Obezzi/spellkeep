@@ -1,10 +1,10 @@
 import {
   ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GUILD, H, METEOR_RADIUS, METEOR_SHARE, POWER_EVERY, POWER_WINDUP, RELICS, SLOTS, SPELLS, SPELL_IDS, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor,
-  nodeCost, pointAt, waveGold, waveGroups, type Attack, type AstralId, type ChallengeId, type Element, type EnemyId, type GuildId,
+  nodeCost, pointAt, waveGold, waveGroups, type Attack, type AstralId, type ChallengeId, type Element, type EnemyId, type GuildId, type MapId,
   type ModKey, type PowerId, type SpellId, type TowerId,
 } from './content.ts'
 import {
-  CARD_EVERY, activeCards, deckSize, CARDS, drawOffer, formation, formations, playHand, rowOf, rowTypes, type CardId, type Formation, type Rule,
+  CARD_EVERY, activeCards, deckSize, CARDS, drawOffer, formation, formations, playHand, rowOf, rowSize, rowTypes, type CardId, type Formation, type Rule,
 } from './cards.ts'
 import { endingReady, narrative, type Decision, type DoctrineKey, type Effects, type Line } from '../data/narrative.ts'
 import { FEATS, MISSION_SLOTS, dealMission, isReady, missionOf, newFeats, type MissionId } from './goals.ts'
@@ -18,7 +18,9 @@ export interface Enemy {
   maxHp: number
   armor: number
   gold: number
+  /** Counted along its road; every road of a map ends at the same distance. */
   dist: number
+  road: number
   lane: number
   x: number
   y: number
@@ -87,7 +89,7 @@ export interface Game {
   save: Save
   enemies: Enemy[]
   shots: Projectile[]
-  queue: { type: EnemyId; at: number }[]
+  queue: { type: EnemyId; at: number; road: number }[]
   goldPerHp: number
   clock: number
   fighting: boolean
@@ -229,11 +231,12 @@ function pay(g: Game, cost: number) {
 /** Runs a change on a plot and celebrates if its row got a better formation. */
 function reforming(g: Game, slot: number, change: () => void) {
   const row = rowOf(slot)
-  const before = formation(rowTypes(g.save, row), row).power
+  const now = () => formation(rowTypes(g.save, row), rowSize(g.save, row))
+  const before = now().power
   change()
-  const { name } = formation(rowTypes(g.save, row), row)
+  if (now().power <= before) return
+  const { name } = now()
   const { power } = getMods(g).rows[row]
-  if (formation(rowTypes(g.save, row), row).power <= before) return
   if (power > 1) emit(g, { k: 'combo', row, name, power })
   say(g, 'first_formation')
 }
@@ -247,7 +250,7 @@ const buildFx = (g: Game, slot: number) => emit(g, { k: 'build', x: SLOTS[slot][
 
 export function build(g: Game, slot: number, type: TowerId) {
   const cost = buildCost(g.save, type, getMods(g))
-  if (!fieldOf(g.save).slots[slot] || towerAt(g.save, slot) || !isUnlocked(g.save, type) || !pay(g, cost)) return false
+  if (!fieldOf(g.save).slots.includes(slot) || towerAt(g.save, slot) || !isUnlocked(g.save, type) || !pay(g, cost)) return false
   reforming(g, slot, () => place(g, slot, type, cost))
   return true
 }
@@ -285,13 +288,18 @@ export function sell(g: Game, slot: number) {
 
 // --- Plans ---
 export const planSlots = (s: Save) => astral(s, 'blueprint')
-const activePlan = (s: Save): Planned[] => (s.plan < planSlots(s) ? s.plans[s.plan] : [])
+/** What a plan says about the map of this run. */
+export const planHere = (s: Save, plan: Planned[]) => plan.filter((p) => fieldOf(s).slots.includes(p.slot))
+const activePlan = (s: Save): Planned[] => (s.plan < planSlots(s) ? planHere(s, s.plans[s.plan]) : [])
 const boardOf = (s: Save): Planned[] => s.towers.filter((t) => !isStandIn(t)).map(({ type, slot, branch }) => ({ type, slot, branch }))
 /** Stores the current defense, or the one from the last ascension, as plan `i`. */
 export function savePlan(g: Game, i: number, last = false) {
-  const plan = last ? g.save.lastBoard : boardOf(g.save)
+  const plan = last ? planHere(g.save, g.save.lastBoard) : boardOf(g.save)
   if (i >= planSlots(g.save) || !plan.length) return false
-  g.save.plans[i] = plan
+  const old = g.save.plans[i]
+  const here = planHere(g.save, old)
+  // What it knows about the other maps stays.
+  g.save.plans[i] = [...old.filter((p) => !here.includes(p)), ...plan]
   return true
 }
 const STAND_IN = 'archer'
@@ -604,8 +612,8 @@ export const prestigeGain = (g: Game) => Math.floor(fragmentsFor(g.save.runMaxWa
 const challengeBonus = ({ challenge }: Save) => (challenge ? CHALLENGES[challenge].bonus : 0)
 /** Drops the rule, and its prize with it. */
 export const abandonChallenge = (g: Game) => void (g.save.challenge = null)
-/** `next` is the rule for the run that starts. */
-export function prestige(g: Game, next: ChallengeId | null = null) {
+/** `next` is the rule for the run that starts, on `map`. */
+export function prestige(g: Game, next: ChallengeId | null = null, map: MapId = g.save.map) {
   const gain = prestigeGain(g)
   if (!gain) return false
   g.save.fragments += gain
@@ -613,6 +621,7 @@ export function prestige(g: Game, next: ChallengeId | null = null) {
   const { challenge, trials, runMaxWave } = g.save
   if (challenge) trials[challenge] = Math.max(trials[challenge] ?? 0, runMaxWave)
   g.save.challenge = next
+  g.save.map = map
   announcingEndings(g, () => g.save.prestige++)
   rebirth(g)
   resetRun(g, astral(g.save, 'vanguard'))
@@ -647,7 +656,7 @@ export function startWave(g: Game) {
     const def = ENEMIES[grp.type]
     const gap = Math.max(0.25, (0.95 / Math.sqrt(grp.count / 6)) * (def.radius / 11))
     for (let i = 0; i < grp.count; i++) {
-      g.queue.push({ type: grp.type, at })
+      g.queue.push({ type: grp.type, at, road: i % fieldOf(s).roads.length })
       at += gap
     }
     if (grp.type !== 'boss') weight += def.hp * grp.count
@@ -692,6 +701,7 @@ function waveCleared(g: Game) {
   if (s.cards.pending) say(g, 'first_card')
   s.runMaxWave = Math.max(s.runMaxWave, s.wave)
   s.maxWaveEver = Math.max(s.maxWaveEver, s.wave)
+  s.mapBest[s.map] = Math.max(s.mapBest[s.map] ?? 0, s.runMaxWave)
   s.stats.streak = g.hurt ? 0 : s.stats.streak + 1
   if (!g.hurt) {
     s.stats.clean++
@@ -806,12 +816,14 @@ function bountyAt(s: Save, e: Enemy, m: Mods) {
   }
   return best
 }
-export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist = 0) {
+export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist = 0, road = 0) {
   const def = ENEMIES[type]
   const hp = enemyHp(wave) * def.hp
-  const [x, y] = pointAt(fieldOf(g.save), dist)
+  const field = fieldOf(g.save)
+  dist = Math.max(field.roads[road].from, dist)
+  const [x, y] = pointAt(field, dist, road)
   g.enemies.push({
-    type, wave, hp, maxHp: hp, armor: def.armor, gold, dist, lane: type === 'boss' ? 0 : (g.rng() - 0.5) * 18, x, y,
+    type, wave, hp, maxHp: hp, armor: def.armor, gold, dist, road, lane: type === 'boss' ? 0 : (g.rng() - 0.5) * 18, x, y,
     slow: 0, slowT: 0, bleed: 0, bleedT: 0, burn: 0, burnT: 0, flash: 0, shield: def.shield ?? 0, blinkIn: def.blink ?? 0, pushed: 0, frozen: 0,
     powerIn: 5 + g.rng() * 2, windup: 0, stun: 0, dash: 0, ward: 0, row: -1,
   })
@@ -833,9 +845,9 @@ function bossTurn(g: Game, e: Enemy, dt: number) {
   if (id === 'charge') e.dash = 1.6
   else if (id === 'ward') e.ward = 4
   else if (id === 'hush') g.hushed = { row: e.row, left: 5 }
-  else if (id === 'brood') for (let i = 0; i < 5; i++) spawn(g, 'mite', e.wave, 0, e.dist + 14 + i * 12)
+  else if (id === 'brood') for (let i = 0; i < 5; i++) spawn(g, 'mite', e.wave, 0, e.dist + 14 + i * 12, e.road)
   else {
-    for (let i = 0; i < 3; i++) spawn(g, 'riftling', e.wave, 0, Math.max(0, e.dist - i * 14))
+    for (let i = 0; i < 3; i++) spawn(g, 'riftling', e.wave, 0, e.dist - i * 14, e.road)
     e.dist = Math.max(e.dist, Math.min(fieldOf(g.save).len - 60, e.dist + 130))
   }
 }
@@ -856,7 +868,7 @@ function kill(g: Game, e: Enemy, m: Mods) {
     }
   }
   const { spawns } = ENEMIES[e.type]
-  if (spawns) for (let i = 0; i < spawns.count; i++) spawn(g, spawns.type, e.wave, 0, Math.max(0, e.dist - 8 + i * 8))
+  if (spawns) for (let i = 0; i < spawns.count; i++) spawn(g, spawns.type, e.wave, 0, e.dist - 8 + i * 8, e.road)
   if (!boss) return
   s.stats.bosses++
   if (e.wave > s.runBossMax) {
@@ -902,7 +914,7 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false) {
   e.hp -= dmg
   e.flash = 0.1
   if (a.corrode) e.armor = Math.max(0, e.armor - a.corrode)
-  if (a.push) e.dist = Math.max(0, e.dist - (a.push * (e.type === 'boss' ? 0.2 : 1)) / (1 + e.pushed++ * 0.6))
+  if (a.push) e.dist = Math.max(fieldOf(g.save).roads[e.road ?? 0].from, e.dist - (a.push * (e.type === 'boss' ? 0.2 : 1)) / (1 + e.pushed++ * 0.6))
   if (a.slow) {
     e.slow = Math.max(e.slowT > 0 ? e.slow : 0, a.slow * (e.type === 'boss' ? 0.5 : 1))
     e.slowT = Math.max(e.slowT, 1.5)
@@ -963,7 +975,7 @@ function fire(g: Game, t: Tower, a: Attack, m: Mods) {
       const spread = i >= targets.length ? 45 : 0
       const d = Math.hypot(e.x - x, e.y - y)
       const dur = a.kind === 'lob' ? 0.35 + d / 420 + i * 0.12 : d / 520
-      const [px, py] = a.kind === 'lob' ? pointAt(fieldOf(g.save), e.dist + enemySpeed(e, m) * dur) : [e.x, e.y]
+      const [px, py] = a.kind === 'lob' ? pointAt(fieldOf(g.save), e.dist + enemySpeed(e, m) * dur, e.road) : [e.x, e.y]
       g.shots.push({
         from: t.type, atk: a, target: a.kind === 'shot' ? e : null, x, y: y - 22, sx: x, sy: y - 22,
         tx: px + (g.rng() - 0.5) * spread, ty: py + (g.rng() - 0.5) * spread, t: 0, dur,
@@ -997,8 +1009,8 @@ export function step(g: Game, dt: number) {
   g.hushed.left -= dt
 
   while (g.queue.length && g.queue[0].at <= g.clock) {
-    const { type } = g.queue.shift()!
-    spawn(g, type, s.wave, type === 'boss' ? waveGold(s.wave) * 2 : ENEMIES[type].hp * g.goldPerHp)
+    const { type, road } = g.queue.shift()!
+    spawn(g, type, s.wave, type === 'boss' ? waveGold(s.wave) * 2 : ENEMIES[type].hp * g.goldPerHp, 0, road)
   }
 
   for (const e of g.enemies) {
@@ -1010,13 +1022,13 @@ export function step(g: Game, dt: number) {
     e.dash -= dt
     e.ward -= dt
     if (awake && e.type === 'boss' && e.hp > 0) bossTurn(g, e, dt)
-    if (awake && def.blink && e.dist > 40 && (e.blinkIn -= dt) <= 0) {
+    if (awake && def.blink && e.dist > field.roads[e.road].from + 40 && (e.blinkIn -= dt) <= 0) {
       e.blinkIn = def.blink
       emit(g, { k: 'blink', x: e.x, y: e.y })
       e.dist += 70
     }
     if (awake && def.heal) for (const n of g.enemies) if (n !== e && inRange(n, e.x, e.y, 75)) n.hp = Math.min(n.maxHp, n.hp + n.maxHp * def.heal * dt)
-    const [x, y] = pointAt(field, e.dist)
+    const [x, y] = pointAt(field, e.dist, e.road)
     e.x = x + e.lane
     e.y = y + e.lane
     e.flash -= dt
