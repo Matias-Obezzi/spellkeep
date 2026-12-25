@@ -4,10 +4,11 @@ import {
   type ModKey, type TowerId,
 } from './content.ts'
 import {
-  CARD_EVERY, DECK_SIZE, activeCards, CARDS, drawOffer, formation, formations, playHand, rowOf, rowTypes, type CardId, type Formation, type Rule,
+  CARD_EVERY, activeCards, deckSize, CARDS, drawOffer, formation, formations, playHand, rowOf, rowTypes, type CardId, type Formation, type Rule,
 } from './cards.ts'
 import { endingReady, narrative, type Decision, type DoctrineKey, type Effects, type Line } from '../data/narrative.ts'
-import { BASE_LIVES, START_GOLD, newSave, type Save, type Tower } from './state.ts'
+import { SKINS, SKIN_IDS } from './skins.ts'
+import { BASE_LIVES, START_GOLD, newSave, type Planned, type Save, type Tower } from './state.ts'
 
 export interface Enemy {
   type: EnemyId
@@ -121,9 +122,10 @@ const MULT_KEYS: ModKey[] = ['dmg', 'rate', 'range', 'gold', 'boss', 'fragments'
 
 export function getMods(g: Pick<Game, 'save' | 'buffs'>): Mods {
   const s = g.save
+  const geometry = 1 + astral(s, 'geometry')
   const m: Mods = {
     dmg: 1, rate: 1, range: 1, gold: 1, boss: 1, fragments: 1, status: 1, crit: 0, critDmg: 0, lives: 0, offline: 0, startGold: 0, discount: 0,
-    save: s, cards: activeCards(s.cards.deck), rows: formations(s), rules: {}, rally: {},
+    save: s, cards: activeCards(s.cards.deck), rows: formations(s).map((r) => ({ ...r, power: 1 + (r.power - 1) * geometry })), rules: {}, rally: {},
   }
   const add = (mod: ModKey, v: number) => {
     if (MULT_KEYS.includes(mod)) m[mod] *= 1 + v
@@ -151,6 +153,8 @@ export function getMods(g: Pick<Game, 'save' | 'buffs'>): Mods {
   }
   return m
 }
+/** Total an astral upgrade gives, for those that don't act through a modifier. */
+const astral = (s: Save, id: AstralId) => (s.astral[id] ?? 0) * ASTRAL.find((n) => n.id === id)!.per
 const chosenEffects = (s: Save): Effects[] =>
   narrative.decisions.flatMap((d) => d.options.filter((o) => s.decisions[d.id] === o.id).map((o) => o.effects))
 
@@ -208,14 +212,18 @@ function reforming(g: Game, slot: number, change: () => void) {
   emit(g, { k: 'combo', row, name, power })
   say(g, 'first_formation')
 }
+export const startLevel = (s: Save) => 1 + astral(s, 'foundations')
+function place(g: Game, slot: number, type: TowerId, cost: number, standIn = false) {
+  g.save.towers.push({ type, slot, level: startLevel(g.save), branch: null, spent: cost, ...(standIn && { standIn }) })
+  g.cooldown[slot] = 0
+  buildFx(g, slot)
+}
 const buildFx = (g: Game, slot: number) => emit(g, { k: 'build', x: SLOTS[slot][0], y: SLOTS[slot][1] })
 
 export function build(g: Game, slot: number, type: TowerId) {
   const cost = buildCost(g.save, type, getMods(g))
   if (!SLOTS[slot] || towerAt(g.save, slot) || !isUnlocked(g.save, type) || !pay(g, cost)) return false
-  reforming(g, slot, () => g.save.towers.push({ type, slot, level: 1, branch: null, spent: cost }))
-  g.cooldown[slot] = 0
-  buildFx(g, slot)
+  reforming(g, slot, () => place(g, slot, type, cost))
   return true
 }
 export function upgrade(g: Game, slot: number, count: number) {
@@ -241,12 +249,72 @@ export function sell(g: Game, slot: number) {
   if (!t) return false
   g.save.gold += sellValue(t)
   g.save.towers = g.save.towers.filter((x) => x !== t)
+  // Otherwise the plan would buy it back on the spot.
+  if (g.save.auto.build && activePlan(g.save).some((p) => p.slot === slot)) {
+    g.save.auto.build = false
+    toast(g, 'Vendiste una torre del plano: la construcción automática queda en pausa.')
+  }
   return true
 }
 
-/** Becoming another tower reinvests 125% of what was spent: it covers the new one first, the rest turns into levels. */
+// --- Plans ---
+export const planSlots = (s: Save) => astral(s, 'blueprint')
+const activePlan = (s: Save): Planned[] => (s.plan < planSlots(s) ? s.plans[s.plan] : [])
+const boardOf = (s: Save): Planned[] => s.towers.filter((t) => !isStandIn(t)).map(({ type, slot, branch }) => ({ type, slot, branch }))
+/** Stores the current defense, or the one from the last ascension, as plan `i`. */
+export function savePlan(g: Game, i: number, last = false) {
+  const plan = last ? g.save.lastBoard : boardOf(g.save)
+  if (i >= planSlots(g.save) || !plan.length) return false
+  g.save.plans[i] = plan
+  return true
+}
+const STAND_IN = 'archer'
+export const isStandIn = (t: Tower) => !!t.standIn && t.type === STAND_IN
+/** The real tower a stand-in is keeping the place for. */
+export const standsFor = (s: Save, t: Tower) => (isStandIn(t) ? activePlan(s).find((p) => p.slot === t.slot)?.type : undefined)
+/** Plots of the active plan still without their tower, cheapest first. Plots where the player built something else are theirs. */
+export function planMissing(s: Save, m: Mods) {
+  return activePlan(s)
+    .filter((p) => {
+      const t = towerAt(s, p.slot)
+      return (isUnlocked(s, p.type) || s.fused.includes(p.type)) && (!t || (isStandIn(t) && p.type !== STAND_IN))
+    })
+    .map((p) => ({ ...p, old: towerAt(s, p.slot), cost: buildCost(s, p.type, m) }))
+    .sort((a, b) => a.cost - b.cost)
+}
+/** One step of the active plan. Returns true while it saves up for a tower that is almost affordable. */
+function autoBuild(g: Game, m: Mods) {
+  const s = g.save
+  for (const p of activePlan(s)) if (p.branch !== null && towerAt(s, p.slot)?.type === p.type) chooseBranch(g, p.slot, p.branch)
+  const missing = planMissing(s, m)
+  const next = missing[0]
+  if (!next) return false
+  const refund = next.old ? sellValue(next.old) : 0
+  if (s.gold + refund >= next.cost) {
+    s.towers = s.towers.filter((t) => t !== next.old)
+    s.gold += refund - next.cost
+    place(g, next.slot, next.type, next.cost)
+    return false
+  }
+  // Archers hold the empty plots while they are cheap next to what is coming.
+  const free = missing.find((p) => !p.old)
+  const cost = buildCost(s, STAND_IN, m)
+  if (free && cost * 3 < next.cost && pay(g, cost)) place(g, free.slot, STAND_IN, cost, true)
+  return next.cost - refund <= s.gold + s.goldRate * 45
+}
+function autoGuild(g: Game) {
+  const s = g.save
+  const next = GUILD.filter((n) => (s.guild[n.id] ?? 0) < n.max && (!n.needs || (s.guild[n.needs[0]] ?? 0) >= n.needs[1]))
+    .map((n) => ({ id: n.id, cost: nodeCost(n, s.guild[n.id] ?? 0) }))
+    .sort((a, b) => a.cost - b.cost)[0]
+  if (next && next.cost <= s.gold * 0.4) buyGuild(g, next.id)
+}
+
+/** What fusing or mutating gives back of the gold already spent. */
+export const reinvestRate = (s: Save) => 1.25 + astral(s, 'alloy')
+/** Becoming another tower reinvests what was spent: it covers the new one first, the rest turns into levels. */
 function reinvest(s: Save, to: TowerId, spent: number, m: Mods) {
-  let credit = spent * 1.25 - buildCost(s, to, m)
+  let credit = spent * reinvestRate(s) - buildCost(s, to, m)
   const pays = Math.max(0, Math.ceil(-credit))
   let level = 1
   while (credit >= stepCost(to, level, m)) credit -= stepCost(to, level++, m)
@@ -307,7 +375,7 @@ function closeOffer(g: Game) {
 export function takeCard(g: Game, id: CardId, out?: CardId) {
   const c = g.save.cards
   const at = out ? c.deck.indexOf(out) : c.deck.length
-  if (!c.offer.includes(id) || at < 0 || at >= DECK_SIZE) return false
+  if (!c.offer.includes(id) || at < 0 || at >= deckSize(g.save)) return false
   c.deck[at] = id
   closeOffer(g)
   g.save.lives = Math.min(g.save.lives, maxLives(getMods(g)))
@@ -356,6 +424,9 @@ export function buyAstral(g: Game, id: AstralId) {
   if (level >= n.max || (n.needs && (g.save.astral[n.needs[0]] ?? 0) < n.needs[1]) || g.save.fragments < cost) return false
   g.save.fragments -= cost
   g.save.astral[id] = level + 1
+  if (n.mod === 'lives') g.save.lives += n.per
+  // The first plan comes with the defense that earned it.
+  if (id === 'blueprint' && !g.save.plans[0].length) g.save.plans[0] = g.save.lastBoard
   return true
 }
 
@@ -419,25 +490,34 @@ function clearField(g: Game) {
   g.fighting = false
   g.timer = WAVE_PAUSE
 }
-function resetRun(g: Game) {
+/** `skip` waves count as cleared: their gold and cards come along. */
+function resetRun(g: Game, skip = 0) {
   const s = g.save
   // An unopened boss chest holds a permanent relic: open it instead of losing it.
   for (const c of [...g.golden]) if (c.kind === 'chest') collectGolden(g, c, false)
   g.golden = []
   clearField(g)
-  Object.assign(s, { wave: 1, runMaxWave: 0, runBossMax: 0, towers: [], guild: {}, goldRate: 0, cards: newSave().cards })
+  Object.assign(s, { wave: 1 + skip, runMaxWave: skip, runBossMax: 0, towers: [], guild: {}, goldRate: 0, cards: newSave().cards })
   g.rateAcc = 0
   const m = getMods(g)
   s.gold = START_GOLD + m.startGold
+  for (let w = 1; w <= skip; w++) s.gold += waveGold(w)
+  s.cards.pending = Math.floor(skip / CARD_EVERY)
   s.lives = maxLives(m)
+}
+function rebirth(g: Game) {
+  const id = SKIN_IDS[++g.save.rebirths]
+  if (id) toast(g, `Nueva apariencia: ${SKINS[id].name}. Pruébala en Astral.`)
 }
 export const prestigeGain = (g: Game) => Math.floor(fragmentsFor(g.save.runMaxWave) * getMods(g).fragments)
 export function prestige(g: Game) {
   const gain = prestigeGain(g)
   if (!gain) return false
   g.save.fragments += gain
+  g.save.lastBoard = boardOf(g.save)
   announcingEndings(g, () => g.save.prestige++)
-  resetRun(g)
+  rebirth(g)
+  resetRun(g, astral(g.save, 'vanguard'))
   emit(g, { k: 'prestige' })
   say(g, ({ 1: 'first_prestige', 2: 'second_prestige', 4: 'fourth_prestige' } as Record<number, string>)[g.save.prestige] ?? '')
   checkDecisions(g)
@@ -452,6 +532,7 @@ export function newGamePlus(g: Game) {
   g.ending = null
   g.decision = null
   g.dialogue = []
+  rebirth(g)
   resetRun(g)
   say(g, 'intro')
 }
@@ -808,7 +889,7 @@ export function step(g: Game, dt: number) {
 
   if (s.towers.length) g.goldenIn -= dt
   if (g.goldenIn <= 0) {
-    g.goldenIn = 55 + g.rng() * 60
+    g.goldenIn = (55 + g.rng() * 60) / (1 + astral(s, 'stars'))
     const left = g.rng() < 0.5
     g.golden.push({ kind: 'meteor', x: left ? 20 : W - 20, y: 60 + g.rng() * (H - 260), vx: (left ? 1 : -1) * 46, vy: 14, ttl: 12 })
     say(g, 'first_meteor')
@@ -826,7 +907,9 @@ export function step(g: Game, dt: number) {
   g.autoIn -= dt
   if (g.autoIn <= 0) {
     g.autoIn = 0.4
-    if (s.auto.upgrade && s.astral.architect) autoUpgrade(g, m)
+    const saving = s.auto.build && autoBuild(g, m)
+    if (!saving && s.auto.guild && s.astral.steward) autoGuild(g)
+    if (!saving && s.auto.upgrade && s.astral.architect) autoUpgrade(g, m)
   }
   g.rateIn -= dt
   if (g.rateIn <= 0) {

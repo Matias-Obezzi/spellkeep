@@ -2,10 +2,11 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import { endingReady, narrative } from '../src/data/narrative.ts'
-import { CARD_IDS, activeCards, formation } from '../src/game/cards.ts'
+import { CARD_IDS, activeCards, deckSize, formation } from '../src/game/cards.ts'
 import { ENEMIES, FUSION_IDS, PATH, PATH_LEN, SLOTS, pointAt, TOWERS, TOWER_IDS, waveGroups } from '../src/game/content.ts'
 import { fmt } from '../src/game/format.ts'
 import * as sim from '../src/game/sim.ts'
+import { SKINS } from '../src/game/skins.ts'
 import { exportSave, importSave, newSave, parseSave, type Save } from '../src/game/state.ts'
 
 const seeded = (seed = 1) => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32
@@ -251,6 +252,86 @@ test('enemies use their tricks', () => {
   assert.equal(aegis.shield, 5)
   sim.hit(g, aegis, { ...a, corrode: 0.1, push: 30 }, m)
   assert.ok(Math.abs(aegis.armor - 0.1) < 1e-9 && aegis.dist === 70)
+})
+
+const ascended = (astral: Save['astral'], wave = 51) => {
+  const g = game()
+  g.save.astral = astral
+  sim.debugJump(g, wave)
+  decideAll(g)
+  return g
+}
+
+test('a plan rebuilds the last defense by itself, with stand-ins until the gold arrives', () => {
+  const g = ascended({ architect: 1 })
+  const s = g.save
+  s.gold = 1e9
+  sim.build(g, 2, 'archer')
+  sim.build(g, 3, 'mage')
+  sim.build(g, 4, 'archer')
+  sim.build(g, 5, 'palisade')
+  sim.upgrade(g, 3, 9)
+  sim.chooseBranch(g, 3, 1)
+  sim.upgrade(g, 4, 4)
+  sim.upgrade(g, 5, 4)
+  assert.ok(sim.fuse(g, 4, 'watch'))
+  assert.ok(sim.prestige(g))
+  s.auto = { ...s.auto, upgrade: false }
+  s.fragments = 10
+  assert.ok(sim.buyAstral(g, 'blueprint'))
+  assert.deepEqual(s.plans[0].map((p) => [p.slot, p.type]), [[2, 'archer'], [3, 'mage'], [4, 'watch']])
+  run(g, 1.5)
+  assert.ok(sim.towerAt(s, 2) && s.gold < 60, 'spends what it has')
+  s.gold = 200
+  run(g, 1)
+  assert.ok(s.towers.some(sim.isStandIn), 'an archer holds an expensive plot')
+  s.gold = 1e6
+  run(g, 3)
+  assert.deepEqual(s.towers.map((t) => [t.slot, t.type]).sort(), [[2, 'archer'], [3, 'mage'], [4, 'watch']])
+  assert.equal(sim.planMissing(s, sim.getMods(g)).length, 0)
+  sim.upgrade(g, 3, 9)
+  run(g, 1)
+  assert.equal(sim.towerAt(s, 3)!.branch, 1, 'takes the saved specialization')
+  sim.sell(g, 3)
+  run(g, 2)
+  assert.ok(!s.auto.build && !sim.towerAt(s, 3), 'selling is respected')
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).plans, s.plans)
+})
+
+test('a plan leaves towers the player put elsewhere alone', () => {
+  const g = ascended({ blueprint: 1 }, 40)
+  g.save.plans[0] = [{ slot: 2, type: 'cannon', branch: null }]
+  g.save.gold = 1e6
+  sim.build(g, 2, 'mage')
+  run(g, 2)
+  assert.equal(sim.towerAt(g.save, 2)!.type, 'mage')
+})
+
+test('astral upgrades that act outside the modifiers', () => {
+  const g = ascended({ vanguard: 2, foundations: 1, deck: 1, steward: 1, geometry: 5 })
+  const s = g.save
+  assert.ok(sim.prestige(g))
+  assert.deepEqual([s.wave, s.runMaxWave, s.cards.pending], [11, 10, 2])
+  assert.ok(s.gold > 500)
+  sim.build(g, 2, 'archer')
+  sim.build(g, 3, 'archer')
+  assert.equal(s.towers[0].level, 3)
+  assert.ok(Math.abs(sim.getMods(g).rows[1].power - 1.225) < 1e-9)
+  assert.equal(deckSize(s), 6)
+  run(g, 1)
+  assert.ok(Object.keys(s.guild).length > 0, 'the steward shops')
+})
+
+test('every rebirth unlocks a skin, and locked ones cannot be worn', () => {
+  const g = ascended({})
+  assert.ok(sim.prestige(g))
+  assert.equal(g.save.rebirths, 1)
+  const wear = (over: object) => parseSave({ ...g.save, ...over }).skins
+  assert.deepEqual(wear({ skins: { towers: 'frost', map: 'neon' } }), { towers: 'frost', map: 'classic' })
+  assert.deepEqual(wear({ skins: { towers: 'candy' }, prestige: 6, rebirths: undefined }), { towers: 'candy', map: 'classic' }, 'older careers count')
+  sim.newGamePlus(g)
+  assert.equal(g.save.rebirths, 2)
+  for (const { towers, land } of Object.values(SKINS)) for (const c of [towers ?? {}, land ?? {}].flatMap((x) => Object.values(x).flat() as string[])) assert.match(c, /^#[0-9a-f]{6}$/)
 })
 
 test('offline progress is capped and scaled', () => {

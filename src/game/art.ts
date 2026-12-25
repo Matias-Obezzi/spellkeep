@@ -1,6 +1,7 @@
-// Procedural drawings shared by the battlefield and the UI icons. No state in here.
+// Procedural drawings shared by the battlefield and the UI icons. The only state is the skin in use.
 import { ENEMIES, H, PATH, SLOTS, W, type Element, type EnemyId, type TowerId } from './content.ts'
 import type { Enemy } from './sim.ts'
+import { SKINS, type Land, type SkinId } from './skins.ts'
 
 type Ctx = CanvasRenderingContext2D
 export const EL_COLOR: Record<Element, string> = { phys: '#fff3d6', fire: '#ff8a3c', ice: '#7fdcff', bolt: '#ffe45c', arcane: '#d98cff', acid: '#a6f04a' }
@@ -9,8 +10,31 @@ const TAU = Math.PI * 2
 export const TOWER_SCALE = 1.35
 const ENEMY_SCALE = 1.3
 
+// --- Skins: while a tower is drawn, the colors of its materials are swapped for those of the skin. ---
+/** Every material color used by the towers, from dark to light. */
+const MATERIALS: Record<'wood' | 'metal' | 'cloth', string[][]> = {
+  wood: [['#53301c', '#7a4424', '#5e3a24'], ['#8d5029', '#8a5a2b', '#7a4a22', '#a5622f'], ['#a9713f', '#a8672f', '#c67f42']],
+  metal: [['#2c2f38', '#33363f', '#3b4166', '#2b2f4a'], ['#474c59', '#525866']],
+  cloth: [['#48632d', '#23704a'], ['#5b7a3a', '#3d9a5f', '#e8375a']],
+}
+const TRIM = ['#f0b340', '#ffcf4a', '#d9a441']
+const INKS = Object.fromEntries(
+  Object.entries(SKINS).map(([id, { towers }]) => [
+    id,
+    towers && Object.fromEntries([
+      ...(['wood', 'metal', 'cloth'] as const).flatMap((k) => MATERIALS[k].flatMap((group, i) => group.map((color) => [color, towers[k][i]]))),
+      ...TRIM.map((color) => [color, towers.trim]),
+    ]),
+  ]),
+) as Record<SkinId, Record<string, string> | null>
+let worn: SkinId = 'classic'
+/** Chooses the look of every tower drawn from now on. */
+export const wear = (id: SkinId) => void (worn = id)
+let inks: Record<string, string> | null = null
+const ink = (color: string) => inks?.[color] ?? color
+
 const poly = (c: Ctx, color: string, ...p: number[]) => {
-  c.fillStyle = color
+  c.fillStyle = ink(color)
   c.beginPath()
   c.moveTo(p[0], p[1])
   for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1])
@@ -18,19 +42,19 @@ const poly = (c: Ctx, color: string, ...p: number[]) => {
   c.fill()
 }
 const disc = (c: Ctx, color: string, x: number, y: number, rx: number, ry = rx) => {
-  c.fillStyle = color
+  c.fillStyle = ink(color)
   c.beginPath()
   c.ellipse(x, y, rx, ry, 0, 0, TAU)
   c.fill()
 }
 const box = (c: Ctx, color: string, x: number, y: number, w: number, h: number, r = 0) => {
-  c.fillStyle = color
+  c.fillStyle = ink(color)
   c.beginPath()
   c.roundRect(x, y, w, h, r)
   c.fill()
 }
 const line = (c: Ctx, color: string, width: number, ...p: number[]) => {
-  c.strokeStyle = color
+  c.strokeStyle = ink(color)
   c.lineWidth = width
   c.beginPath()
   c.moveTo(p[0], p[1])
@@ -64,6 +88,7 @@ export function glow(c: Ctx, color: string, x: number, y: number, r: number, alp
 // --- Towers. Origin is the foot of the tower; `aim` turns the weapon. ---
 const STONE = ['#8590b4', '#b3bddb', '#e2e8fb']
 function stoneBase(c: Ctx, w: number, h: number, shades = STONE) {
+  if (inks) shades = SKINS[worn].towers!.stone
   const g = c.createLinearGradient(-w, 0, w, 0)
   g.addColorStop(0, shades[1])
   g.addColorStop(0.35, shades[2])
@@ -91,8 +116,105 @@ const turned = (c: Ctx, y: number, aim: number, draw: () => void) => {
   c.restore()
 }
 
+/** What each skin adds around the foot of a tower; `t` moves it. */
+const ORNAMENTS: Partial<Record<SkinId, (c: Ctx, t: number) => void>> = {
+  frost(c, t) {
+    for (const [x, w] of [[-14, 10], [2, 13], [16, 8]]) disc(c, '#ffffff', x, 6, w, 4)
+    for (const [x, h] of [[-19, 15], [-14, 9], [19, 12]]) {
+      poly(c, '#8fd8ff', x - 3.5, 6, x, 6 - h, x + 3.5, 6)
+      poly(c, '#eafaff', x - 3.5, 6, x, 6 - h, x, 6)
+    }
+    for (let i = 0; i < 3; i++) disc(c, '#ffffffdd', Math.sin(t + i * 2.1) * 20, -48 + ((t * 13 + i * 19) % 52), 1.4)
+  },
+  blossom(c, t) {
+    line(c, '#6b3a48', 2.4, -20, 7, -21, -8, -16, -17)
+    for (const [x, y, r] of [[-22, -9, 5], [-15, -19, 6], [-23, -17, 4], [17, 5, 3.5]]) {
+      disc(c, '#ff8cbc', x, y, r)
+      disc(c, '#ffdcea', x - 1, y - 1.5, r * 0.5)
+    }
+    for (let i = 0; i < 4; i++) {
+      const k = (t * 0.22 + i / 4) % 1
+      disc(c, '#ffc2dc', -16 + k * 42 + Math.sin(t * 2 + i) * 3, -40 + k * 46, 2.2, 1.3)
+    }
+  },
+  dunes(c) {
+    disc(c, '#e3b06a', 3, 7, 24, 4)
+    line(c, '#2f8a56', 6, 20, 5, 20, -15)
+    line(c, '#2f8a56', 4, 20, -2, 26, -3, 26, -9)
+    line(c, '#6ac47f', 1.4, 19, 4, 19, -14)
+    disc(c, '#ff6f9a', 20, -18, 3)
+    poly(c, '#2ed0c8', -21, 6, -17, -5, -13, 6)
+    poly(c, '#a8fff4', -21, 6, -17, -5, -17, 6)
+  },
+  abyss(c, t) {
+    for (const [x, s, color] of [[-19, 1, '#ff6f7d'], [20, 0.8, '#ffb347']] as const) {
+      line(c, color, 3.4, x, 7, x, -10 * s)
+      line(c, color, 2.8, x, 0, x - 6 * s, -7 * s)
+      line(c, color, 2.8, x, -3, x + 6 * s, -13 * s)
+    }
+    for (let i = 0; i < 4; i++) {
+      const k = (t * 0.3 + i / 4) % 1
+      c.strokeStyle = '#dffcff'
+      c.lineWidth = 1.2
+      c.beginPath()
+      c.arc(-17 + i * 11 + Math.sin(t * 2 + i) * 3, 4 - k * 58, 1.6 + i * 0.5, 0, TAU)
+      c.stroke()
+    }
+  },
+  ember(c, t) {
+    for (const s of [-1, 1]) {
+      c.fillStyle = '#f3dcc0'
+      c.beginPath()
+      c.moveTo(12 * s, 7)
+      c.quadraticCurveTo(27 * s, 4, 23 * s, -17)
+      c.quadraticCurveTo(19 * s, -4, 10 * s, -1)
+      c.fill()
+    }
+    for (let i = 0; i < 4; i++) {
+      const k = (t * 0.5 + i / 4) % 1
+      glow(c, '#ff6a1f', -15 + i * 10 + Math.sin(t * 3 + i) * 3, 4 - k * 42, 6 * (1 - k) + 1)
+    }
+  },
+  candy(c, t) {
+    line(c, '#ffffff', 2.4, 20, 7, 20, -14)
+    disc(c, '#ff4f8f', 20, -18, 7.5)
+    c.strokeStyle = '#ffffff'
+    c.lineWidth = 2
+    for (const r of [2.4, 5]) {
+      c.beginPath()
+      c.arc(20, -18, r, t, t + 4.2)
+      c.stroke()
+    }
+    for (const [x, y, color] of [[-20, 3, '#ff5fa2'], [-13, 7, '#ffe066'], [-23, 8, '#5fd9c0'], [12, 8, '#a98cf5']] as const) disc(c, color, x, y, 3.6, 3)
+  },
+  neon(c, t) {
+    const pulse = 0.65 + 0.35 * Math.sin(t * 3)
+    for (const [color, rx, alpha] of [['#ff3fc0', 25, pulse], ['#38f2ff', 20, 1.3 - pulse]] as const) {
+      c.globalAlpha = Math.min(1, alpha)
+      c.strokeStyle = color
+      c.lineWidth = 2.4
+      c.beginPath()
+      c.ellipse(0, 6, rx, rx * 0.4, 0, 0, TAU)
+      c.stroke()
+      c.globalAlpha = 1
+    }
+    glow(c, '#ff3fc0', -14, 4, 18, 0.5)
+    glow(c, '#38f2ff', 14, 4, 18, 0.5)
+  },
+  eternal(c, t) {
+    for (const [x, w] of [[-15, 9], [0, 12], [15, 9]]) disc(c, '#ffffffe0', x, 7, w, 5)
+    c.strokeStyle = '#ffe27a'
+    c.lineWidth = 3
+    c.beginPath()
+    c.ellipse(0, -60 + Math.sin(t * 2) * 1.5, 13, 4, 0, 0, TAU)
+    c.stroke()
+    glow(c, '#ffe27a', 0, -60, 18, 0.25)
+  },
+}
+
 export function drawTower(c: Ctx, type: TowerId, level: number, branch: 0 | 1 | null, aim: number, t: number, kick = 0) {
   disc(c, '#0004', 0, 7, 22, 8)
+  inks = INKS[worn]
   const back = -kick * 5
   switch (type) {
     case 'archer':
@@ -101,7 +223,7 @@ export function drawTower(c: Ctx, type: TowerId, level: number, branch: 0 | 1 | 
       disc(c, '#e8bf94', 0, -32, 4.5)
       poly(c, '#48632d', -5.5, -32, 0, -40, 5.5, -32)
       turned(c, -27, aim, () => {
-        c.strokeStyle = '#8a5a2b'
+        c.strokeStyle = ink('#8a5a2b')
         c.lineWidth = 2
         c.beginPath()
         c.arc(4 + back, 0, 9, -1.2, 1.2)
@@ -122,7 +244,7 @@ export function drawTower(c: Ctx, type: TowerId, level: number, branch: 0 | 1 | 
       stoneBase(c, 15, 10)
       turned(c, -18, aim, () => {
         box(c, '#8d5029', -12 + back, -3, 28, 6, 2)
-        c.strokeStyle = '#a9713f'
+        c.strokeStyle = ink('#a9713f')
         c.lineWidth = 4
         c.beginPath()
         c.moveTo(4 + back, -15)
@@ -198,7 +320,7 @@ export function drawTower(c: Ctx, type: TowerId, level: number, branch: 0 | 1 | 
     case 'storm':
       stoneBase(c, 13, 8, ['#2f4257', '#466180', '#6b8cb0'])
       poly(c, '#5b7c9f', -4, -8, -2, -44, 2, -44, 4, -8)
-      c.strokeStyle = '#d9a441'
+      c.strokeStyle = ink('#d9a441')
       c.lineWidth = 2.5
       for (let i = 0; i < 3; i++) {
         c.beginPath()
@@ -249,7 +371,7 @@ export function drawTower(c: Ctx, type: TowerId, level: number, branch: 0 | 1 | 
       stoneBase(c, 13, 9)
       line(c, '#7a4424', 3, 0, -10, 0, -52)
       disc(c, '#ffcf4a', 0, -53, 3)
-      c.fillStyle = '#e8375a'
+      c.fillStyle = ink('#e8375a')
       c.beginPath()
       c.moveTo(1, -50)
       for (let i = 0; i <= 5; i++) c.lineTo(1 + i * 5, -50 + Math.sin(t * 5 - i) * (i * 0.6))
@@ -390,6 +512,8 @@ export function drawTower(c: Ctx, type: TowerId, level: number, branch: 0 | 1 | 
       glow(c, '#fff0a0', 0, -44, 36 + kick * 16, 0.9)
       break
   }
+  inks = null
+  ORNAMENTS[worn]?.(c, t)
   if (branch !== null) {
     // Pennant: which specialization this tower took.
     line(c, '#53301c', 1.6, -17, 4, -17, -16)
@@ -401,7 +525,7 @@ export function drawTower(c: Ctx, type: TowerId, level: number, branch: 0 | 1 | 
 
 const icons = new Map<string, string>()
 export function towerIcon(type: TowerId, branch: 0 | 1 | null = null): string {
-  const key = type + branch
+  const key = `${worn}/${type}${branch}`
   let url = icons.get(key)
   if (!url) {
     const cv = document.createElement('canvas')
@@ -611,6 +735,7 @@ export function drawEnemy(c: Ctx, e: Enemy, t: number, facing: number) {
 // --- Battlefield background ---
 export interface Scene {
   act: number
+  skin: SkinId
   flags: string[]
   hurt: boolean
 }
@@ -618,7 +743,22 @@ const PALETTE = {
   1: { grass: ['#86cf5e', '#3fa267'], tuft: '#b2e878', road: '#f0cf95', edge: '#b98652', leaf: ['#1f7a55', '#35a566', '#7fd673'], trunk: '#7a4a2c', shade: '#0b3b4a' },
   2: { grass: ['#6f8f7c', '#35506b'], tuft: '#9dbd93', road: '#e3a877', edge: '#8a5560', leaf: ['#a63d4e', '#e0633f', '#ffab52'], trunk: '#54323f', shade: '#1f1840' },
   3: { grass: ['#5746ad', '#1d1b58'], tuft: '#8a78e6', road: '#a893ea', edge: '#5a44b0', leaf: ['#5a2fb8', '#9145ee', '#e07bff'], trunk: '#33226b', shade: '#0a0630' },
-} as Record<number, { grass: string[]; tuft: string; road: string; edge: string; leaf: string[]; trunk: string; shade: string }>
+} as Record<number, Land>
+
+const mix = (a: string, b: string, k: number) =>
+  '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('')
+/** The land of the skin, stained by the corruption of the current act. */
+function landOf({ act, skin }: Scene): Land {
+  const base = PALETTE[act]
+  const { land } = SKINS[skin]
+  if (!land) return base
+  const k = [0, 0, 0.18, 0.36][act]
+  const all = (a: string[], b: string[]) => a.map((x, i) => mix(x, b[i], k))
+  return {
+    grass: all(land.grass, base.grass), leaf: all(land.leaf, base.leaf), tuft: mix(land.tuft, base.tuft, k), road: mix(land.road, base.road, k),
+    edge: mix(land.edge, base.edge, k), trunk: land.trunk, shade: land.shade,
+  }
+}
 
 const distToRoad = (x: number, y: number) =>
   Math.min(...PATH.slice(1).map((b, i) => {
@@ -651,7 +791,8 @@ function house(c: Ctx, x: number, y: number, s: number, burnt: boolean, dark: bo
 export interface Bounds { x0: number; y0: number; x1: number; y1: number }
 /** Paints the battlefield plus as much countryside as the screen shows around it. */
 export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
-  const p = PALETTE[scene.act]
+  const p = landOf(scene)
+  const stone = SKINS[scene.skin].towers?.stone
   const has = (f: string) => scene.flags.includes(f)
   let seed = 42
   const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32
@@ -772,7 +913,7 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
   c.save()
   c.translate(478, 634)
   disc(c, '#0004', 0, 62, 78, 20)
-  const wall = scene.act === 3 ? ['#a393e6', '#7461bd', '#d6cbff'] : ['#c3cbe4', '#929dc0', '#eef2ff']
+  const wall = stone ? [stone[1], stone[0], stone[2]] : scene.act === 3 ? ['#a393e6', '#7461bd', '#d6cbff'] : ['#c3cbe4', '#929dc0', '#eef2ff']
   const banner = has('crown_taken') ? '#7a1fa0' : has('crown_refused') ? '#2f8fe0' : '#f0453a'
   for (const [x, w, h] of [[-46, 26, 92], [46, 26, 92], [0, 46, 128]]) {
     box(c, wall[0], x - w / 2, 58 - h, w, h)
@@ -803,8 +944,8 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
 
   for (const [x, y] of SLOTS) {
     disc(c, '#0003', x, y + 6, 30, 14)
-    disc(c, scene.act === 3 ? '#5b5380' : '#8a7a5e', x, y + 4, 28, 13)
-    disc(c, scene.act === 3 ? '#746ba0' : '#a89676', x, y + 2, 24, 10.5)
+    disc(c, stone?.[0] ?? (scene.act === 3 ? '#5b5380' : '#8a7a5e'), x, y + 4, 28, 13)
+    disc(c, stone?.[1] ?? (scene.act === 3 ? '#746ba0' : '#a89676'), x, y + 2, 24, 10.5)
   }
 
   const mx = (b.x0 + b.x1) / 2
@@ -815,4 +956,33 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
   v.addColorStop(1, p.shade + 'b0')
   c.fillStyle = v
   c.fillRect(b.x0, b.y0, bw, bh)
+}
+
+/** A corner of the map with the first tower on it, to choose a skin by eye. */
+export function skinPreview(skin: SkinId): string {
+  const key = `skin/${skin}`
+  let url = icons.get(key)
+  if (!url) {
+    const cv = document.createElement('canvas')
+    cv.width = 480
+    cv.height = 270
+    const c = cv.getContext('2d')!
+    const b = { x0: 78, y0: 95, x1: 398, y1: 275 }
+    c.scale(1.5, 1.5)
+    c.translate(-b.x0, -b.y0)
+    drawScene(c, { act: 1, skin, flags: [], hurt: false }, b)
+    const before = worn
+    worn = skin
+    for (const [i, type] of (['ballista', 'archer', 'banner'] as const).entries()) {
+      c.save()
+      c.translate(...SLOTS[i + 2])
+      c.scale(TOWER_SCALE, TOWER_SCALE)
+      drawTower(c, type, 1, null, -0.5, i)
+      c.restore()
+    }
+    worn = before
+    url = cv.toDataURL('image/jpeg', 0.85)
+    icons.set(key, url)
+  }
+  return url
 }

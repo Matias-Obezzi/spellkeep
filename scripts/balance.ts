@@ -1,5 +1,5 @@
 // Headless greedy player: prints the pace of a career. Usage: npm run balance [prestiges]
-import { CARDS, DECK_SIZE, type CardId } from '../src/game/cards.ts'
+import { CARDS, deckSize, type CardId } from '../src/game/cards.ts'
 import { ASTRAL, GUILD, SHOP_IDS, SLOTS, TOWERS, nodeCost, type TowerId } from '../src/game/content.ts'
 import * as sim from '../src/game/sim.ts'
 import type { Tower } from '../src/game/state.ts'
@@ -36,7 +36,7 @@ function shop() {
     for (const type of SHOP_IDS.filter((t) => sim.isUnlocked(s, t))) {
       const cost = sim.buildCost(s, type, m)
       for (const { i: slot } of plots)
-        picks.push({ cost, v: (strength([...s.towers, { type, slot, level: 1, branch: null, spent: 0 }]) - total) / cost, go: () => sim.build(g, slot, type) })
+        picks.push({ cost, v: (strength([...s.towers, { type, slot, level: sim.startLevel(s), branch: null, spent: 0 }]) - total) / cost, go: () => sim.build(g, slot, type) })
     }
     for (const t of [...s.towers]) {
       if (t.level >= 10 && t.branch === null) sim.chooseBranch(g, t.slot, 0)
@@ -70,14 +70,14 @@ function cards() {
     let best = { v: now * 1.02, id: null as CardId | null, out: undefined as CardId | undefined }
     const real = c.deck
     for (const id of c.offer)
-      for (const out of real.length < DECK_SIZE ? [undefined] : real) {
+      for (const out of real.length < deckSize(s) ? [undefined] : real) {
         c.deck = out ? real.map((x) => (x === out ? id : x)) : [...real, id]
         const v = strength()
         if (v > best.v) best = { v, id, out }
       }
     c.deck = real
     if (best.id) sim.takeCard(g, best.id, best.out)
-    else if (c.deck.length < DECK_SIZE) sim.takeCard(g, c.offer[0])
+    else if (c.deck.length < deckSize(s)) sim.takeCard(g, c.offer[0])
     else sim.skipOffer(g)
   }
 }

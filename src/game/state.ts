@@ -1,5 +1,6 @@
-import { ASTRAL, FUSION_IDS, GUILD, RELICS, SLOTS, TOWERS, type AstralId, type GuildId, type RelicId, type TowerId } from './content.ts'
-import { CARD_EVERY, CARD_IDS, DECK_SIZE, type CardId } from './cards.ts'
+import { ASTRAL, FUSION_IDS, GUILD, PLAN_SLOTS, RELICS, SLOTS, TOWERS, type AstralId, type GuildId, type RelicId, type TowerId } from './content.ts'
+import { CARD_EVERY, CARD_IDS, deckSize, type CardId } from './cards.ts'
+import { SKIN_IDS, type SkinId } from './skins.ts'
 import { narrative, type Doctrine } from '../data/narrative.ts'
 
 /** ?debug=1 uses its own slot, so testing never touches a real career. */
@@ -15,7 +16,10 @@ export interface Tower {
   level: number
   branch: 0 | 1 | null
   spent: number
+  /** Placed by the active plan until it can pay for the real tower. */
+  standIn?: true
 }
+export type Planned = Pick<Tower, 'type' | 'slot' | 'branch'>
 export interface AudioPrefs {
   sfxVolume: number
   voVolume: number
@@ -40,8 +44,16 @@ export interface Save {
   cards: { deck: CardId[]; offer: CardId[]; pending: number; rerolls: number }
   /** Recipes made at least once. */
   fused: TowerId[]
+  /** Boards the game can rebuild by itself, and which one is in use. */
+  plans: Planned[][]
+  plan: number
+  /** The board of the last ascension, to turn into a plan. */
+  lastBoard: Planned[]
   prestige: number
   ngPlus: number
+  /** Ascensions and new careers ever: each one unlocks a skin. */
+  rebirths: number
+  skins: { towers: SkinId; map: SkinId }
   breaches: number
   storyFlags: string[]
   doctrineScore: Doctrine
@@ -51,7 +63,7 @@ export interface Save {
   endingsUnlocked: string[]
   audioPrefs: AudioPrefs
   speed: number
-  auto: { wave: boolean; upgrade: boolean; collect: boolean }
+  auto: { wave: boolean; upgrade: boolean; collect: boolean; build: boolean; guild: boolean }
   stats: { kills: number; bosses: number; crits: number; synergies: number; goldEarned: number; goldenClicks: number; playTime: number }
   goldRate: number
   lastSeen: number
@@ -72,8 +84,13 @@ export const newSave = (): Save => ({
   relics: {},
   cards: { deck: [], offer: [], pending: 0, rerolls: 0 },
   fused: [],
+  plans: Array.from({ length: PLAN_SLOTS }, () => []),
+  plan: 0,
+  lastBoard: [],
   prestige: 0,
   ngPlus: 0,
+  rebirths: 0,
+  skins: { towers: 'classic', map: 'classic' },
   breaches: 0,
   storyFlags: [],
   doctrineScore: { orderVsAmbition: 0, peopleVsPower: 0, sealVsAscend: 0 },
@@ -82,7 +99,7 @@ export const newSave = (): Save => ({
   endingsUnlocked: [],
   audioPrefs: { sfxVolume: 0.5, voVolume: 0.9, voEnabled: true, muted: false },
   speed: 1,
-  auto: { wave: false, upgrade: true, collect: true },
+  auto: { wave: false, upgrade: true, collect: true, build: true, guild: true },
   stats: { kills: 0, bosses: 0, crits: 0, synergies: 0, goldEarned: 0, goldenClicks: 0, playTime: 0 },
   goldRate: 0,
   lastSeen: Date.now(),
@@ -111,16 +128,30 @@ export function parseSave(data: unknown): Save {
       Object.entries(def).map(([k, x]) => [k, typeof x === 'boolean' ? (typeof o[k] === 'boolean' ? o[k] : x) : num(o[k], x as number, min, max)]),
     ) as T
   }
-  const slots = new Set<number>()
-  const towers = (Array.isArray(s.towers) ? s.towers : []).map(obj).flatMap((t): Tower[] => {
-    const slot = int(t.slot, -1, -1)
-    if (typeof t.type !== 'string' || !Object.hasOwn(TOWERS, t.type) || slot < 0 || slot >= SLOTS.length || slots.has(slot)) return []
-    slots.add(slot)
-    return [{ type: t.type as TowerId, slot, level: int(t.level, 1, 1, 5000), branch: t.branch === 0 || t.branch === 1 ? t.branch : null, spent: num(t.spent, 0) }]
-  })
+  const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+  /** Real towers on real plots, one per plot, next to the raw entry they came from. */
+  const board = (v: unknown) => {
+    const slots = new Set<number>()
+    return list(v).map(obj).flatMap((raw): { raw: typeof raw; at: Planned }[] => {
+      const slot = int(raw.slot, -1, -1)
+      if (typeof raw.type !== 'string' || !Object.hasOwn(TOWERS, raw.type) || slot < 0 || slot >= SLOTS.length || slots.has(slot)) return []
+      slots.add(slot)
+      return [{ raw, at: { type: raw.type as TowerId, slot, branch: raw.branch === 0 || raw.branch === 1 ? raw.branch : null } }]
+    })
+  }
+  const planned = (v: unknown) => board(v).map((x) => x.at)
+  const towers = board(s.towers).map(({ raw, at }): Tower => ({
+    ...at, level: int(raw.level, 1, 1, 5000), spent: num(raw.spent, 0), ...(raw.standIn === true && { standIn: true }),
+  }))
+  const astral = levels(s.astral, ASTRAL)
+  const prestige = int(s.prestige, 0)
+  const ngPlus = int(s.ngPlus, 0, 0, 100)
+  const rebirths = int(s.rebirths, prestige + ngPlus)
+  const skins = obj(s.skins)
+  const skin = (v: unknown): SkinId => (SKIN_IDS.slice(0, rebirths + 1).find((id) => id === v) ?? 'classic')
   const dec = obj(s.decisions)
   const cards = obj(s.cards)
-  const deck = (strs(cards.deck, CARD_IDS) as CardId[]).slice(0, DECK_SIZE)
+  const deck = (strs(cards.deck, CARD_IDS) as CardId[]).slice(0, deckSize({ astral }))
   const options = narrative.decisions.flatMap((q) => q.options)
   return {
     version: SAVE_VERSION,
@@ -133,18 +164,23 @@ export function parseSave(data: unknown): Save {
     lives: int(s.lives, d.lives, 1),
     towers,
     guild: levels(s.guild, GUILD),
-    astral: levels(s.astral, ASTRAL),
+    astral,
     relics: levels(s.relics, RELICS),
     cards: {
       deck,
       offer: (strs(cards.offer, CARD_IDS) as CardId[]).filter((id) => !deck.includes(id)).slice(0, 3),
       // Runs from before the deck existed get the cards they would have earned.
-      pending: int(cards.pending, s.cards ? 0 : Math.min(2 * DECK_SIZE, Math.floor(int(s.runMaxWave, 0, 0, 4000) / CARD_EVERY)), 0, 999),
+      pending: int(cards.pending, s.cards ? 0 : Math.min(10, Math.floor(int(s.runMaxWave, 0, 0, 4000) / CARD_EVERY)), 0, 999),
       rerolls: int(cards.rerolls, 0, 0, 99),
     },
     fused: strs(s.fused, FUSION_IDS) as TowerId[],
-    prestige: int(s.prestige, 0),
-    ngPlus: int(s.ngPlus, 0, 0, 100),
+    plans: d.plans.map((_, i) => planned(list(s.plans)[i])),
+    plan: int(s.plan, 0, 0, PLAN_SLOTS - 1),
+    lastBoard: planned(s.lastBoard),
+    prestige,
+    ngPlus,
+    rebirths,
+    skins: { towers: skin(skins.towers), map: skin(skins.map) },
     breaches: int(s.breaches, 0),
     storyFlags: strs(s.storyFlags, options.map((o) => o.flag)),
     doctrineScore: sameKeys(s.doctrineScore, d.doctrineScore, -99, 99),

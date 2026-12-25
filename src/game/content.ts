@@ -231,6 +231,7 @@ export const FUSE_LEVEL = 5
 export const BRANCH_LEVEL = 10
 export const PRESTIGE_WAVE = 50
 export const AUTO_WAVE_AT = 20
+export const PLAN_SLOTS = 3
 export const actOf = (wave: number) => (wave < 15 ? 1 : wave < 35 ? 2 : 3)
 
 export type EnemyId = 'raider' | 'runner' | 'wolf' | 'brute' | 'knight' | 'wraith' | 'golem' | 'riftling' | 'boss'
@@ -324,16 +325,28 @@ export const GUILD: Node<GuildId>[] = [
 ]
 
 export type AstralId = 'might' | 'haste' | 'fortune' | 'legacy' | 'gleaner' | 'architect' | 'dream' | 'echo' | 'catalyst'
+  | 'edge' | 'hunter' | 'geometry' | 'stars' | 'blueprint' | 'steward' | 'foundations' | 'alloy' | 'vanguard' | 'bulwark' | 'deck'
 /** Paid in Astral Fragments, permanent. */
 export const ASTRAL: Node<AstralId>[] = [
   { id: 'might', name: 'Furia estelar', desc: '+40% de daño', mod: 'dmg', per: 0.4, cost: 1, growth: 1.45, max: 50 },
   { id: 'fortune', name: 'Vena dorada', desc: '+30% de oro', mod: 'gold', per: 0.3, cost: 1, growth: 1.45, max: 50 },
   { id: 'gleaner', name: 'Espigador', desc: 'Recoge solo cofres y meteoritos', per: 0, cost: 2, growth: 1, max: 1 },
   { id: 'architect', name: 'Arquitecto espectral', desc: 'Mejora torres solo', per: 0, cost: 3, growth: 1, max: 1 },
+  { id: 'blueprint', name: 'Planos', desc: 'Compra solo las torres de una defensa guardada. +1 plano', per: 1, cost: 4, growth: 2, max: PLAN_SLOTS, needs: ['architect', 1] },
+  { id: 'steward', name: 'Mayordomo', desc: 'Compra solo las mejoras del Gremio', per: 0, cost: 6, growth: 1, max: 1, needs: ['architect', 1] },
+  { id: 'foundations', name: 'Cimientos vivos', desc: 'Las torres nuevas empiezan con +2 niveles', per: 2, cost: 4, growth: 1.9, max: 5, needs: ['architect', 1] },
+  { id: 'alloy', name: 'Aleación', desc: '+15% de reinversión al fusionar o mutar', per: 0.15, cost: 4, growth: 1.8, max: 4, needs: ['foundations', 1] },
   { id: 'legacy', name: 'Herencia', desc: '+400 de oro inicial', mod: 'startGold', per: 400, cost: 2, growth: 1.6, max: 20 },
+  { id: 'vanguard', name: 'Vanguardia', desc: 'Al ascender empiezas 5 oleadas más adelante, con su oro y su carta', per: 5, cost: 5, growth: 2, max: 4, needs: ['legacy', 1] },
+  { id: 'bulwark', name: 'Muralla eterna', desc: '+4 de muralla', mod: 'lives', per: 4, cost: 2, growth: 1.6, max: 10, needs: ['legacy', 1] },
+  { id: 'deck', name: 'Baraja ancha', desc: '+1 espacio en el mazo', per: 1, cost: 12, growth: 3, max: 2, needs: ['legacy', 2] },
+  { id: 'edge', name: 'Filo estelar', desc: '+4% de crítico', mod: 'crit', per: 0.04, cost: 3, growth: 1.7, max: 10, needs: ['might', 2] },
+  { id: 'hunter', name: 'Cazajefes', desc: '+35% de daño a jefes', mod: 'boss', per: 0.35, cost: 2, growth: 1.6, max: 15, needs: ['might', 1] },
+  { id: 'geometry', name: 'Geometría sagrada', desc: '+10% al bono de las formaciones', per: 0.1, cost: 5, growth: 1.7, max: 10, needs: ['might', 3] },
   { id: 'haste', name: 'Tiempo plegado', desc: '+8% de cadencia', mod: 'rate', per: 0.08, cost: 3, growth: 1.7, max: 15, needs: ['might', 2] },
   { id: 'catalyst', name: 'Catalizador', desc: '+25% a estados y sinergias', mod: 'status', per: 0.25, cost: 3, growth: 1.7, max: 15, needs: ['might', 3] },
   { id: 'dream', name: 'Guardia onírica', desc: '+15% de progreso offline', mod: 'offline', per: 0.15, cost: 2, growth: 1.7, max: 5, needs: ['fortune', 2] },
+  { id: 'stars', name: 'Lluvia de estrellas', desc: '+25% de meteoritos', per: 0.25, cost: 3, growth: 1.8, max: 5, needs: ['fortune', 1] },
   { id: 'echo', name: 'Eco del ciclo', desc: '+15% de fragmentos', mod: 'fragments', per: 0.15, cost: 5, growth: 1.8, max: 10, needs: ['fortune', 3] },
 ]
 

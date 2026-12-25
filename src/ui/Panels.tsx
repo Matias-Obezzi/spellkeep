@@ -1,15 +1,17 @@
 import { useState } from 'react'
 import { DOCTRINE_LABELS, endingChecks, endingReady, narrative, type DoctrineKey } from '../data/narrative.ts'
-import { towerIcon } from '../game/art.ts'
+import { skinPreview, towerIcon } from '../game/art.ts'
 import { setAudioPrefs } from '../game/audio.ts'
 import { formation, playHand, rowOf, rowTypes } from '../game/cards.ts'
 import {
-  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, FUSE_LEVEL, GUILD, PRESTIGE_WAVE, RELICS, SHOP_IDS, TOWERS, actOf, nodeCost, type Attack, type Node,
+  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, FUSE_LEVEL, GUILD, H, PATH, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, W, actOf, nodeCost,
+  type Attack, type Node,
 } from '../game/content.ts'
 import { fmt, fmtTime } from '../game/format.ts'
 import { act, game, replaceSave, ui } from '../game/loop.ts'
 import * as sim from '../game/sim.ts'
-import { exportSave, importSave, newSave, type Tower } from '../game/state.ts'
+import { SKINS, SKIN_IDS } from '../game/skins.ts'
+import { exportSave, importSave, newSave, type Planned, type Tower } from '../game/state.ts'
 import { Cost, Icon, type IconName } from './Icon.tsx'
 import type { Ask } from './Modals.tsx'
 
@@ -130,6 +132,7 @@ function TowerCard({ t, ask, close }: PanelProps & { t: Tower }) {
   const hand = m.rows[rowOf(t.slot)]
   const power = playHand({ ...a }, t, m)
   const step = (t.level % 10) / 10
+  const awaits = sim.standsFor(s, t)
   return (
     <>
       <div className="flex items-center gap-3">
@@ -141,6 +144,7 @@ function TowerCard({ t, ask, close }: PanelProps & { t: Tower }) {
           </p>
         </div>
       </div>
+      {awaits && <p className="tile mt-3 px-3 py-2 leading-tight">Suplente del plano: deja su lugar a <strong>{TOWERS[awaits].name}</strong> apenas alcance el oro.</p>}
       {power !== 1 && (
         <p className="mt-3 flex items-center gap-2 rounded-2xl bg-linear-100 from-accent to-accent-2 px-3 py-1.5 leading-tight font-bold text-on-accent">
           <Icon name="cards" />
@@ -227,7 +231,7 @@ function TowerCard({ t, ask, close }: PanelProps & { t: Tower }) {
             <img src={towerIcon(mut.to)} alt="" className="size-16 shrink-0" />
             <span className="min-w-0 flex-1">
               <span className="block text-xl">{TOWERS[mut.to].name}, nivel {mut.level}</span>
-              <span className="text-sm font-medium">Reinvierte el 125% de lo gastado. Pierde la especialización.</span>
+              <span className="text-sm font-medium">Reinvierte el {Math.round(sim.reinvestRate(s) * 100)}% de lo gastado. Pierde la especialización.</span>
             </span>
             {mut.pays ? <Cost value={fmt(mut.pays)} /> : 'Gratis'}
           </button>
@@ -276,7 +280,7 @@ function Tree<Id extends string>({ nodes, levels, budget, unit, buy }: {
               <div className={`tile flex items-center gap-2 p-2 pl-3 leading-tight ${locked ? 'opacity-60' : ''}`}>
                 <div className="min-w-0 flex-1">
                   <p className="text-lg leading-tight font-extrabold">{n.name}{n.max > 1 && <span className="text-base font-medium text-soft"> {level}/{n.max}</span>}</p>
-                  <p className="text-soft">{locked ? `Requiere ${nodes.find((x) => x.id === n.needs![0])!.name} ${n.needs![1]}` : n.desc}</p>
+                  <p className="text-soft">{n.desc}{locked && <span className="block text-sm">Requiere {nodes.find((x) => x.id === n.needs![0])!.name} {n.needs![1]}</span>}</p>
                 </div>
                 <button aria-label={`Mejorar ${n.name}`} className={`${unit === 'oro' ? 'btn-gold' : 'btn'} min-w-21 shrink-0 px-2`} disabled={locked || maxed || budget < cost} onClick={act(() => buy(n.id))}>
                   {maxed ? 'Listo' : <Cost value={fmt(cost)} unit={unit} />}
@@ -421,58 +425,195 @@ function Toggle({ label, hint, on, disabled = false, set }: { label: string; hin
     </label>
   )
 }
-export function PrestigePanel({ ask }: PanelProps) {
+/** A saved defense over the outline of the road. */
+const PlanMap = ({ plan }: { plan: Planned[] }) => (
+  <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true" className="w-full rounded-xl bg-line/60">
+    <polyline points={PATH.join(' ')} fill="none" stroke="var(--rule)" strokeWidth="34" strokeLinejoin="round" strokeLinecap="round" opacity="0.5" />
+    {SLOTS.map(([x, y]) => <ellipse key={`${x},${y}`} cx={x} cy={y + 4} rx="26" ry="12" fill="var(--rule)" opacity="0.7" />)}
+    {plan.map((p) => <image key={p.slot} href={towerIcon(p.type, p.branch)} x={SLOTS[p.slot][0] - 55} y={SLOTS[p.slot][1] - 82} width="110" height="110" />)}
+  </svg>
+)
+
+function Plans({ ask }: Pick<PanelProps, 'ask'>) {
   const s = game.save
-  const gain = sim.prestigeGain(game)
-  const autoWave = s.maxWaveEver >= AUTO_WAVE_AT
+  const owned = sim.planSlots(s)
+  const missing = sim.planMissing(s, sim.getMods(game))
+  const plan = s.plans[s.plan]
+  const store = (last: boolean) => () => {
+    const go = () => void sim.savePlan(game, s.plan, last)
+    if (!plan.length) act(go)()
+    else ask({ title: `¿Reemplazar el plano ${s.plan + 1}?`, body: `Tiene ${plan.length} torres guardadas y se pierden.`, yes: 'Reemplazar', onYes: go })
+  }
   return (
     <>
-      <p className="text-soft">
-        Vuelve a la oleada 1 a cambio de Fragmentos Astrales. Pierdes oro, torres y Gremio. Conservas reliquias, decisiones y árbol astral.
+      <H3>Planos</H3>
+      <p className="mb-3 text-soft">
+        {owned
+          ? 'Un plano recuerda qué torre va en cada solar, con su especialización. El juego compra primero la más barata y cubre los huecos con arqueros.'
+          : 'Guarda tu defensa y el juego la vuelve a construir solo en cada ascensión. Requiere Planos, en el árbol.'}
       </p>
-      <p className="my-2 text-lg">
-        {gain ? (
-          <>Ascender ahora da <strong>{fmt(gain)} fragmentos</strong>.</>
-        ) : (
-          <>Supera la oleada <strong>{PRESTIGE_WAVE}</strong> para ascender. Llevas {s.runMaxWave}.</>
+      <div className="grid grid-cols-3 gap-2">
+        {Array.from({ length: PLAN_SLOTS }, (_, i) =>
+          i < owned ? (
+            <button
+              key={i}
+              aria-pressed={i === s.plan}
+              onClick={act(() => (s.plan = i))}
+              className={`key bg-card p-1 pb-2 text-base leading-tight ${i === s.plan ? 'ring-3 ring-gold' : ''}`}
+            >
+              <PlanMap plan={s.plans[i]} />
+              <span className="mt-1.5 block">Plano {i + 1}</span>
+              <span className="block text-sm font-medium text-soft">{s.plans[i].length ? `${s.plans[i].length} torres` : 'Vacío'}</span>
+            </button>
+          ) : (
+            <div key={i} className="grid min-h-32 content-center justify-items-center gap-1 rounded-2xl border-2 border-dashed border-rule text-soft">
+              <Icon name="lock" className="size-6" />Plano {i + 1}
+            </div>
+          ),
         )}
-      </p>
-      <button
-        className="btn min-h-14 w-full text-xl"
-        disabled={!gain}
-        onClick={() =>
-          ask({
-            title: '¿Reiniciar el tiempo?',
-            body: `Ganas ${fmt(gain)} fragmentos y vuelves a la oleada 1, sin torres.`,
-            yes: 'Ascender',
-            onYes: () => {
-              sim.prestige(game)
-              ui.view = { selected: null, placing: null, hover: null }
-            },
-          })
-        }
-      >
-        Ascender
-      </button>
-      <H3>Árbol astral</H3>
-      <p className="mb-3">Tienes <strong>{fmt(s.fragments)}</strong> fragmentos.</p>
-      <Tree nodes={ASTRAL} levels={s.astral} budget={s.fragments} unit="fragmentos" buy={(id) => sim.buyAstral(game, id)} />
-      <H3>Automatización</H3>
-      <Toggle
-        label="Oleada automática"
-        hint={autoWave ? 'Llama la siguiente apenas se despeja el camino' : `Se habilita al superar la oleada ${AUTO_WAVE_AT}`}
-        disabled={!autoWave} on={s.auto.wave} set={(v) => (s.auto.wave = v)}
-      />
-      <Toggle
-        label="Mejora automática"
-        hint={s.astral.architect ? 'Compra la mejora más barata y reserva la mitad del oro' : 'Requiere Arquitecto espectral'}
-        disabled={!s.astral.architect} on={s.auto.upgrade} set={(v) => (s.auto.upgrade = v)}
-      />
-      <Toggle
-        label="Recolección automática"
-        hint={s.astral.gleaner ? 'Abre cofres y atrapa meteoritos' : 'Requiere Espigador'}
-        disabled={!s.astral.gleaner} on={s.auto.collect} set={(v) => (s.auto.collect = v)}
-      />
+      </div>
+      {owned > 0 && (
+        <>
+          {plan.length > 0 && (
+            <p role="status" className="mt-3 font-bold">
+              {missing.length ? <>Faltan {missing.length}. Sigue {TOWERS[missing[0].type].name}, <Cost value={fmt(missing[0].cost)} className="text-gold" /></> : 'Plano completo'}
+            </p>
+          )}
+          <button className="btn mt-3 w-full" disabled={!s.towers.length} onClick={store(false)}>Guardar mi defensa actual</button>
+          {s.lastBoard.length > 0 && <button className="btn-line mt-2 w-full" onClick={store(true)}>Usar la de mi última ascensión</button>}
+        </>
+      )}
+    </>
+  )
+}
+
+function Skins() {
+  const s = game.save
+  return (
+    <>
+      <p className="mb-3 text-soft">Cada reinicio desbloquea una apariencia. Puedes combinar las torres de una con el mapa de otra.</p>
+      <ul className="grid grid-cols-2 gap-2">
+        {SKIN_IDS.map((id, need) => {
+          const open = s.rebirths >= need
+          return (
+            <li key={id} className="tile flex flex-col overflow-hidden leading-tight">
+              <div className="relative">
+                <img src={skinPreview(id)} alt="" className={`aspect-video w-full object-cover ${open ? '' : 'brightness-60 saturate-60'}`} />
+                {!open && (
+                  <p className="absolute inset-0 grid content-center justify-items-center gap-1 font-extrabold [text-shadow:0_1px_3px_#000]">
+                    <Icon name="lock" className="size-7" />Reinicio {need}
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-1 flex-col p-2">
+                <p className="text-lg leading-tight font-extrabold">{SKINS[id].name}</p>
+                <p className="flex-1 text-sm text-soft">{SKINS[id].desc}</p>
+                {open && (
+                  <div className="mt-2 grid grid-cols-2 gap-1.5">
+                    {([['towers', 'Torres'], ['map', 'Mapa']] as const).map(([part, label]) => {
+                      const on = s.skins[part] === id
+                      return (
+                        <button key={part} aria-pressed={on} aria-label={`${label}: ${SKINS[id].name}`} onClick={act(() => (s.skins[part] = id))} className={`${on ? 'btn-gold' : 'btn-line'} min-h-11 px-1 py-1 text-base`}>
+                          {label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </>
+  )
+}
+
+const ASTRAL_VIEWS = { tree: 'Árbol', auto: 'Automático', skins: 'Apariencias' }
+
+export function PrestigePanel({ ask }: PanelProps) {
+  const s = game.save
+  const [view, setView] = useState<keyof typeof ASTRAL_VIEWS>('tree')
+  const gain = sim.prestigeGain(game)
+  const autoWave = s.maxWaveEver >= AUTO_WAVE_AT
+  const nextSkin = SKIN_IDS[s.rebirths + 1]
+  return (
+    <>
+      <div className="mb-4 grid grid-cols-3 gap-1 rounded-2xl bg-line/60 p-1">
+        {(Object.keys(ASTRAL_VIEWS) as (keyof typeof ASTRAL_VIEWS)[]).map((v) => (
+          <button key={v} aria-pressed={v === view} onClick={(e) => {
+            setView(v)
+            e.currentTarget.closest('.overflow-y-auto')!.scrollTop = 0
+          }} className={`min-h-11 rounded-xl text-[clamp(0.8rem,3.9vw,1rem)] font-extrabold ${v === view ? 'bg-card text-gold' : 'text-soft'}`}>
+            {ASTRAL_VIEWS[v]}
+          </button>
+        ))}
+      </div>
+      {view === 'skins' && <Skins />}
+      {view === 'tree' && (
+        <>
+          <p className="text-soft">
+            Vuelve al comienzo a cambio de Fragmentos Astrales. Pierdes oro, torres, cartas y Gremio. Conservas reliquias, decisiones, planos y árbol astral.
+          </p>
+          <p className="my-2 text-lg">
+            {gain ? (
+              <>Ascender ahora da <strong>{fmt(gain)} fragmentos</strong>{nextSkin && <> y la apariencia <strong>{SKINS[nextSkin].name}</strong></>}.</>
+            ) : (
+              <>Supera la oleada <strong>{PRESTIGE_WAVE}</strong> para ascender. Llevas {s.runMaxWave}.</>
+            )}
+          </p>
+          <button
+            className="btn min-h-14 w-full text-xl"
+            disabled={!gain}
+            onClick={() =>
+              ask({
+                title: '¿Reiniciar el tiempo?',
+                body: `Ganas ${fmt(gain)} fragmentos y empiezas de nuevo, sin torres.`,
+                yes: 'Ascender',
+                onYes: () => {
+                  sim.prestige(game)
+                  ui.view = { selected: null, placing: null, hover: null }
+                },
+              })
+            }
+          >
+            Ascender
+          </button>
+          <H3>Árbol astral</H3>
+          <p className="mb-3">Tienes <strong>{fmt(s.fragments)}</strong> fragmentos.</p>
+          <Tree nodes={ASTRAL} levels={s.astral} budget={s.fragments} unit="fragmentos" buy={(id) => sim.buyAstral(game, id)} />
+        </>
+      )}
+      {view === 'auto' && (
+        <>
+          <Toggle
+            label="Oleada automática"
+            hint={autoWave ? 'Llama la siguiente apenas se despeja el camino' : `Se habilita al superar la oleada ${AUTO_WAVE_AT}`}
+            disabled={!autoWave} on={s.auto.wave} set={(v) => (s.auto.wave = v)}
+          />
+          <Toggle
+            label="Construcción automática"
+            hint={s.astral.blueprint ? 'Compra las torres del plano elegido' : 'Requiere Planos'}
+            disabled={!s.astral.blueprint} on={s.auto.build} set={(v) => (s.auto.build = v)}
+          />
+          <Toggle
+            label="Mejora automática"
+            hint={s.astral.architect ? 'Compra la mejora más barata y reserva la mitad del oro' : 'Requiere Arquitecto espectral'}
+            disabled={!s.astral.architect} on={s.auto.upgrade} set={(v) => (s.auto.upgrade = v)}
+          />
+          <Toggle
+            label="Gremio automático"
+            hint={s.astral.steward ? 'Compra la mejora más barata del Gremio' : 'Requiere Mayordomo'}
+            disabled={!s.astral.steward} on={s.auto.guild} set={(v) => (s.auto.guild = v)}
+          />
+          <Toggle
+            label="Recolección automática"
+            hint={s.astral.gleaner ? 'Abre cofres y atrapa meteoritos' : 'Requiere Espigador'}
+            disabled={!s.astral.gleaner} on={s.auto.collect} set={(v) => (s.auto.collect = v)}
+          />
+          <Plans ask={ask} />
+        </>
+      )}
     </>
   )
 }

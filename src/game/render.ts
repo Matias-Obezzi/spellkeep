@@ -1,4 +1,4 @@
-import { EL_COLOR, TOWER_SCALE, drawEnemy, drawProjectile, drawScene, drawTower, glow, type Scene } from './art.ts'
+import { EL_COLOR, TOWER_SCALE, drawEnemy, drawProjectile, drawScene, drawTower, glow, wear, type Scene } from './art.ts'
 import { H, PATH, PATH_LEN, SLOTS, W, actOf, pointAt, type TowerId } from './content.ts'
 import { rowOf } from './cards.ts'
 import { fmt } from './format.ts'
@@ -199,11 +199,12 @@ export class Renderer {
     this.t += dt
     const { ctx: c, t } = this
     const s = g.save
+    wear(s.skins.towers)
     const { cam, dpr } = this
     const m = getMods(g)
     const hurt = s.lives < maxLives(m) * 0.5
-    const scene: Scene = { act: actOf(s.wave), flags: s.storyFlags, hurt }
-    const key = `${scene.act}|${scene.flags}|${hurt}`
+    const scene: Scene = { act: actOf(s.wave), skin: s.skins.map, flags: s.storyFlags, hurt }
+    const key = `${scene.act}|${scene.skin}|${scene.flags}|${hurt}`
     if (key !== this.bgKey) {
       this.bgKey = key
       this.bg.width = this.canvas.width + cam.overX * dpr

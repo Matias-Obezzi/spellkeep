@@ -51,7 +51,8 @@ export const rowTypes = (s: Save, row: number) => s.towers.filter((t) => rowOf(t
 export const formations = (s: Save) => ROW_YS.map((_, row) => formation(rowTypes(s, row), row))
 
 // --- Cards ---
-export const DECK_SIZE = 5
+const DECK_SIZE = 5
+export const deckSize = (s: Pick<Save, 'astral'>) => DECK_SIZE + (s.astral.deck ?? 0)
 export const CARD_EVERY = 5
 export type Rarity = 'common' | 'rare' | 'legend'
 export const RARITY: Record<Rarity, { name: string; weight: number }> = {
@@ -110,7 +111,7 @@ const DEFS = {
   blast: { name: 'Reacción en cadena', desc: 'Al morir, cada enemigo estalla y quita 15% de vida alrededor', rarity: 'legend', face: 'bomb', needs: boss(30), mods: rule('blast') },
   glass: { name: 'Corazón de cristal', desc: 'Fuerza ×3. La muralla queda en 5', rarity: 'legend', face: 'shard', needs: boss(20), mods: (m) => void (m.lives = -999), play: (h) => void (h.power *= 3) },
   rows: { name: 'Mariscal', desc: 'El bono de las formaciones vale el doble', rarity: 'legend', face: 'cards', needs: ascend(1), mods: (m) => void (m.rows = m.rows.map((r) => ({ ...r, power: 1 + (r.power - 1) * 2 }))) },
-  crown: { name: 'Corona vacía', desc: 'Fuerza ×1, más 0.7 por cada espacio libre del mazo', rarity: 'legend', face: 'crown', needs: ascend(1), play: (h) => void (h.power *= 1 + 0.7 * (DECK_SIZE - h.m.save.cards.deck.length)) },
+  crown: { name: 'Corona vacía', desc: 'Fuerza ×1, más 0.7 por cada espacio libre del mazo', rarity: 'legend', face: 'crown', needs: ascend(1), play: (h) => void (h.power *= 1 + 0.7 * (deckSize(h.m.save) - h.m.save.cards.deck.length)) },
   perfect: { name: 'Tormenta perfecta', desc: 'Super\u00adconductor y choque térmico hacen el triple', rarity: 'legend', face: 'storm', needs: ending, mods: rule('synergy') },
 } satisfies Record<string, CardDef>
 

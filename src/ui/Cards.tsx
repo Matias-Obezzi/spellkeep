@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { enemyIcon, towerIcon } from '../game/art.ts'
-import { CARDS, CARD_IDS, DECK_SIZE, FORMATIONS, FULL_ROW, RARITY, activeCards, cardUnlocked, type CardId, type Rarity } from '../game/cards.ts'
+import { CARDS, CARD_IDS, FORMATIONS, FULL_ROW, RARITY, activeCards, cardUnlocked, deckSize, type CardId, type Rarity } from '../game/cards.ts'
 import { FUSE_LEVEL, FUSION_IDS, TOWERS, type TowerId } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
 import { act, closeCards, game, openCards } from '../game/loop.ts'
@@ -38,13 +38,25 @@ function Mini({ id, on = false, onClick }: { id?: CardId; on?: boolean; onClick?
   )
 }
 
+/** Every space of the deck, on one line. */
+function Spaces({ on, pick }: { on: (id: CardId) => boolean; pick: (id: CardId) => void }) {
+  const size = deckSize(game.save)
+  return (
+    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))` }}>
+      {Array.from({ length: size }, (_, i) => game.save.cards.deck[i]).map((x, i) => (
+        <Mini key={x ?? i} id={x} on={x !== undefined && on(x)} onClick={() => pick(x)} />
+      ))}
+    </div>
+  )
+}
+
 /** Pick one of three. The battle waits; leaving keeps the choice for later. */
 export function OfferModal() {
   const c = game.save.cards
   const [chosen, setChosen] = useState<CardId | null>(null)
   const [out, setOut] = useState<CardId | undefined>()
   const id = chosen && c.offer.includes(chosen) ? chosen : null
-  const full = c.deck.length >= DECK_SIZE
+  const full = c.deck.length >= deckSize(game.save)
   const reroll = sim.rerollCost(game.save)
   const done = (fn: () => unknown) =>
     act(() => {
@@ -79,13 +91,9 @@ export function OfferModal() {
       </div>
 
       <p className="mt-5 mb-3 font-bold">
-        {full ? (out ? `Sale ${CARDS[out].name}: ${CARDS[out].desc.toLowerCase()}` : 'Mazo lleno: toca la carta que sale') : `Tu mazo, ${c.deck.length} de ${DECK_SIZE}`}
+        {full ? (out ? `Sale ${CARDS[out].name}: ${CARDS[out].desc.toLowerCase()}` : 'Mazo lleno: toca la carta que sale') : `Tu mazo, ${c.deck.length} de ${deckSize(game.save)}`}
       </p>
-      <div className="grid grid-cols-5 gap-2">
-        {Array.from({ length: DECK_SIZE }, (_, i) => c.deck[i]).map((x, i) => (
-          <Mini key={x ?? i} id={x} on={full && x === out} onClick={() => setOut(x)} />
-        ))}
-      </div>
+      <Spaces on={(x) => full && x === out} pick={setOut} />
 
       <button className="btn-gold mt-5 min-h-14 text-xl" disabled={!id || (full && !out)} onClick={done(() => sim.takeCard(game, id!, full ? out : undefined))}>
         {id ? `Tomar ${CARDS[id].name}` : 'Toca una carta'}
@@ -111,7 +119,7 @@ export function DeckButton({ onClick }: { onClick: () => void }) {
   return (
     <button
       onClick={pending ? act(openCards) : onClick}
-      aria-label={pending ? `Elegir carta. Pendientes: ${pending}` : `Mazo, ${deck.length} de ${DECK_SIZE} cartas`}
+      aria-label={pending ? `Elegir carta. Pendientes: ${pending}` : `Mazo, ${deck.length} de ${deckSize(game.save)} cartas`}
       className={`relative h-11 w-13 shrink-0 ${pending ? 'animate-beckon' : ''}`}
     >
       {(fan.length ? fan : [undefined]).map((id, i, all) => (
@@ -140,9 +148,7 @@ export function DeckPanel() {
   return (
     <>
       {pending > 0 && <button className="btn-gold mb-3 min-h-14 w-full text-lg" onClick={act(openCards)}>Elegir carta{pending > 1 && ` (${pending})`}</button>}
-      <div className="grid grid-cols-5 gap-2 pt-2">
-        {Array.from({ length: DECK_SIZE }, (_, i) => deck[i]).map((x, i) => <Mini key={x ?? i} id={x} on={x !== undefined && x === id} onClick={() => setPicked(x)} />)}
-      </div>
+      <div className="pt-2"><Spaces on={(x) => x === id} pick={setPicked} /></div>
       {id ? (
         <div className="tile mt-3 p-3 leading-tight">
           <p className="text-lg font-extrabold">{CARDS[id].name} <span className="text-sm text-soft">{RARITY[CARDS[id].rarity].name}</span></p>

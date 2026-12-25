@@ -8,6 +8,7 @@ import { fmt } from '../game/format.ts'
 import { act, game, hasProgress, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
 import * as sim from '../game/sim.ts'
+import { SKIN_IDS } from '../game/skins.ts'
 import { DEBUG, type Tower } from '../game/state.ts'
 import { DeckButton, DeckPanel, OfferModal } from './Cards.tsx'
 import { DebugPanel } from './Debug.tsx'
@@ -167,18 +168,18 @@ export function App() {
 
         <header
           ref={hud}
-          className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-1.5 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] *:pointer-events-auto wide:pl-24"
+          className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-1.5 p-2 max-[350px]:gap-1 pt-[max(0.5rem,env(safe-area-inset-top))] *:pointer-events-auto wide:pl-24"
         >
           <h1 className="sr-only">Spellkeep</h1>
           <Stat icon="coin" label="Oro" value={fmt(s.gold)} className="text-gold" />
           <Stat icon="wall" label="Muralla" value={`${s.lives}/${lives}`} className={s.lives < lives / 2 ? 'text-wall' : ''} />
           {(s.fragments > 0 || s.prestige > 0) && <Stat icon="shard" label="Fragmentos" value={fmt(s.fragments)} className="text-shard" />}
           <span className="flex-1" />
-          <button className="key grid size-11 place-items-center bg-card" aria-label={ui.paused ? 'Seguir' : 'Pausar'} onClick={togglePause}>
+          <button className="key grid size-11 shrink-0 place-items-center bg-card" aria-label={ui.paused ? 'Seguir' : 'Pausar'} onClick={togglePause}>
             <Icon name={ui.paused ? 'play' : 'pause'} />
           </button>
           <button
-            className="key grid size-11 place-items-center bg-card"
+            className="key grid size-11 shrink-0 place-items-center bg-card"
             aria-label="Partida y sonido"
             onClick={() => {
               clearView()
@@ -296,7 +297,7 @@ export function App() {
 }
 
 const Stat = ({ icon, label, value, className = '' }: { icon: IconName; label: string; value: string; className?: string }) => (
-  <p className={`pill ${className}`}>
+  <p className={`pill tall:gap-1 tall:px-2 tall:text-[clamp(0.8rem,4vw,1.125rem)] max-[350px]:[&>svg]:hidden ${className}`}>
     <Icon name={icon} />
     <span className="sr-only">{label} </span>
     {value}
@@ -374,7 +375,7 @@ function Title() {
       <div className="w-full max-w-sm animate-rise">
         <p className="mb-5 text-xl leading-snug text-balance">Eres el último de los constructores. Defiende el reino y decide qué hacer cuando vuelva la magia.</p>
         <button autoFocus className="btn-gold min-h-16 w-full text-2xl" onClick={begin}>{hasProgress() ? 'Continuar' : 'Jugar'}</button>
-        <p className="mt-3 text-soft">{TOWER_IDS.length} torres, {CARD_IDS.length} cartas, {narrative.endings.length} finales</p>
+        <p className="mt-3 text-soft">{TOWER_IDS.length} torres, {CARD_IDS.length} cartas, {SKIN_IDS.length} apariencias, {narrative.endings.length} finales</p>
       </div>
     </div>
   )
