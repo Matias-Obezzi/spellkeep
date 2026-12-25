@@ -3,9 +3,9 @@ import { endingReady, narrative } from '../data/narrative.ts'
 import { enemyIcon } from '../game/art.ts'
 import { setAudioPrefs, unlockAudio } from '../game/audio.ts'
 import { CARD_IDS } from '../game/cards.ts'
-import { ASTRAL, ENEMIES, GUILD, TOWERS, TOWER_IDS, actOf, bossName, fieldOf, nodeCost, waveGroups, type Node } from '../game/content.ts'
+import { ASTRAL, ENEMIES, GUILD, TOWERS, TOWER_IDS, actOf, bossName, fieldOf, nodeCost, waveGroups, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
-import { act, game, hasProgress, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
+import { act, game, hasProgress, noView, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
 import * as sim from '../game/sim.ts'
 import { SKIN_IDS } from '../game/skins.ts'
@@ -15,6 +15,7 @@ import { DebugPanel } from './Debug.tsx'
 import { Dialogue } from './Dialogue.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { ConfirmModal, DecisionModal, EndingModal, OfflineModal, type Ask } from './Modals.tsx'
+import { Spells } from './Spells.tsx'
 import { BuildPanel, ChroniclePanel, GuildPanel, PrestigePanel, StatsPanel } from './Panels.tsx'
 
 const PANELS = {
@@ -27,7 +28,7 @@ const PANELS = {
 }
 type Tab = keyof typeof PANELS
 
-const clearView = () => (ui.view = { selected: null, placing: null, hover: null })
+const clearView = () => (ui.view = noView())
 const setSpeed = (n: number) => act(() => (game.save.speed = n))
 const togglePause = act(() => (ui.paused = !ui.paused))
 const toggleMute = act(() => {
@@ -86,6 +87,19 @@ export function App() {
     setTab(null)
     refresh()
   }
+  /** Casts at once, or waits for a target. A second press on the same spell cancels. */
+  const castSpell = (id: SpellId) => {
+    const again = ui.view.casting === id
+    close()
+    if (again || ui.paused || !sim.canCast(game, id)) return
+    if (SPELLS[id].aim) ui.view.casting = id
+    else sim.cast(game, id)
+    refresh()
+  }
+  const release = (at: [number, number]) => {
+    sim.cast(game, view.casting!, ...at)
+    close()
+  }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
@@ -94,6 +108,7 @@ export function App() {
       else if (['1', '2', '3'].includes(e.key)) setSpeed(+e.key)()
       else if (e.key === 'p') togglePause()
       else if (e.key === 'm') toggleMute()
+      else if ('qwe'.includes(e.key)) castSpell(SPELL_IDS['qwe'.indexOf(e.key)])
       else if (e.key === 'Escape') close()
       else return
       e.preventDefault()
@@ -109,7 +124,7 @@ export function App() {
       else refresh()
     } else if (slot === null || view.selected === slot) close()
     else {
-      ui.view = { selected: slot, placing: null, hover: null }
+      ui.view = { ...noView(), selected: slot }
       setTab('build')
       refresh()
     }
@@ -151,20 +166,26 @@ export function App() {
           tabIndex={0}
           role="application"
           aria-label="Campo de batalla. Flechas para recorrer los solares, Enter para construir la torre elegida."
-          className={`absolute inset-0 size-full touch-none ${view.placing ? 'cursor-crosshair' : 'cursor-pointer'}`}
+          className={`absolute inset-0 size-full touch-none ${view.placing || view.casting ? 'cursor-crosshair' : 'cursor-pointer'}`}
           onPointerDown={(e) => {
             if (!e.isPrimary) return
             finger.current = { y: e.clientY, down: true, moved: false }
+            if (view.casting) view.aim = renderer.current!.toWorld(e.clientX, e.clientY)
             e.currentTarget.setPointerCapture(e.pointerId)
           }}
           onPointerUp={(e) => {
             if (!e.isPrimary) return
             finger.current.down = false
-            if (!finger.current.moved) onTap(e)
+            if (view.casting) release(renderer.current!.toWorld(e.clientX, e.clientY))
+            else if (!finger.current.moved) onTap(e)
           }}
           onPointerCancel={() => (finger.current.down = false)}
           onPointerMove={(e) => {
             const f = finger.current
+            if (view.casting) {
+              if (f.down || e.pointerType === 'mouse') view.aim = renderer.current!.toWorld(e.clientX, e.clientY)
+              return
+            }
             if (f.down && e.isPrimary && (f.moved || Math.abs(e.clientY - f.y) > 10)) {
               renderer.current!.drag(e.clientY - f.y)
               Object.assign(f, { y: e.clientY, moved: true })
@@ -180,7 +201,8 @@ export function App() {
               view.selected = slot
               if (!view.placing) setTab('build')
               refresh()
-            } else if (e.key === 'Enter' && view.selected !== null && view.placing) pickSlot(view.selected)
+            } else if (e.key === 'Enter' && view.casting) release([game.enemies[0]?.x ?? 0, game.enemies[0]?.y ?? 0])
+            else if (e.key === 'Enter' && view.selected !== null && view.placing) pickSlot(view.selected)
           }}
         />
 
@@ -223,7 +245,12 @@ export function App() {
               {buffs.map(([k, label]) => <span key={k} className="pill min-h-8 bg-gold text-base text-ember">{label} {Math.ceil(game.buffs[k])} s</span>)}
             </p>
           )}
-          {view.placing ? (
+          {view.casting ? (
+            <p className="pill pointer-events-auto animate-rise pr-1 text-base">
+              {SPELLS[view.casting].name}: toca {SPELLS[view.casting].aim}
+              <button aria-label="Cancelar" className="grid size-10 place-items-center" onClick={close}><Icon name="close" className="size-4" /></button>
+            </p>
+          ) : view.placing ? (
             <p className="pill pointer-events-auto animate-rise pr-1 text-base">
               Toca un solar para {TOWERS[view.placing].name}
               <button aria-label="Cancelar" className="grid size-10 place-items-center" onClick={close}><Icon name="close" className="size-4" /></button>
@@ -238,9 +265,10 @@ export function App() {
         </div>
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col">
-          <div ref={tools} className={`flex items-end gap-2 p-2 *:pointer-events-auto tall:pb-8.5 wide:pl-24 ${open ? 'invisible *:pointer-events-none! wide:visible' : ''}`}>
+          <div ref={tools} className={`relative flex items-end gap-2 p-2 *:pointer-events-auto tall:pb-8.5 wide:pl-24 ${open ? 'invisible *:pointer-events-none! wide:visible' : ''}`}>
             <Scouts />
             <span className="flex-1" />
+            <Spells onCast={castSpell} />
             <DeckButton onClick={() => {
               clearView()
               setTab(tab === 'deck' ? null : 'deck')

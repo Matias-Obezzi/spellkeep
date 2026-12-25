@@ -247,6 +247,9 @@
     "first_card": [
       { "id": "d_ca_1", "speaker": "alchemist_bram", "emotion": "euphoric", "text": "¿Cartas en plena guerra? Me gusta. Pero cuida el orden: primero suma, después multiplica.", "audioUrl": "/audio/vo/d_ca_1.mp3" }
     ],
+    "first_spell": [
+      { "id": "d_sp_1", "speaker": "alchemist_bram", "emotion": "euphoric", "text": "Encontré una runa en el foso. La toqué y cayó una roca del cielo. Te toca a ti.", "audioUrl": "/audio/vo/d_sp_1.mp3" }
+    ],
     "first_relic": [
       { "id": "d_re_1", "speaker": "chronicler_tomas", "emotion": "euphoric", "text": "Una reliquia. El inventario real decía que eran un mito. Voy a corregir el inventario.", "audioUrl": "/audio/vo/d_re_1.mp3" }
     ],

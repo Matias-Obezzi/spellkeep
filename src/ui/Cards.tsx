@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { enemyIcon, towerIcon } from '../game/art.ts'
 import { CARDS, CARD_IDS, FORMATIONS, FULL_ROW, RARITY, activeCards, cardUnlocked, deckSize, type CardId, type Rarity } from '../game/cards.ts'
-import { FUSE_LEVEL, FUSION_IDS, TOWERS, type TowerId } from '../game/content.ts'
+import { FUSE_LEVEL, FUSION_IDS, SPELLS, SPELL_IDS, TOWERS, type TowerId } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
 import { act, closeCards, game, openCards } from '../game/loop.ts'
 import * as sim from '../game/sim.ts'
 import { Dialogue } from './Dialogue.tsx'
 import { Cost, Icon, type IconName } from './Icon.tsx'
 import { Modal } from './Modals.tsx'
+import { SPELL_LOOK } from './Spells.tsx'
 
 const TINT: Record<Rarity, string> = {
   common: 'from-[#5aa2ff] to-[#3044c8]',
@@ -163,6 +164,24 @@ export function DeckPanel() {
         <p className="mt-3 text-soft">Cada 5 oleadas eliges una carta. Cambian las reglas de tus torres hasta que asciendas.</p>
       )}
       <p className="mt-3 text-soft">Las cartas juegan de izquierda a derecha sobre la fuerza de cada torre. Conviene poner primero las que suman y después las que multiplican.</p>
+
+      <Title>Hechizos</Title>
+      <ul className="grid gap-2">
+        {SPELL_IDS.map((x) => {
+          const open = sim.spellOpen(s, x)
+          return (
+            <li key={x} className="flex items-center gap-3 leading-tight">
+              <span className={`grid size-12 shrink-0 place-items-center rounded-full bg-linear-160 text-white ${open ? SPELL_LOOK[x].tint : 'from-card to-line'}`}>
+                <Icon name={open ? SPELL_LOOK[x].icon : 'lock'} className={open ? 'size-7' : 'size-5 text-soft'} />
+              </span>
+              <span>
+                <span className="block font-extrabold">{SPELLS[x].name}</span>
+                <span className="text-sm text-soft">{open ? `${SPELLS[x].desc(sim.spellPower(s))}. Recarga: ${Math.round(sim.spellCooldown(s, x))} s` : `Llega a la oleada ${SPELLS[x].unlockWave}`}</span>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
 
       <Title>Formaciones</Title>
       <p className="mb-2 text-soft">Cada fila de torres puntúa como una mano. Con la fila completa suma {FULL_ROW} más.</p>

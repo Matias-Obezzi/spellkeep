@@ -12,8 +12,9 @@ const MAX_FRAME = 0.1
 const MAX_STEP = 1 / 30
 const OFFLINE_MIN = 60
 
+export const noView = (): View => ({ selected: null, placing: null, hover: null, casting: null, aim: null })
 export const ui = {
-  view: { selected: null, placing: null, hover: null } as View,
+  view: noView(),
   playing: false,
   paused: false,
   /** Choosing a card: the battle waits. */
@@ -55,7 +56,7 @@ export function persist() {
 export function replaceSave(save: Save) {
   stopVoice()
   Object.assign(game, createGame(save))
-  ui.view = { selected: null, placing: null, hover: null }
+  ui.view = noView()
   Object.assign(ui, { offline: null, picking: false, putOff: 0 })
   setAudioPrefs(save.audioPrefs)
   persist()
@@ -125,7 +126,8 @@ export function startLoop(renderer: Renderer): () => void {
       ui.putOff = Math.min(ui.putOff, pending)
       if (pending > ui.putOff && !ui.picking && !game.save.auto.wave && !game.decision && !game.ending && !ui.offline) openCards()
       if (!ui.paused && !ui.offline && !ui.picking) {
-        const total = dt * game.save.speed
+        // Aiming a spell slows time down: at x3 nobody would hit anything.
+        const total = dt * (ui.view.casting ? 0.3 : game.save.speed)
         const n = Math.ceil(total / MAX_STEP)
         for (let i = 0; i < n; i++) step(game, total / n)
       }

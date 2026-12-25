@@ -8,7 +8,7 @@ import {
   type Attack, type Field, type Node,
 } from '../game/content.ts'
 import { fmt, fmtTime } from '../game/format.ts'
-import { act, game, replaceSave, ui } from '../game/loop.ts'
+import { act, game, noView, replaceSave, ui } from '../game/loop.ts'
 import * as sim from '../game/sim.ts'
 import { SKINS, SKIN_IDS } from '../game/skins.ts'
 import { exportSave, importSave, newSave, type Planned, type Tower } from '../game/state.ts'
@@ -572,7 +572,7 @@ export function PrestigePanel({ ask }: PanelProps) {
                 yes: 'Ascender',
                 onYes: () => {
                   sim.prestige(game)
-                  ui.view = { selected: null, placing: null, hover: null }
+                  ui.view = noView()
                 },
               })
             }
@@ -701,6 +701,7 @@ export function StatsPanel({ ask }: PanelProps) {
           ['Oro ganado', fmt(s.stats.goldEarned)],
           ['Oro por segundo', fmt(s.goldRate)],
           ['Tesoros recogidos', fmt(s.stats.goldenClicks)],
+          ['Hechizos lanzados', fmt(s.stats.spells)],
           ['Brechas', String(s.breaches)],
           ['Ascensiones', String(s.prestige)],
           ['Nueva Partida+', String(s.ngPlus)],

@@ -98,6 +98,12 @@ while (s.prestige < target && t < 3600 * 40) {
   cards()
   shop()
   if (!g.fighting) sim.callWave(g)
+  const lead = g.enemies[0]
+  if (lead) {
+    if (lead.type === 'boss' || g.enemies.length > 5) sim.cast(g, 'fury', lead.x, lead.y)
+    if (lead.dist > fieldOf(s).len * 0.5) sim.cast(g, 'frost')
+    sim.cast(g, 'meteor', lead.x, lead.y)
+  }
   if (s.runMaxWave > best) {
     best = s.runMaxWave
     bestAt = t

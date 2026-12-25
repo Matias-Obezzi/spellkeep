@@ -1,8 +1,8 @@
 import { EL_COLOR, TOWER_SCALE, drawEnemy, drawProjectile, drawScene, drawTower, glow, wear, type Scene } from './art.ts'
-import { FIELDS, H, SLOTS, W, actOf, fieldOf, pointAt, type Field, type TowerId } from './content.ts'
+import { FIELDS, H, METEOR_RADIUS, SLOTS, W, actOf, fieldOf, pointAt, type Field, type SpellId, type TowerId } from './content.ts'
 import { rowOf } from './cards.ts'
 import { fmt } from './format.ts'
-import { getMods, maxLives, towerAt, towerStats, type Game } from './sim.ts'
+import { getMods, maxLives, rowNear, towerAt, towerStats, type Game } from './sim.ts'
 
 interface Particle { x: number; y: number; vx: number; vy: number; g: number; r: number; life: number; max: number; color: string; lit: boolean }
 interface Float { x: number; y: number; vx: number; text: string; color: string; size: number; life: number; max: number; crit: boolean }
@@ -13,6 +13,9 @@ export interface View {
   selected: number | null
   placing: TowerId | null
   hover: number | null
+  /** Spell waiting for a target, and where the finger points. */
+  casting: SpellId | null
+  aim: [number, number] | null
 }
 /** CSS pixels the interface takes from each side. `cover*` is a panel that slides over the map. */
 export interface Layout { top: number; left: number; bottom: number; coverRight: number; coverBottom: number }
@@ -168,6 +171,23 @@ export class Renderer {
           this.bump(3 + f.power)
           break
         }
+        case 'cast':
+          if (f.id === 'frost') {
+            this.flash = 0.5
+            this.flashColor = '#bdeeff'
+            for (const e of g.enemies) {
+              this.burst(e.x, e.y, 8, '#d8f6ff', 120, 3, 0.7, true, 60)
+              this.rings.push({ x: e.x, y: e.y, r: 40, color: '#9fe6ff', life: 0.5, max: 0.5 })
+            }
+          } else if (f.id === 'fury')
+            for (const t of g.save.towers) {
+              if (rowOf(t.slot) !== f.row) continue
+              const [x, y] = SLOTS[t.slot]
+              this.burst(x, y, 14, '#ff8a3c', 190, 4, 0.7, true, -60)
+              this.rings.push({ x, y, r: 60, color: '#ff8a3c', life: 0.5, max: 0.5 })
+            }
+          this.bump(4)
+          break
         case 'fuse': {
           const [from, to] = [SLOTS[f.from], SLOTS[f.slot]]
           this.rays.push({ pts: [from, to], color: '#e07bff', life: 0.45, jag: true })
@@ -254,6 +274,8 @@ export class Renderer {
 
     this.drawSelection(g, view, m)
     this.drawFormations(s, m, false)
+    if (g.fury.left > 0) this.band(s, g.fury.row, '#ff6a2b', 0.6 + 0.2 * Math.sin(t * 14))
+    if (view.casting && view.aim) this.drawAim(s, view.casting, view.aim)
 
     // Painter's order by foot position, so towers and enemies overlap correctly.
     const things: { y: number; draw: () => void }[] = []
@@ -379,25 +401,42 @@ export class Renderer {
 
   /** A lit band under every row that scores; in a second pass, over the towers, its multiplier. */
   private drawFormations(s: Game['save'], m: ReturnType<typeof getMods>, labels: boolean) {
-    const c = this.ctx
     for (const [row, f] of m.rows.entries()) {
       if (!f.name) continue
-      const xs = s.towers.filter((x) => rowOf(x.slot) === row).map((x) => SLOTS[x.slot][0])
-      const [a, b] = [Math.min(...xs), Math.max(...xs)]
-      const y = SLOTS.find((_, i) => rowOf(i) === row)![1]
-      if (labels) {
-        this.text(`${f.name} ×${+f.power.toFixed(2)}`, (a + b) / 2, y + 30, '#ffe58a', 10)
-        continue
-      }
-      c.strokeStyle = '#ffd23f'
-      c.globalAlpha = 0.32 + 0.06 * Math.sin(this.t * 3 + row)
-      c.lineWidth = 30
-      c.beginPath()
-      c.moveTo(a - 8, y + 4)
-      c.lineTo(b + 8, y + 4)
-      c.stroke()
-      c.globalAlpha = 1
+      const [a, b, y] = this.span(s, row)
+      if (labels) this.text(`${f.name} ×${+f.power.toFixed(2)}`, (a + b) / 2, y + 30, '#ffe58a', 10)
+      else this.band(s, row, '#ffd23f', 0.32 + 0.06 * Math.sin(this.t * 3 + row))
     }
+  }
+  /** First and last x, and y, of the towers in a row. */
+  private span(s: Game['save'], row: number) {
+    const spots = s.towers.filter((x) => rowOf(x.slot) === row).map((x) => SLOTS[x.slot])
+    const xs = spots.map((p) => p[0])
+    return [Math.min(...xs), Math.max(...xs), spots[0]?.[1] ?? 0]
+  }
+  private band(s: Game['save'], row: number, color: string, alpha: number) {
+    const c = this.ctx
+    const [a, b, y] = this.span(s, row)
+    if (a > b) return
+    c.strokeStyle = color
+    c.globalAlpha = alpha
+    c.lineWidth = 30
+    c.beginPath()
+    c.moveTo(a - 8, y + 4)
+    c.lineTo(b + 8, y + 4)
+    c.stroke()
+    c.globalAlpha = 1
+  }
+  private drawAim(s: Game['save'], id: SpellId, [x, y]: [number, number]) {
+    if (id === 'fury') return this.band(s, rowNear(s, x, y), '#ff8a3c', 0.75)
+    const c = this.ctx
+    c.fillStyle = '#ff5a2a40'
+    c.strokeStyle = '#ffb13c'
+    c.lineWidth = 3
+    c.beginPath()
+    c.arc(x, y, METEOR_RADIUS, 0, TAU)
+    c.fill()
+    c.stroke()
   }
 
   private drawSelection(g: Game, view: View, m: ReturnType<typeof getMods>) {

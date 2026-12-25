@@ -722,7 +722,11 @@ export function drawEnemy(c: Ctx, e: Enemy, t: number, facing: number) {
   }
   if (e.flash > 0) disc(c, '#ffffff66', 0, -r * 0.3, r * 1.05)
   c.restore()
-  if (e.slowT > 0) disc(c, '#8fd8ff44', e.x, e.y - r * 0.2, r * 1.15)
+  if (e.frozen > 0) {
+    disc(c, '#d8f6ff99', e.x, e.y - r * 0.3, r * 1.25)
+    poly(c, '#ffffffcc', e.x - r * 0.9, e.y + r * 0.6, e.x - r * 0.6, e.y - r * 1.2, e.x - r * 0.25, e.y + r * 0.7)
+    poly(c, '#ffffffaa', e.x + r * 0.1, e.y + r * 0.7, e.x + r * 0.55, e.y - r * 0.9, e.x + r * 0.95, e.y + r * 0.6)
+  } else if (e.slowT > 0) disc(c, '#8fd8ff44', e.x, e.y - r * 0.2, r * 1.15)
   if (e.burnT > 0) glow(c, '#ff7a2a', e.x, e.y - r * 0.4, r * 1.5, 0.6 + 0.25 * Math.sin(t * 20 + e.lane))
   if (e.hp < e.maxHp) {
     const w = e.type === 'boss' ? 64 : r * 2.2

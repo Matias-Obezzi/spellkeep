@@ -343,6 +343,30 @@ test('every rebirth unlocks a skin, and locked ones cannot be worn', () => {
   for (const { towers, land } of Object.values(SKINS)) for (const c of [towers ?? {}, land ?? {}].flatMap((x) => Object.values(x).flat() as string[])) assert.match(c, /^#[0-9a-f]{6}$/)
 })
 
+test('spells hit what they should, recharge, and stay locked until their wave', () => {
+  const g = game()
+  const s = g.save
+  sim.build(g, 4, 'archer')
+  sim.spawn(g, 'aegis', 1, 1, 700)
+  sim.spawn(g, 'stalker', 1, 1, 2000)
+  const [near, far] = g.enemies
+  assert.equal(sim.cast(g, 'meteor', near.x, near.y), false, 'locked')
+  s.maxWaveEver = 40
+  assert.ok(sim.cast(g, 'frost'))
+  const at = far.dist
+  for (let i = 0; i < 40; i++) sim.step(g, 0.05)
+  assert.equal(far.dist, at, 'frozen enemies neither walk nor jump')
+  const hp = far.hp
+  assert.ok(sim.cast(g, 'meteor', near.x, near.y))
+  assert.equal(sim.cast(g, 'meteor', near.x, near.y), false, 'recharging')
+  for (let i = 0; i < 12; i++) sim.step(g, 0.05)
+  assert.ok(near.hp < near.maxHp * 0.71 && near.shield === 0 && far.hp === hp)
+  const rate = () => sim.towerStats(s.towers[0], sim.getMods(g)).rate
+  const before = rate()
+  assert.ok(sim.cast(g, 'fury', 300, 200))
+  assert.ok(Math.abs(rate() / before - 2) < 1e-9)
+})
+
 test('offline progress is capped and scaled', () => {
   const s = newSave()
   s.goldRate = 10

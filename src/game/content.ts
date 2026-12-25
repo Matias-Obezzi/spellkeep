@@ -326,7 +326,7 @@ export const GUILD: Node<GuildId>[] = [
 ]
 
 export type AstralId = 'might' | 'haste' | 'fortune' | 'legacy' | 'gleaner' | 'architect' | 'dream' | 'echo' | 'catalyst'
-  | 'edge' | 'hunter' | 'geometry' | 'stars' | 'blueprint' | 'steward' | 'foundations' | 'alloy' | 'vanguard' | 'bulwark' | 'deck' | 'estate'
+  | 'edge' | 'hunter' | 'geometry' | 'stars' | 'blueprint' | 'steward' | 'foundations' | 'alloy' | 'vanguard' | 'bulwark' | 'deck' | 'estate' | 'runes' | 'channel'
 /** Paid in Astral Fragments, permanent. */
 export const ASTRAL: Node<AstralId>[] = [
   { id: 'might', name: 'Furia estelar', desc: '+40% de daño', mod: 'dmg', per: 0.4, cost: 1, growth: 1.45, max: 50 },
@@ -342,6 +342,8 @@ export const ASTRAL: Node<AstralId>[] = [
   { id: 'bulwark', name: 'Muralla eterna', desc: '+4 de muralla', mod: 'lives', per: 4, cost: 2, growth: 1.6, max: 10, needs: ['legacy', 1] },
   { id: 'deck', name: 'Baraja ancha', desc: '+1 espacio en el mazo, hasta 15', per: 1, cost: 12, growth: 1.5, max: 10, needs: ['legacy', 2] },
   { id: 'estate', name: 'Tierras nuevas', desc: 'Agranda la parcela: 6 solares más y un tramo extra de camino', per: 1, cost: 15, growth: 3, max: ESTATES, needs: ['legacy', 1] },
+  { id: 'runes', name: 'Runas mayores', desc: '+20% al efecto de los hechizos', per: 0.2, cost: 4, growth: 1.7, max: 5, needs: ['might', 1] },
+  { id: 'channel', name: 'Canalización', desc: '−8% de recarga de los hechizos', per: 0.08, cost: 4, growth: 1.7, max: 5, needs: ['runes', 1] },
   { id: 'edge', name: 'Filo estelar', desc: '+4% de crítico', mod: 'crit', per: 0.04, cost: 3, growth: 1.7, max: 10, needs: ['might', 2] },
   { id: 'hunter', name: 'Cazajefes', desc: '+35% de daño a jefes', mod: 'boss', per: 0.35, cost: 2, growth: 1.6, max: 15, needs: ['might', 1] },
   { id: 'geometry', name: 'Geometría sagrada', desc: '+10% al bono de las formaciones', per: 0.1, cost: 5, growth: 1.7, max: 10, needs: ['might', 3] },
@@ -351,6 +353,25 @@ export const ASTRAL: Node<AstralId>[] = [
   { id: 'stars', name: 'Lluvia de estrellas', desc: '+25% de meteoritos', per: 0.25, cost: 3, growth: 1.8, max: 5, needs: ['fortune', 1] },
   { id: 'echo', name: 'Eco del ciclo', desc: '+15% de fragmentos', mod: 'fragments', per: 0.15, cost: 5, growth: 1.8, max: 10, needs: ['fortune', 3] },
 ]
+
+export type SpellId = 'meteor' | 'frost' | 'fury'
+export interface SpellDef {
+  name: string
+  desc: (power: number) => string
+  unlockWave: number
+  cooldown: number
+  /** What the player points at; without it, it works at once on the whole map. */
+  aim?: string
+}
+export const METEOR_RADIUS = 85
+/** Fraction of max life; a boss takes a fifth of it. */
+export const METEOR_SHARE = 0.3
+export const SPELLS: Record<SpellId, SpellDef> = {
+  meteor: { name: 'Meteorito', desc: (p) => `Quita ${Math.round(100 * METEOR_SHARE * p)}% de vida donde cae, ${Math.round(20 * METEOR_SHARE * p)}% a los jefes. Rompe escudos`, unlockWave: 8, cooldown: 24, aim: 'dónde cae' },
+  frost: { name: 'Invierno', desc: (p) => `Congela a todos por ${+(2.5 * p).toFixed(1)} s. A los jefes los frena`, unlockWave: 16, cooldown: 45 },
+  fury: { name: 'Furia', desc: (p) => `Una fila dispara al doble por ${+(8 * p).toFixed(1)} s`, unlockWave: 24, cooldown: 34, aim: 'la fila' },
+}
+export const SPELL_IDS = Object.keys(SPELLS) as SpellId[]
 
 export type RelicId = 'horn' | 'hourglass' | 'coin' | 'lens' | 'fang' | 'stone' | 'ember' | 'map'
 /** Dropped by bosses; duplicates level them up. Permanent. */

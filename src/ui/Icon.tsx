@@ -1,6 +1,12 @@
 const star = (cx: number, cy: number, r: number) =>
   `M${cx} ${cy - r}q${r * 0.18} ${r * 0.82} ${r} ${r}q${-r * 0.82} ${r * 0.18} ${-r} ${r}q${-r * 0.18} ${-r * 0.82} ${-r} ${-r}q${r * 0.82} ${-r * 0.18} ${r} ${-r}z`
 
+const petals = Array.from({ length: 6 }, (_, i) => {
+  const [x, y] = [Math.cos((i * Math.PI) / 3 + Math.PI / 6), Math.sin((i * Math.PI) / 3 + Math.PI / 6)]
+  const at = (along: number, side = 0) => `${(12 + x * along - y * side).toFixed(2)} ${(12 + y * along + x * side).toFixed(2)}`
+  return `M${at(1.5)}L${at(5, 1.2)}L${at(6.5, 3.8)}L${at(8, 1.3)}L${at(11.5)}L${at(8, -1.3)}L${at(6.5, -3.8)}L${at(5, -1.2)}z`
+}).join('')
+
 /** Solid 24x24 glyphs. Holes use the even-odd rule. */
 const PATHS = {
   coin: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 5a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM12 7.5l3.5 4.5-3.5 4.5L8.5 12z',
@@ -31,6 +37,8 @@ const PATHS = {
   bomb: 'M10 7a8 8 0 1 1 0 16 8 8 0 0 1 0-16zM13.500 6l3-3c1.500-1.500 3.500-1 4.500.5l-1.800 1.200c-.5-.7-1-.7-1.500-.2l-2.200 3zM9 10a5.500 5.500 0 0 0-4 5h2.200A3 3 0 0 1 9 12.300z',
   cards: 'M9 2.500h10a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2zM14 6.500L11 11l3 4.500 3-4.500zM5.500 6v12.500a2.500 2.500 0 0 0 2.500 2.500h8a2 2 0 0 1-1.500 1H5.500a2.500 2.500 0 0 1-2.500-2.500V8a2 2 0 0 1 2.500-2z',
   crown: 'M2 6l5.500 4.500L12 3l4.500 7.500L22 6l-2 11H4zM4 18.500h16V21H4z',
+  meteor: 'M8.500 10a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM7 14a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM13 8.500L23 1l-6 11zM7.500 8L14.500 1l-3 7.500z',
+  snow: petals,
   check: 'M9.500 20L2 12.500l3.200-3.200 4.300 4.300L18.800 4.200 22 7.500z',
 } as const
 export type IconName = keyof typeof PATHS

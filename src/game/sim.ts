@@ -1,7 +1,7 @@
 import {
-  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, ENEMIES, FUSE_LEVEL, FUSION_IDS, GUILD, H, RELICS, SLOTS, TOWERS, W, enemyHp, fieldOf, fragmentsFor,
+  ASTRAL, AUTO_WAVE_AT, BRANCH_LEVEL, ENEMIES, FUSE_LEVEL, FUSION_IDS, GUILD, H, METEOR_RADIUS, METEOR_SHARE, RELICS, SLOTS, SPELLS, SPELL_IDS, TOWERS, W, enemyHp, fieldOf, fragmentsFor,
   nodeCost, pointAt, waveGold, waveGroups, type Attack, type AstralId, type Element, type EnemyId, type GuildId,
-  type ModKey, type TowerId,
+  type ModKey, type SpellId, type TowerId,
 } from './content.ts'
 import {
   CARD_EVERY, activeCards, deckSize, CARDS, drawOffer, formation, formations, playHand, rowOf, rowTypes, type CardId, type Formation, type Rule,
@@ -32,10 +32,14 @@ export interface Enemy {
   /** Seconds to the next jump. */
   blinkIn: number
   pushed: number
+  /** Seconds left of the frost spell. */
+  frozen: number
 }
 export interface Projectile {
   from: TowerId
   atk: Attack
+  /** A spell: takes this fraction of max life instead of the attack's damage. */
+  strike?: number
   target: Enemy | null
   x: number
   y: number
@@ -64,6 +68,7 @@ export type Fx =
   | { k: 'die'; x: number; y: number; color: string; boss: boolean; gold: number }
   | { k: 'text'; x: number; y: number; text: string; color: string }
   | { k: 'build' | 'blink'; x: number; y: number }
+  | { k: 'cast'; id: SpellId; row: number }
   | { k: 'fuse'; from: number; slot: number; name: string }
   | { k: 'combo'; row: number; name: string; power: number }
   | { k: 'leak' | 'breach' | 'wave' | 'bossWave' | 'golden' | 'prestige' }
@@ -81,6 +86,10 @@ export interface Game {
   cooldown: number[]
   aim: number[]
   buffs: Record<BuffId, number>
+  /** Seconds until each spell is ready. */
+  spellIn: Record<SpellId, number>
+  /** The row under the fury spell. */
+  fury: { row: number; left: number }
   golden: Golden[]
   goldenIn: number
   autoIn: number
@@ -102,6 +111,7 @@ export function createGame(save: Save = newSave(), rng: () => number = Math.rand
   const g: Game = {
     save, enemies: [], shots: [], queue: [], goldPerHp: 0, clock: 0, fighting: false, timer: WAVE_PAUSE,
     cooldown: SLOTS.map(() => 0), aim: SLOTS.map(() => 0), buffs: { dmg: 0, gold: 0, haste: 0 }, golden: [],
+    spellIn: { meteor: 0, frost: 0, fury: 0 }, fury: { row: -1, left: 0 },
     goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, toasts: [], rng,
   }
   checkDecisions(g)
@@ -120,7 +130,7 @@ export type Mods = Record<ModKey, number> & {
 }
 const MULT_KEYS: ModKey[] = ['dmg', 'rate', 'range', 'gold', 'boss', 'fragments', 'status']
 
-export function getMods(g: Pick<Game, 'save' | 'buffs'>): Mods {
+export function getMods(g: Pick<Game, 'save' | 'buffs'> & Partial<Pick<Game, 'fury'>>): Mods {
   const s = g.save
   const geometry = 1 + astral(s, 'geometry')
   const m: Mods = {
@@ -151,6 +161,7 @@ export function getMods(g: Pick<Game, 'save' | 'buffs'>): Mods {
     const { rally } = baseAttack(t)
     if (rally) m.rally[rowOf(t.slot)] = Math.max(m.rally[rowOf(t.slot)] ?? 0, rally)
   }
+  if (g.fury && g.fury.left > 0) m.rally[g.fury.row] = 2 * (1 + (m.rally[g.fury.row] ?? 0)) - 1
   return m
 }
 /** Total an astral upgrade gives, for those that don't act through a modifier. */
@@ -485,6 +496,46 @@ export function conclude(g: Game, endingId: string) {
   return true
 }
 
+// --- Spells ---
+export const spellPower = (s: Save) => 1 + astral(s, 'runes')
+export const spellOpen = (s: Save, id: SpellId) => unlockedWave(s) >= SPELLS[id].unlockWave
+export const spellCooldown = (s: Save, id: SpellId) => SPELLS[id].cooldown * (1 - astral(s, 'channel'))
+export const canCast = (g: Game, id: SpellId) => spellOpen(g.save, id) && !g.spellIn[id] && g.enemies.length > 0 && !g.decision && !g.ending
+/** Row of the tower closest to a point, or -1 without towers. */
+export function rowNear(s: Save, x: number, y: number) {
+  const far = (t: Tower) => Math.hypot(SLOTS[t.slot][0] - x, SLOTS[t.slot][1] - y)
+  return s.towers.length ? rowOf(s.towers.reduce((a, b) => (far(b) < far(a) ? b : a)).slot) : -1
+}
+export function cast(g: Game, id: SpellId, x = 0, y = 0) {
+  const row = id === 'fury' ? rowNear(g.save, x, y) : -1
+  if (!canCast(g, id) || (id === 'fury' && row < 0)) return false
+  const power = spellPower(g.save)
+  if (id === 'meteor')
+    g.shots.push({
+      from: 'meteor', atk: { ...TOWERS.meteor.attack, splash: METEOR_RADIUS }, strike: METEOR_SHARE * power, target: null,
+      x, y, sx: x, sy: y, tx: x, ty: y, t: 0, dur: 0.45,
+    })
+  else if (id === 'fury') g.fury = { row, left: 8 * power }
+  else
+    for (const e of g.enemies) {
+      e.frozen = 2.5 * power
+      // Counts as chilled, so bolts punish it.
+      e.slowT = Math.max(e.slowT, e.frozen)
+    }
+  g.spellIn[id] = spellCooldown(g.save, id)
+  g.save.stats.spells++
+  emit(g, { k: 'cast', id, row })
+  return true
+}
+function strike(g: Game, e: Enemy, share: number, m: Mods) {
+  const dmg = e.maxHp * share * (e.type === 'boss' ? 0.2 : 1)
+  e.shield = 0
+  e.hp -= dmg
+  e.flash = 0.1
+  emit(g, { k: 'hit', x: e.x, y: e.y - 12, dmg, crit: true, el: 'fire' })
+  if (e.hp <= 0) kill(g, e, m)
+}
+
 // --- Run lifecycle ---
 function clearField(g: Game) {
   g.enemies = []
@@ -565,6 +616,8 @@ export function startWave(g: Game) {
   if (s.wave === 35) say(g, 'act_3')
   if (s.wave > s.maxWaveEver)
     for (const { type } of groups) if (ENEMIES[type].fromWave === s.wave && ENEMIES[type].note) toast(g, `${ENEMIES[type].name}: ${ENEMIES[type].note}`)
+  for (const id of SPELL_IDS) if (s.wave > s.maxWaveEver && SPELLS[id].unlockWave === s.wave) toast(g, `Hechizo nuevo: ${SPELLS[id].name}. ${SPELLS[id].desc(spellPower(s))}`)
+  if (spellOpen(s, 'meteor')) say(g, 'first_spell')
 }
 export const canCallWave = (g: Game) =>
   !g.decision && !g.queue.length && !g.enemies.some((e) => e.type === 'boss') && g.enemies.length < 60 && g.save.towers.length > 0
@@ -670,7 +723,7 @@ export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist =
   const [x, y] = pointAt(fieldOf(g.save), dist)
   g.enemies.push({
     type, wave, hp, maxHp: hp, armor: def.armor, gold, dist, lane: type === 'boss' ? 0 : (g.rng() - 0.5) * 18, x, y,
-    slow: 0, slowT: 0, bleed: 0, bleedT: 0, burn: 0, burnT: 0, flash: 0, shield: def.shield ?? 0, blinkIn: def.blink ?? 0, pushed: 0,
+    slow: 0, slowT: 0, bleed: 0, bleedT: 0, burn: 0, burnT: 0, flash: 0, shield: def.shield ?? 0, blinkIn: def.blink ?? 0, pushed: 0, frozen: 0,
   })
 }
 function kill(g: Game, e: Enemy, m: Mods) {
@@ -737,7 +790,7 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false) {
   if (a.push) e.dist = Math.max(0, e.dist - (a.push * (e.type === 'boss' ? 0.2 : 1)) / (1 + e.pushed++ * 0.6))
   if (a.slow) {
     e.slow = Math.max(e.slowT > 0 ? e.slow : 0, a.slow * (e.type === 'boss' ? 0.5 : 1))
-    e.slowT = 1.5
+    e.slowT = Math.max(e.slowT, 1.5)
   }
   if (a.bleed) {
     e.bleed = Math.max(e.bleedT > 0 ? e.bleed : 0, (a.dmg * a.bleed * m.status) / STATUS_TIME)
@@ -752,7 +805,7 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false) {
 }
 const inRange = (e: Enemy, x: number, y: number, r: number) => e.hp > 0 && e.dist > 0 && (e.x - x) ** 2 + (e.y - y) ** 2 <= r * r
 const enemySpeed = (e: Enemy) =>
-  SPEED * ENEMIES[e.type].speed * (e.slowT > 0 ? 1 - e.slow : 1) * (e.type === 'boss' && e.hp < e.maxHp * 0.3 ? 1.5 : 1)
+  SPEED * ENEMIES[e.type].speed * (e.frozen > 0 ? (e.type === 'boss' ? 0.3 : 0) : e.slowT > 0 ? 1 - e.slow : 1) * (e.type === 'boss' && e.hp < e.maxHp * 0.3 ? 1.5 : 1)
 
 /** `enemies` is sorted by progress, so the first in range is the most advanced. Returns false if nothing to shoot. */
 function fire(g: Game, t: Tower, a: Attack, m: Mods) {
@@ -824,6 +877,8 @@ export function step(g: Game, dt: number) {
   g.clock += dt
   s.stats.playTime += dt
   for (const k of Object.keys(g.buffs) as BuffId[]) g.buffs[k] = Math.max(0, g.buffs[k] - dt)
+  for (const id of SPELL_IDS) g.spellIn[id] = Math.max(0, g.spellIn[id] - dt)
+  g.fury.left -= dt
 
   while (g.queue.length && g.queue[0].at <= g.clock) {
     const { type } = g.queue.shift()!
@@ -833,12 +888,14 @@ export function step(g: Game, dt: number) {
   for (const e of g.enemies) {
     e.dist += enemySpeed(e) * dt
     const def = ENEMIES[e.type]
-    if (def.blink && e.dist > 40 && (e.blinkIn -= dt) <= 0) {
+    const awake = !(e.frozen > 0)
+    e.frozen -= dt
+    if (awake && def.blink && e.dist > 40 && (e.blinkIn -= dt) <= 0) {
       e.blinkIn = def.blink
       emit(g, { k: 'blink', x: e.x, y: e.y })
       e.dist += 70
     }
-    if (def.heal) for (const n of g.enemies) if (n !== e && inRange(n, e.x, e.y, 75)) n.hp = Math.min(n.maxHp, n.hp + n.maxHp * def.heal * dt)
+    if (awake && def.heal) for (const n of g.enemies) if (n !== e && inRange(n, e.x, e.y, 75)) n.hp = Math.min(n.maxHp, n.hp + n.maxHp * def.heal * dt)
     const [x, y] = pointAt(field, e.dist)
     e.x = x + e.lane
     e.y = y + e.lane
@@ -878,7 +935,7 @@ export function step(g: Game, dt: number) {
     if (k < 1) return true
     if (p.atk.splash) {
       emit(g, { k: 'boom', x: p.tx, y: p.ty, r: p.atk.splash, el: p.atk.element })
-      for (const e of g.enemies) if (inRange(e, p.tx, p.ty, p.atk.splash)) hit(g, e, p.atk, m)
+      for (const e of g.enemies) if (inRange(e, p.tx, p.ty, p.atk.splash)) p.strike ? strike(g, e, p.strike, m) : hit(g, e, p.atk, m)
     } else if (p.target) hit(g, p.target, p.atk, m)
     return false
   })
