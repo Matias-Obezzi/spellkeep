@@ -6,6 +6,7 @@ import { endingReady, narrative } from '../src/data/narrative.ts'
 import { CARDS, CARD_IDS, EVOLVED, activeCards, deckSize, drawOffer, formation, rowOf, type CardId } from '../src/game/cards.ts'
 import { ENEMIES, FIELDS, FUSION_IDS, bossName, HERO_IDS, MAP_IDS, MASTERY_DMG, MASTERY_MAX, RELICS, SLOTS, masteryLevel, masteryXp, pointAt, TOWERS, TOWER_IDS, fieldOf, waveGroups } from '../src/game/content.ts'
 import { DAILY_START, dailyPrize, newDaily } from '../src/game/daily.ts'
+import { SORTIE, newSortie, sortiePrize } from '../src/game/sortie.ts'
 import { payment } from '../src/game/crown.ts'
 import type { EdictId } from '../src/game/edict.ts'
 import { EVENT_IDS } from '../src/game/events.ts'
@@ -396,6 +397,43 @@ test('the Crown lends, collects every three waves, and takes the best card from 
   assert.deepEqual([s.debt, s.cards.deck], [null, ['drum']])
   assert.ok(!sim.borrow(g, 'gold'), 'no credit left')
   assert.equal(parseSave(JSON.parse(JSON.stringify(s))).run.barred, true)
+})
+
+test('a sortie lasts five minutes, waves follow each other, and taps hit', () => {
+  const g = sim.createGame(newSortie(newSave(), seeded()), seeded())
+  const s = g.save
+  run(g, 5)
+  assert.equal(s.sortie!.left, SORTIE.seconds, 'the clock waits for the first tower')
+  s.gold = 1e6
+  for (const slot of fieldOf(s).slots.slice(0, 6)) sim.build(g, slot, 'archer')
+  assert.equal(sim.topSpeed(s), 1)
+  run(g, 1)
+  assert.ok(g.fighting)
+  // The next one comes with some of the last still walking.
+  const wave = s.wave
+  g.queue.length = 0
+  g.enemies = []
+  for (let i = 0; i < SORTIE.refill; i++) sim.spawn(g, 'brute', wave, 0, 50)
+  sim.step(g, 0.01)
+  sim.step(g, 0.01)
+  assert.ok(s.wave === wave + 1 && g.fighting && g.enemies.length >= SORTIE.refill)
+  g.enemies = []
+  sim.spawn(g, 'raider', wave, 0, 300)
+  const e = g.enemies[0]
+  g.spellIn.meteor = 10
+  assert.ok(!sim.poke(g, e.x + 200, e.y, 40))
+  for (let i = 0; i < Math.ceil(1 / SORTIE.tap); i++) assert.ok(sim.poke(g, e.x + 5, e.y, 40))
+  assert.ok(e.hp <= 0 && s.sortie!.taps === 1 && g.spellIn.meteor === 10 - SORTIE.recharge)
+  const saved = parseSave(JSON.parse(JSON.stringify(s)))
+  assert.deepEqual([saved.sortie, saved.daily], [s.sortie, s.daily])
+  s.sortie!.left = 0.01
+  sim.step(g, 0.02)
+  assert.ok(g.over && s.lives > 0)
+  assert.ok(sortiePrize(0, false) > 0 && sortiePrize(10, true) > sortiePrize(10, false))
+  // Nobody taps in the career.
+  const career = game()
+  sim.spawn(career, 'raider', 1, 0, 300)
+  assert.ok(!sim.poke(career, career.enemies[0].x, career.enemies[0].y, 40))
 })
 
 test('cards that act outside the tower numbers', () => {

@@ -13,6 +13,7 @@ import { AMMO_IDS, BASE_IDS, CORE_IDS, FREE, PIECE_IDS, type Forge, type PieceId
 import { TOWN, type TownId } from './town.ts'
 import { EDICT_IDS, type EdictId } from './edict.ts'
 import { CROWN, type Debt } from './crown.ts'
+import { SORTIE, isSortieSeed, type Sortie } from './sortie.ts'
 import { isMapSeed } from './daily.ts'
 import { MAX_SKETCHES, parseSketch } from './sketch.ts'
 import { parseRaid, type Raid } from './raid.ts'
@@ -144,6 +145,9 @@ export interface Save {
   master: MasterId | null
   /** Armor the horde wears against one element, from a wave on. */
   scales: { element: Element; at: number } | null
+  /** Five minutes by the clock, and how the career did in them. */
+  sortie: Sortie | null
+  sorties: { best: number; done: number }
   /** The rule of the next boss, and the wave it comes on; and the last one there was. */
   edict: { id: EdictId; at: number } | null
   lastEdict: EdictId | null
@@ -243,6 +247,8 @@ export const newSave = (): Save => ({
   lastEvent: null,
   omen: null,
   scales: null,
+  sortie: null,
+  sorties: { best: 0, done: 0 },
   edict: null,
   lastEdict: null,
   debt: null,
@@ -375,11 +381,13 @@ export function parseSave(data: unknown): Save {
   const options = narrative.decisions.flatMap((q) => q.options)
   return {
     version: SAVE_VERSION,
-    daily: isDate(s.daily) || isWeek(s.daily) || isTripSeed(s.daily) || isRelaySeed(s.daily) || sketch ? (s.daily as string) : null,
+    daily: isDate(s.daily) || isWeek(s.daily) || isTripSeed(s.daily) || isRelaySeed(s.daily) || isSortieSeed(s.daily) || sketch ? (s.daily as string) : null,
     trip: isTripSeed(s.daily) ? parseTrip(s.daily, int(trip.level, 1, 1, MAX_LEVEL), list(trip.path).map((x) => int(x, -1, -1)), int(trip.left, 0), int(trip.bought, 0, 0, 99)) : null,
     trips: { level: int(trips.level, 1, 1, MAX_LEVEL), wins: int(trips.wins, 0), open: trips.open === true },
     sieges: { week: isWeek(sieges.week) ? sieges.week : '', used: int(sieges.used, 0, 0, 3), best: int(sieges.best, 0, 0, 9999), open: sieges.open === true },
     dailies: { date: isDate(dailies.date) ? dailies.date : '', best: int(dailies.best, 0, 0, 4000), days: int(dailies.days, 0) },
+    sortie: isSortieSeed(s.daily) ? { left: num(obj(s.sortie).left, SORTIE.seconds, 0, SORTIE.seconds), taps: int(obj(s.sortie).taps, 0) } : null,
+    sorties: { best: int(obj(s.sorties).best, 0, 0, 4000), done: int(obj(s.sorties).done, 0) },
     rival: typeof s.rival === 'number' ? int(s.rival, 0) : null,
     duel: duel && duelCode(duel),
     raid: null,

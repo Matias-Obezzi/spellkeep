@@ -1,10 +1,11 @@
-// Headless greedy player: prints the pace of a career. Usage: npm run balance [prestiges] [map], or: npm run balance daily [date], or: npm run balance siege [week], or: npm run balance seal [breaks], or: npm run balance trip [level], or: npm run balance relay, or: npm run balance sketch <map code>.
+// Headless greedy player: prints the pace of a career. Usage: npm run balance [prestiges] [map], or: npm run balance daily [date], or: npm run balance siege [week], or: npm run balance seal [breaks], or: npm run balance trip [level], or: npm run balance relay, or: npm run balance sortie, or: npm run balance sketch <map code>.
 // SEED=n changes the luck.
 import { CARDS, deckSize, rowOf, type CardId, type HandId } from '../src/game/cards.ts'
 import { ASTRAL, GUILD, SEAL, MAP_IDS, SHOP_IDS, SLOTS, TOWERS, fieldOf, nodeCost, seals, MASTERS, MASTER_IDS, withWall, type TowerId } from '../src/game/content.ts'
 import { newDaily, newDrawn } from '../src/game/daily.ts'
 import { newTrip, stopOf, tripMap, tripPrize, waysOn, type StopId } from '../src/game/trip.ts'
 import { canPass, firstRelay, newRelay, relayCode } from '../src/game/relay.ts'
+import { newSortie, wavesOut } from '../src/game/sortie.ts'
 import { newSiege, siegePrize } from '../src/game/siege.ts'
 import { narrative } from '../src/data/narrative.ts'
 import * as sim from '../src/game/sim.ts'
@@ -17,11 +18,12 @@ const week = process.argv[2] === 'siege' ? (process.argv[3] ?? '2026-W52') : nul
 const trip = process.argv[2] === 'trip' ? `exp-${process.env.SEED ?? 7}` : null
 const relay = process.argv[2] === 'relay'
 const sketch = process.argv[2] === 'sketch' ? process.argv[3] : null
-let g = sim.createGame(sketch ? newDrawn(sketch, newSave()) : relay ? newRelay(firstRelay(rng), newSave()) : trip ? newTrip(trip, Number(process.argv[3] ?? 1), newSave()) : week ? newSiege(week, newSave()) : daily ? newDaily(daily, newSave()) : undefined, rng)
+const sortie = process.argv[2] === 'sortie'
+let g = sim.createGame(sortie ? newSortie(newSave(), rng) : sketch ? newDrawn(sketch, newSave()) : relay ? newRelay(firstRelay(rng), newSave()) : trip ? newTrip(trip, Number(process.argv[3] ?? 1), newSave()) : week ? newSiege(week, newSave()) : daily ? newDaily(daily, newSave()) : undefined, rng)
 let s = g.save
 const breaks = process.argv[2] === 'seal' ? Number(process.argv[3] ?? 2) : 0
-const target = daily || week || trip || relay || sketch ? 1 : breaks ? Infinity : Number(process.argv[2] ?? 3)
-if (!daily && !week && !trip && !relay && !sketch) s.map = MAP_IDS.find((id) => id === process.argv[3]) ?? s.map
+const target = daily || week || trip || relay || sketch || sortie ? 1 : breaks ? Infinity : Number(process.argv[2] ?? 3)
+if (!daily && !week && !trip && !relay && !sketch && !sortie) s.map = MAP_IDS.find((id) => id === process.argv[3]) ?? s.map
 
 // MASTER=id starts as if just ascended with that master.
 const master = MASTER_IDS.find((id) => id === process.env.MASTER)
@@ -147,6 +149,8 @@ while (!g.over && s.prestige < target && (!breaks || s.breaks < breaks) && t < 3
     g = sim.createGame(newRelay(code, newSave()), rng)
     s = g.save
   }
+  // Three taps a second, like someone who means it. TAPS=0 keeps the hands off.
+  if (s.sortie && process.env.TAPS !== '0' && Math.floor(t * 3) !== Math.floor((t - 1 / 20) * 3) && g.enemies[0]) sim.poke(g, g.enemies[0].x, g.enemies[0].y, 1)
   if (t < next) continue
   next = t + 3 // a player shops every few seconds, not every frame
   cards()
@@ -159,7 +163,7 @@ while (!g.over && s.prestige < target && (!breaks || s.breaks < breaks) && t < 3
     if (lane !== undefined && sim.goTo(g, lane)) console.log(`piso ${s.trip.path.length} ${stopOf(s)} oleada ${s.wave} ${(t / 60).toFixed(1)}min vidas ${s.lives} oro ${Math.round(s.gold)}`)
   }
   if (s.event) sim.takeDeal(g, sim.deals(g).findIndex((d) => d.ok))
-  if (!g.fighting) sim.callWave(g)
+  if (!g.fighting && !s.sortie) sim.callWave(g)
   const titan = g.enemies.find((e) => e.parts)
   if (titan) g.focus = (['shield', 'legs', 'horn'] as const).find((p) => titan.parts![p] > 0) ?? null
   const lead = titan ?? g.enemies[0]
@@ -203,6 +207,7 @@ while (!g.over && s.prestige < target && (!breaks || s.breaks < breaks) && t < 3
   }
 }
 if (trip) console.log(`${trip} ${s.map} nivel ${s.trip!.level}: ${s.trip!.won ? 'GANADA' : 'perdida'} en el piso ${s.trip!.path.length}, vidas ${s.lives}, ${tripPrize(s.trip!)} fragmentos, ${(t / 60).toFixed(1)} min a x1, ${s.cards.deck.map((id) => CARDS[id].name).join(', ')}`)
+else if (s.sortie) console.log(`salida en ${s.map}: ${wavesOut(s)} oleadas, ${s.lives > 0 ? 'aguantó' : `cayó con ${Math.round(s.sortie.left)} s por delante`}, muralla ${s.lives}, ${s.sortie.taps} a mano de ${s.run.kills}`)
 else if (relay) console.log(`posta en ${s.map}: cayó en la oleada ${s.wave}, tramo ${s.relay!.legs.length + 1}, ${(t / 60).toFixed(1)} min a x1`)
 else if (sketch) console.log(`mapa ${sketch}: oleada ${s.runMaxWave} en ${(t / 60).toFixed(1)} min a x1, camino de ${Math.round(fieldOf(s).len)}, ${fieldOf(s).slots.length} solares`)
 else if (daily) console.log(`reto ${daily}, ${s.map}, ${s.challenge}: oleada ${s.runMaxWave} en ${(t / 60).toFixed(1)} min a x1`)

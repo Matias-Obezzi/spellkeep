@@ -14,6 +14,7 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Maestría.** Cada tipo de torre aprende con el uso y pega más fuerte para siempre, hasta 10 niveles.
 - **Reto del día.** Una partida aparte, con el mapa, la regla y las cartas iguales para todos, que cambia cada día. Tu carrera no influye. Termina cuando cae la muralla, paga fragmentos según tu mejor intento y se puede compartir.
 - **Expediciones.** Desde la oleada 15: partidas de 10 a 15 minutos en las que eliges el camino en un mapa de combates, élites, tiendas y encuentros hasta un jefe. Empiezas con dos cartas y armas un mazo distinto cada vez. Ganar abre la dificultad siguiente, que paga más fragmentos.
+- **Salida de 5 minutos.** Una partida corta por reloj: las oleadas llegan una detrás de otra y tú también peleas, tocando a los enemigos. La gente que salvas se queda en tu pueblo aunque caiga la muralla. Está en Menú, Batallas.
 - **Retos por enlace.** Al terminar una expedición o un reto del día puedes mandar un enlace con el mismo mapa, las mismas cartas y tu marca para superar. No hace falta cuenta. La marca viaja en el enlace, así que estos retos no dan premios.
 - **La posta.** Una partida entre varios, por enlace. Cada uno aguanta 10 oleadas y manda la partida como quedó: torres, mazo, oro, gremio y muralla. El siguiente sigue desde ahí. Termina cuando cae la muralla, y la postal muestra cuánto aportó cada uno. No necesita cuentas ni da premios. Está en Menú, Batallas.
 - **Invasiones.** Mandas un enlace con tu defensa y tu amigo dirige a la horda: en tres rondas elige a quién envía, en qué orden y por qué entrada, y usa tres poderes. La fuerza de la horda se mide contra esa defensa, así que cualquiera puede ganar o perder. También puedes invadir la tuya. Está en Menú, Batallas.
@@ -56,7 +57,7 @@ npm install
 npm run dev       # servidor local
 npm test          # motor, narrativa y guardado
 npm run build     # typecheck + build estático en dist/
-npm run balance   # un bot juega varias ascensiones e imprime el ritmo (acepta cantidad y mapa: npm run balance 2 gates; el reto del día: npm run balance daily 2026-12-25; el asedio: npm run balance siege 2026-W52; romper el Sello: npm run balance seal; una expedición y su dificultad: npm run balance trip 3; una posta entera: npm run balance relay; un mapa propio: npm run balance sketch y el código que va en su enlace; con SEED=n cambia la suerte y con PLAIN=1 juega sin engastes ni manuales)
+npm run balance   # un bot juega varias ascensiones e imprime el ritmo (acepta cantidad y mapa: npm run balance 2 gates; el reto del día: npm run balance daily 2026-12-25; el asedio: npm run balance siege 2026-W52; romper el Sello: npm run balance seal; una expedición y su dificultad: npm run balance trip 3; una posta entera: npm run balance relay; una salida, con o sin tocar: npm run balance sortie y TAPS=0; un mapa propio: npm run balance sketch y el código que va en su enlace; con SEED=n cambia la suerte y con PLAIN=1 juega sin engastes ni manuales)
 ```
 
 Usa Vite, React, TypeScript y Tailwind CSS. El motor (`src/game/sim.ts`) no depende del DOM ni de React: por eso los tests y el bot de balance corren en Node.
@@ -71,6 +72,7 @@ Usa Vite, React, TypeScript y Tailwind CSS. El motor (`src/game/sim.ts`) no depe
 | Piezas del Taller | `src/game/forge.ts` |
 | Reto del día | `src/game/daily.ts` |
 | Retos por enlace | `src/game/duel.ts` |
+| Salida de 5 minutos | `src/game/sortie.ts` |
 | La posta entre amigos | `src/game/relay.ts` |
 | Mapas dibujados por jugadores | `src/game/sketch.ts` |
 | Por qué cayó la muralla y su repetición | `src/game/fall.ts`, `src/game/replay.ts` |

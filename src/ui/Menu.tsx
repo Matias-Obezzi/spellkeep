@@ -20,6 +20,7 @@ import { Icon, type IconName } from './Icon.tsx'
 import { H3, type PanelProps } from './Panels.tsx'
 import { RaidCard } from './Raid.tsx'
 import { RelayCard } from './Relay.tsx'
+import { SortieCard } from './Sortie.tsx'
 import { TripCard } from './Trip.tsx'
 
 export type Page = 'missions' | 'battles' | 'heroes' | 'town' | 'forge' | 'auto' | 'beasts' | 'progress' | 'feats' | 'story' | 'skins' | 'guide' | 'crown'
@@ -88,6 +89,7 @@ export function BattlesPanel({ ask }: PanelProps) {
       <p className="mb-3 text-soft">Se juegan aparte. Tu partida te espera.</p>
       <div className="grid gap-2">
         <DuelCard />
+        {more && <SortieCard />}
         {more && <DailyCard />}
         {isOpen(s, 'trip') && <TripCard />}
         {isOpen(s, 'siege') && <SiegeCard />}

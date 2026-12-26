@@ -32,6 +32,7 @@ import { MenuPanel, BattlesPanel, menuNews, type Page } from './Menu.tsx'
 import { AGAINST, AutoPanel, BestiaryPanel, BuildPanel, FeatsPanel, GuildPanel, HeroPanel, MissionsPanel, PrestigePanel, ProgressPanel, SettingsPanel, SkinsPanel, StoryPanel, type PanelProps } from './Panels.tsx'
 import { Workshop } from './Forge.tsx'
 import { CrownPanel } from './Crown.tsx'
+import { SortieClock } from './Sortie.tsx'
 import { Town } from './Town.tsx'
 
 interface PanelDef { title: string; Panel: (p: PanelProps) => ReactNode; /** Reached from the menu, and goes back to it. */ inMenu?: true }
@@ -121,7 +122,7 @@ export function App() {
     refresh()
   }
   const leave = () => setAsk({
-    title: '¿Volver a tu partida?', body: s.raid ? 'La invasión no se guarda. Puedes empezarla de nuevo desde Menú, Batallas.' : s.sketch ? 'La partida en este mapa queda guardada como está. La sigues desde Menú, Batallas.' : s.relay ? 'La posta queda guardada como está. La sigues desde Menú, Batallas.' : s.rival !== null ? 'El reto queda guardado como está. Lo sigues desde Menú, Batallas.' : s.trip ? 'La expedición queda guardada como está y puedes seguirla cuando quieras.' : siege ? 'El asedio queda guardado en esta fase y puedes seguirlo hasta el domingo. No gasta otro intento.' : 'El reto queda guardado como está y puedes seguirlo hasta que termine el día.', yes: 'Volver',
+    title: '¿Volver a tu partida?', body: s.raid ? 'La invasión no se guarda. Puedes empezarla de nuevo desde Menú, Batallas.' : s.sortie ? 'El reloj se detiene y la salida queda guardada. La sigues desde Menú, Batallas.' : s.sketch ? 'La partida en este mapa queda guardada como está. La sigues desde Menú, Batallas.' : s.relay ? 'La posta queda guardada como está. La sigues desde Menú, Batallas.' : s.rival !== null ? 'El reto queda guardado como está. Lo sigues desde Menú, Batallas.' : s.trip ? 'La expedición queda guardada como está y puedes seguirla cuando quieras.' : siege ? 'El asedio queda guardado en esta fase y puedes seguirlo hasta el domingo. No gasta otro intento.' : 'El reto queda guardado como está y puedes seguirlo hasta que termine el día.', yes: 'Volver',
     onYes: () => {
       close()
       leaveSide()
@@ -184,8 +185,11 @@ export function App() {
     // Fingers need at least a 44px target, whatever the map scale.
     const reach = Math.max(38, 24 * r.unit)
     const gold = nearest(game.golden.map((g) => [g.x, g.y] as const), p, reach + 10)
-    if (gold !== null) act(() => sim.collectGolden(game, game.golden[gold]))()
-    else pickSlot(plotNear(slots, p, reach))
+    const plot = plotNear(slots, p, reach)
+    if (gold !== null) return act(() => sim.collectGolden(game, game.golden[gold]))()
+    // Whichever is closer to the finger: the enemy or the plot next to the road.
+    if (s.sortie && !view.placing && !ui.paused && sim.poke(game, ...p, plot === null ? reach + 8 : Math.hypot(SLOTS[plot][0] - p[0], SLOTS[plot][1] - p[1]))) return
+    pickSlot(plot)
   }
   /** Where the finger is, and whether it already moved enough to be a drag instead of a tap. */
   const finger = useRef({ y: 0, down: false, moved: false })
@@ -310,6 +314,7 @@ export function App() {
               )}
             </div>
           )}
+          {s.sortie && <SortieClock />}
           {s.omen && <p className="pill min-h-8 bg-[#8a2352] text-base text-white">Enemigos +{Math.round((s.omen.hp - 1) * 100)}% de vida: {s.omen.left} {s.omen.left > 1 ? 'oleadas' : 'oleada'}</p>}
           {s.scales && !s.raid && <p className={`pill min-h-8 text-base ${sim.scaled(s, s.wave) ? 'bg-[#8a2352] text-white' : ''}`}>{sim.scaled(s, s.wave) ? `Armadura contra ${AGAINST[s.scales.element]}: −${Math.round((1 - LEARN.dmg) * 100)}%` : `Desde la ${s.scales.at}: armadura contra ${AGAINST[s.scales.element]}`}</p>}
           {s.edict && <p className={`pill min-h-8 py-1 text-center text-base leading-tight ${ruling(s) ? 'bg-[#8a2352] text-white' : ''}`}>{ruling(s) ? edictOf(s.edict.id).text : `Jefe de la ${s.edict.at}: ${edictOf(s.edict.id).text.toLowerCase()}`}</p>}
@@ -353,9 +358,9 @@ export function App() {
                   setTab(tab === 'deck' ? null : 'deck')
                   refresh()
                 }} />}
-                <button className="key min-h-11 min-w-12 bg-card px-2 text-lg" aria-label={`Velocidad ×${s.speed}. Cambiar`} onClick={setSpeed((s.speed % sim.topSpeed(s)) + 1)}>
+                {sim.topSpeed(s) > 1 && <button className="key min-h-11 min-w-12 bg-card px-2 text-lg" aria-label={`Velocidad ×${s.speed}. Cambiar`} onClick={setSpeed((s.speed % sim.topSpeed(s)) + 1)}>
                   ×{s.speed}
-                </button>
+                </button>}
               </>
             )}
           </div>
@@ -375,7 +380,7 @@ export function App() {
               >
                 {PANELS[tab].inMenu && <button autoFocus key={tab} className="-ml-2 grid size-11 place-items-center rounded-xl bg-card" aria-label="Volver al menú" onClick={() => setTab('menu')}><Icon name="down" className="size-5 rotate-90" /></button>}
                 <h2 className="flex-1 font-display text-2xl leading-none">
-                  {tower ? towerName(tower) : tab === 'daily' && s.sketch ? 'Mapa propio' : tab === 'daily' && s.relay ? 'La posta' : tab === 'daily' && s.rival !== null ? 'Reto de un amigo' : tab === 'daily' && s.trip ? 'Expedición' : tab === 'daily' && siege ? 'Asedio de la semana' : PANELS[tab].title}
+                  {tower ? towerName(tower) : tab === 'daily' && s.sortie ? 'Salida de 5 minutos' : tab === 'daily' && s.sketch ? 'Mapa propio' : tab === 'daily' && s.relay ? 'La posta' : tab === 'daily' && s.rival !== null ? 'Reto de un amigo' : tab === 'daily' && s.trip ? 'Expedición' : tab === 'daily' && siege ? 'Asedio de la semana' : PANELS[tab].title}
                 </h2>
                 {tower && <span className="rounded-lg bg-line px-2 py-1 font-extrabold text-gold">Nv. {tower.level}</span>}
                 <button className="-mr-2 grid size-11 place-items-center text-soft" aria-label="Cerrar" onClick={close}><Icon name="close" /></button>
@@ -415,7 +420,7 @@ export function App() {
             )}
             {s.raid ? null : s.daily ? (
               <>
-                {dockItem({ id: 'daily', icon: siege ? 'skull' : s.sketch ? 'pencil' : s.relay ? 'repeat' : 'flag', label: s.sketch ? 'Mapa' : s.relay ? 'Posta' : s.trip ? 'Viaje' : siege ? 'Asedio' : 'Reto' })}
+                {dockItem({ id: 'daily', icon: s.sortie ? 'clock' : siege ? 'skull' : s.sketch ? 'pencil' : s.relay ? 'repeat' : 'flag', label: s.sortie ? 'Salida' : s.sketch ? 'Mapa' : s.relay ? 'Posta' : s.trip ? 'Viaje' : siege ? 'Asedio' : 'Reto' })}
                 {dockTab({ icon: 'close', label: 'Salir', news: false, on: false, lit: false, wait: 0, onClick: leave })}
               </>
             ) : (

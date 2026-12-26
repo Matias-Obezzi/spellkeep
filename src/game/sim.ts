@@ -23,6 +23,7 @@ import { RAID_BOSS_HP, endRound } from './raid.ts'
 import { BELL_EVERY, EMBER_RADIUS, GEAR, gainGear, worn } from './gear.ts'
 import { SCARS, grudge, isDue, nemesisLife, nemesisName, powersOf, shelf, trophyName, type Nemesis } from './nemesis.ts'
 import { CROWN, RANK, canBorrow, payment, reserved, type Loan } from './crown.ts'
+import { SORTIE } from './sortie.ts'
 import { EDICT, edictOf, nextEdict, ruling } from './edict.ts'
 import { BASE_LIVES, START_GOLD, newCards, newRun, newSave, type Planned, type Run, type Save, type Tower } from './state.ts'
 
@@ -750,7 +751,7 @@ export function buySeal(g: Game, id: SealId) {
 }
 const remember = (s: Save) => { for (const id of AUTO_NODES) s.astral[id] ??= 1 }
 /** Fastest the clock goes. */
-export const topSpeed = (s: Save) => 3 + sealOf(s, 'tempo')
+export const topSpeed = (s: Save) => s.sortie ? 1 : 3 + sealOf(s, 'tempo')
 
 // --- Story ---
 let toastId = 0
@@ -902,6 +903,22 @@ function interrupt(g: Game, e: Enemy) {
   Object.assign(e, { windup: 0, powerIn: POWER_EVERY, stun: 2 })
   g.save.stats.interrupts++
   emit(g, { k: 'text', x: e.x, y: e.y - 60, text: '¡Interrumpido!', color: '#ffe45c' })
+}
+/** A tap on the field during a sortie: hits the nearest one within reach. */
+export function poke(g: Game, x: number, y: number, reach: number) {
+  const { sortie } = g.save
+  if (!sortie || g.over) return false
+  const away = (e: Enemy) => Math.hypot(e.x - x, e.y - y)
+  const e = g.enemies.filter((e) => e.hp > 0 && away(e) <= reach).sort((a, b) => away(a) - away(b))[0]
+  if (!e) return false
+  emit(g, { k: 'boom', x: e.x, y: e.y, r: 26, el: 'phys' })
+  if (e.shield > 0) return e.shield--, true
+  e.hp -= e.maxHp * (e.type === 'boss' ? SORTIE.boss : SORTIE.tap)
+  if (e.hp > 0) return true
+  kill(g, e, getMods(g))
+  sortie.taps++
+  for (const id of SPELL_IDS) g.spellIn[id] = Math.max(0, g.spellIn[id] - SORTIE.recharge)
+  return true
 }
 function strike(g: Game, e: Enemy, share: number, m: Mods) {
   const dmg = e.maxHp * share * (e.parts ? 0.04 : e.type === 'boss' ? 0.2 : 1)
@@ -1782,6 +1799,7 @@ export function step(g: Game, dt: number) {
   s.stats.playTime += dt
   // Choosing the way on an expedition isn't on the clock.
   if (!s.trip || s.trip.left) s.run.time += dt
+  if (s.sortie && s.towers.length && (s.sortie.left = Math.max(0, s.sortie.left - dt)) === 0) return void (g.over = true)
   for (const k of Object.keys(g.buffs) as BuffId[]) g.buffs[k] = Math.max(0, g.buffs[k] - dt)
   for (const id of SPELL_IDS) g.spellIn[id] = Math.max(0, g.spellIn[id] - dt)
   g.fury.left -= dt
@@ -1882,13 +1900,14 @@ export function step(g: Game, dt: number) {
   g.enemies = g.enemies.filter((e) => e.hp > 0)
 
   if (s.raid) s.raid.reach = Math.max(s.raid.reach, Math.min(1, (g.enemies[0]?.dist ?? 0) / field.len))
-  if (g.fighting && !g.queue.length && !g.enemies.length) s.raid ? endRound(g) : waveCleared(g)
+  const few = s.sortie && !g.enemies.some((e) => e.type === 'boss') ? SORTIE.refill : 0
+  if (g.fighting && !g.queue.length && g.enemies.length <= few) s.raid ? endRound(g) : waveCleared(g)
   // The rest is what a defender does between waves.
   if (s.raid) return
   if (g.decision) return
   if (!g.fighting && s.towers.length && (!s.trip || s.trip.left)) {
     g.timer -= dt
-    if (g.timer <= 0 || (s.auto.wave && s.maxWaveEver >= AUTO_WAVE_AT && g.timer < WAVE_PAUSE - 1)) startWave(g)
+    if (g.timer <= 0 || s.sortie || (s.auto.wave && s.maxWaveEver >= AUTO_WAVE_AT && g.timer < WAVE_PAUSE - 1)) startWave(g)
   }
 
   if (s.towers.length) g.goldenIn -= dt

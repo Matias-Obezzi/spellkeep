@@ -14,6 +14,7 @@ import { DuelOverModal } from './Duel.tsx'
 import { RaidOverModal } from './Raid.tsx'
 import { DrawnOverModal, DrawnPanel } from './Draw.tsx'
 import { RelayOverModal, RelayPanel } from './Relay.tsx'
+import { SortieOverModal, SortiePanel } from './Sortie.tsx'
 import { TripOverModal, TripPanel } from './Trip.tsx'
 import { Figures, Modal, Postcard, ShareButton, TopTowers } from './Modals.tsx'
 
@@ -78,11 +79,11 @@ function SiegePanel() {
 
 /** What the run is about, while it lasts. */
 export function SidePanel() {
-  const { trip, rival, relay, sketch } = game.save
+  const { trip, rival, relay, sketch, sortie } = game.save
   return (
     <>
       {rival !== null && <p className="tile mb-3 px-3 py-2 font-extrabold">Para ganar el reto: {markText(rival)}.</p>}
-      {sketch ? <DrawnPanel /> : relay ? <RelayPanel /> : trip ? <TripPanel /> : isSiege(game.save) ? <SiegePanel /> : <DailyPanel />}
+      {sortie ? <SortiePanel /> : sketch ? <DrawnPanel /> : relay ? <RelayPanel /> : trip ? <TripPanel /> : isSiege(game.save) ? <SiegePanel /> : <DailyPanel />}
     </>
   )
 }
@@ -103,7 +104,7 @@ function DailyPanel() {
 }
 
 export function SideOverModal() {
-  return game.save.sketch ? <DrawnOverModal /> : game.save.raid ? <RaidOverModal /> : game.save.relay ? <RelayOverModal /> : game.save.rival !== null ? <DuelOverModal /> : game.save.trip ? <TripOverModal /> : isSiege(game.save) ? <SiegeOverModal /> : <DailyOverModal />
+  return game.save.sortie ? <SortieOverModal /> : game.save.sketch ? <DrawnOverModal /> : game.save.raid ? <RaidOverModal /> : game.save.relay ? <RelayOverModal /> : game.save.rival !== null ? <DuelOverModal /> : game.save.trip ? <TripOverModal /> : isSiege(game.save) ? <SiegeOverModal /> : <DailyOverModal />
 }
 function SiegeOverModal() {
   const { daily, run } = game.save

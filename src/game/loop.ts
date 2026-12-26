@@ -8,6 +8,8 @@ import { duelCode, markOf, newDuel, parseDuel, type Duel } from './duel.ts'
 import { newRaid, parseRaid } from './raid.ts'
 import { cleanName, firstRelay, newRelay, parseRelay, relayCode } from './relay.ts'
 import { MAX_SKETCHES, parseSketch, sketchId } from './sketch.ts'
+import { newSortie, sortiePrize, wavesOut } from './sortie.ts'
+import { townOf } from './town.ts'
 import { MAX_LEVEL, newTrip, tripPrize, tripSeed } from './trip.ts'
 import { GEAR_PHASE, TRIES, isSiege, newSiege, siegePrize, weekOf } from './siege.ts'
 import { record, takeReplay, type FallShown } from './replay.ts'
@@ -40,7 +42,7 @@ export const ui = {
   /** Looking at the field instead of at the map of the expedition. */
   scouting: false,
   /** How the side run that just ended went. */
-  result: null as null | { fragments: number; best: number; before: number; gear?: GearId | null },
+  result: null as null | { fragments: number; best: number; before: number; gear?: GearId | null; people?: number },
   /** What the guide is teaching right now. */
   lesson: null as LessonId | null,
   /** What just arrived by link: a challenge, or a defense to invade. */
@@ -74,8 +76,8 @@ function load(): { save: Save; broken: boolean } {
 /** The career, set aside while a daily run or a siege is on. */
 let aside: Save | null = null
 export const career = () => aside
-export type Side = 'daily' | 'siege' | 'trip' | 'duel' | 'raid' | 'relay' | 'map'
-export const sideOf = (s: Save): Side => (s.sketch ? 'map' : s.raid ? 'raid' : s.relay ? 'relay' : s.rival !== null ? 'duel' : s.trip ? 'trip' : isSiege(s) ? 'siege' : 'daily')
+export type Side = 'daily' | 'siege' | 'trip' | 'duel' | 'raid' | 'relay' | 'map' | 'sortie'
+export const sideOf = (s: Save): Side => (s.sortie ? 'sortie' : s.sketch ? 'map' : s.raid ? 'raid' : s.relay ? 'relay' : s.rival !== null ? 'duel' : s.trip ? 'trip' : isSiege(s) ? 'siege' : 'daily')
 const sideKey = (side: Side) => `${SAVE_KEY}-${side}`
 const loaded = load()
 export const game: Game = createGame(loaded.save)
@@ -140,6 +142,7 @@ let drawn = ''
 function newSide(side: Side, level = aside!.trips.level) {
   const s = aside!
   if (side === 'raid') return newRaid(foe)
+  if (side === 'sortie') return newSortie(s)
   if (side === 'map') return newDrawn(drawn, s)
   if (side === 'relay') return newRelay(s.baton.in!, s)
   if (side === 'duel') return newDuel(duelIn(s)!, s)
@@ -164,11 +167,15 @@ function enterSide(side: Side, level?: number) {
   try {
     save = parseSave(JSON.parse(localStorage.getItem(sideKey(side)) ?? 'null'))
   } catch { /* none left halfway, or unreadable: start over */ }
-  const goesOn = save && side !== 'raid' && (side === 'map' ? save.sketch === drawn : side === 'relay' ? save.relay?.code === aside.baton.in : side === 'duel' ? save.rival !== null && duelCode({ seed: save.daily!, level: save.trip?.level ?? 1, mark: save.rival }) === aside.duel : side === 'trip' ? !level && save.trip && aside.trips.open : save.daily === (side === 'siege' ? weekOf() : today()) && (side === 'daily' || siegeOpen()))
+  const goesOn = save && side !== 'raid' && (side === 'sortie' ? save.sortie : side === 'map' ? save.sketch === drawn : side === 'relay' ? save.relay?.code === aside.baton.in : side === 'duel' ? save.rival !== null && duelCode({ seed: save.daily!, level: save.trip?.level ?? 1, mark: save.rival }) === aside.duel : side === 'trip' ? !level && save.trip && aside.trips.open : save.daily === (side === 'siege' ? weekOf() : today()) && (side === 'daily' || siegeOpen()))
   replaceSave(goesOn ? save! : freshSide(side, level))
   ui.playing = true
 }
 export const enterDaily = () => enterSide('daily')
+export const enterSortie = () => enterSide('sortie')
+export const sortieOpen = () => {
+  try { return localStorage.getItem(sideKey('sortie')) !== null } catch { return false }
+}
 /** Goes on with the expedition left halfway, or starts one of this level. */
 export const enterTrip = (level?: number) => enterSide('trip', level)
 /** Takes up the last challenge received, where it was left. */
@@ -233,7 +240,7 @@ function closeSide() {
   const s = aside!
   const side = sideOf(game.save)
   learnRecipes(s)
-  ;({ daily: closeDaily, siege: closeSiege, trip: closeTrip, duel: closeDuel, raid: closeRaid, relay: closeRelay, map: closeDrawn })[side](s)
+  ;({ daily: closeDaily, siege: closeSiege, trip: closeTrip, duel: closeDuel, raid: closeRaid, relay: closeRelay, map: closeDrawn, sortie: closeSortie })[side](s)
   try { localStorage.removeItem(sideKey(side)) } catch { /* storage unavailable */ }
   saveCareer(s)
 }
@@ -254,6 +261,14 @@ function closeDuel() {
 function closeRelay(s: Save) {
   s.baton = { in: null, out: game.save.lives > 0 ? relayCode(game.save, s.nick) : null }
   ui.result = { fragments: 0, best: 0, before: 0 }
+}
+function closeSortie(s: Save) {
+  const waves = wavesOut(game.save)
+  const before = s.sorties.best
+  const people = Math.round(sortiePrize(waves, game.save.lives > 0) * (1 + townOf(s, 'homes')))
+  s.folk += people
+  s.sorties = { best: Math.max(before, waves), done: s.sorties.done + 1 }
+  ui.result = { fragments: 0, best: s.sorties.best, before, people }
 }
 function closeDrawn(s: Save) {
   const { sketch, runMaxWave } = game.save
