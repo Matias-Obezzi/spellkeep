@@ -1,8 +1,9 @@
-import { EL_COLOR, TOWER_SCALE, drawBoardTower, drawEnemy, drawHero, drawLabel, drawProjectile, drawScene, drawTower, glow, setDetail, wear, type Scene } from './art.ts'
-import { brokenBridge, isNight, FIELDS, H, HEROES, HERO_AURA, METEOR_RADIUS, POWER_WINDUP, ROOTS, SLOTS, W, actOf, fieldOf, pointAt, withWall, type Field, type HeroId, type SpellId, type TowerId } from './content.ts'
+import { drawBlock, EL_COLOR, TOWER_SCALE, drawBoardTower, drawEnemy, drawHero, drawLabel, drawProjectile, drawScene, drawTower, glow, setDetail, wear, type Scene } from './art.ts'
+import { brokenBridge, isNight, FIELDS, H, HEROES, HERO_AURA, METEOR_RADIUS, POWER_WINDUP, ROOTS, SLOTS, W, actOf, fieldOf, pointAt, withWall, withWalls, type Field, type HeroId, type SpellId, type TowerId } from './content.ts'
 import { rowOf } from './cards.ts'
 import { EMBER_RADIUS } from './gear.ts'
 import { fmt } from './format.ts'
+import { spotFor, type WallId } from './walls.ts'
 import { getMods, maxLives, rowNear, squad, towerAt, towerStats, type Game } from './sim.ts'
 
 interface Particle { x: number; y: number; vx: number; vy: number; g: number; r: number; life: number; max: number; color: string; lit: boolean }
@@ -19,6 +20,8 @@ export interface View {
   /** Which of the squad waits for orders. */
   who: number
   aim: [number, number] | null
+  /** The piece of wall looking for a place, on the open field. */
+  wall: { piece: WallId; turns: number } | null
 }
 /** CSS pixels the interface takes from each side. `cover*` is a panel that slides over the map. */
 export interface Layout { top: number; left: number; bottom: number; coverRight: number; coverBottom: number }
@@ -266,7 +269,7 @@ export class Renderer {
     const hurt = s.lives < maxLives(m) * 0.5
     const field = fieldOf(s)
     const scene: Scene = { act: actOf(s.wave), skin: s.skins.map, field, flags: s.storyFlags, hurt, night: isNight(s), down: brokenBridge(s) }
-    const key = `${scene.act}|${scene.skin}|${field.map}|${field.slots.length}|${scene.flags}|${hurt}|${scene.night}|${scene.down}|${field.flow ? field.roads[0].path.join() : ''}`
+    const key = `${scene.act}|${scene.skin}|${field.map}|${field.slots.length}|${scene.flags}|${hurt}|${scene.night}|${scene.down}|${field.flow ? field.roads[0].path.join() : ''}|${field.blocks?.map((b) => `${b.level}:${b.cells}`).join('/')}`
     if (key !== this.bgKey) {
       this.bgKey = key
       this.bg.width = this.canvas.width + cam.overX * dpr
@@ -551,13 +554,35 @@ export class Renderer {
     c.stroke()
   }
 
+  /** Where they would walk with something new in the way. */
+  private drawWay({ flow, roads: [{ path }] }: Field) {
+    if (!flow || flow.shut) return
+    const { ctx: c, t } = this
+    c.strokeStyle = '#ffd23f'
+    c.lineWidth = 6
+    c.setLineDash([2, 16])
+    c.lineDashOffset = -t * 40
+    c.beginPath()
+    for (const p of path) c.lineTo(...p)
+    c.stroke()
+    c.setLineDash([])
+  }
   private drawSelection(g: Game, view: View, m: ReturnType<typeof getMods>) {
     const { ctx: c, t } = this
+    const at = view.wall && (view.selected ?? view.hover)
+    if (view.wall && at !== null) {
+      const { cells, no } = spotFor(g.save, view.wall.piece, view.wall.turns, at)
+      c.globalAlpha = 0.75
+      drawBlock(c, cells.map((i) => SLOTS[i]), 1, no ? '#d9483c' : undefined)
+      c.globalAlpha = 1
+      if (!no) this.drawWay(withWalls(g.save, cells))
+      return
+    }
     for (const i of fieldOf(g.save).slots) {
       const [x, y] = SLOTS[i]
       const free = !towerAt(g.save, i)
       const on = i === view.selected || i === view.hover
-      const invite = free && (view.placing || !g.save.towers.length)
+      const invite = free && (view.placing || view.wall || !g.save.towers.length)
       if (!on && !invite) continue
       c.strokeStyle = on ? '#ffd23f' : '#ffffff99'
       c.lineWidth = on ? 3 : 2
@@ -569,16 +594,13 @@ export class Renderer {
       const tower = towerAt(g.save, i) ?? (view.placing && on ? { type: view.placing, slot: i, level: 1, branch: null, spent: 0 } : null)
       // Where they would walk if a tower went here.
       const after = on && free && withWall(g.save, i)
-      if (after && after.flow) {
-        c.strokeStyle = after.flow.shut ? '#ff5a4a' : '#ffd23f'
+      if (after) this.drawWay(after)
+      if (after && after.flow?.shut) {
+        c.strokeStyle = '#ff5a4a'
         c.lineWidth = 6
-        c.setLineDash([2, 16])
-        c.lineDashOffset = -t * 40
         c.beginPath()
-        for (const p of after.flow.shut ? [] : after.roads[0].path) c.lineTo(...p)
-        if (after.flow.shut) c.ellipse(x, y + 3, 40, 21, 0, 0, TAU)
+        c.ellipse(x, y + 3, 40, 21, 0, 0, TAU)
         c.stroke()
-        c.setLineDash([])
       }
       if (!on || !tower) continue
       c.fillStyle = '#ffd23f14'

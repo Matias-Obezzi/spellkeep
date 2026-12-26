@@ -1152,6 +1152,29 @@ function house(c: Ctx, x: number, y: number, s: number, burnt: boolean, dark: bo
 }
 
 export interface Bounds { x0: number; y0: number; x1: number; y1: number }
+const BLOCK_TOP = ['#a9a3b5', '#b8b0a0', '#c9b98a', '#e0c56a', '#ffd76a']
+/** A wall of the open field, seen from above with a bit of its front. */
+export function drawBlock(c: Ctx, cells: Point[], level: number, color = BLOCK_TOP[level - 1]) {
+  const shape = (grow: number, drop: number) => {
+    c.beginPath()
+    for (const [x, y] of cells) {
+      c.roundRect(x - 31 - grow, y - 29 - grow + drop, 62 + 2 * grow, 58 + 2 * grow, 9)
+      // Where two of them meet.
+      if (cells.some(([a, b]) => a === x + 75 && b === y)) c.rect(x, y - 29 - grow + drop, 75, 58 + 2 * grow)
+      if (cells.some(([a, b]) => a === x && b === y + 75)) c.rect(x - 31 - grow, y + drop, 62 + 2 * grow, 75)
+    }
+    c.fill()
+  }
+  for (const [paint, grow, drop] of [['#00000040', 4, 11], ['#4a4458', 2, 7], ['#2c2838', 2, 0], [color, 0, 0]] as const) {
+    c.fillStyle = paint
+    shape(grow, drop)
+  }
+  for (const [x, y] of cells) {
+    line(c, '#0000001f', 2, x - 31, y - 9, x + 31, y - 9)
+    line(c, '#0000001f', 2, x - 31, y + 12, x + 31, y + 12)
+    for (const [px, py] of [[-8, -29], [12, -9], [-14, 12]]) line(c, '#0000001f', 2, x + px, y + py, x + px, y + py + 20)
+  }
+}
 /** Paints the battlefield plus as much countryside as the screen shows around it. */
 export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
   const p = landOf(scene)
@@ -1336,6 +1359,7 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
   }
   c.restore()
 
+  for (const { cells, level } of scene.field.blocks ?? []) drawBlock(c, cells.map((i) => SLOTS[i]), level)
   for (const [x, y] of slots) {
     disc(c, '#0003', x, y + 6, 30, 14)
     disc(c, stone?.[0] ?? (scene.act === 3 ? '#5b5380' : '#8a7a5e'), x, y + 4, 28, 13)

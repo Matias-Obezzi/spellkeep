@@ -32,7 +32,7 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Postal.** Al terminar una partida, un reto, un asedio o una expedición se arma una imagen con tu defensa, tu mazo y tu marca, lista para enviar por WhatsApp. En una computadora sin menú para compartir, se descarga.
 - **Maestros.** Al ascender eliges quién te acompaña toda la partida. El Artillero, el Druida o el Nigromante llegan con dos torres gratis, una ventaja siempre activa y un hechizo propio: una lluvia de obuses, zarzas que frenan el camino o levantar a los enemigos caídos para que peleen por ti.
 - **Mapas.** Al ascender eliges dónde sigue la guerra: el valle, un desfiladero de filas cortas, una encrucijada donde el camino se cruza o un paso con dos entradas. Cada uno guarda su récord y tiene una regla propia: un vado que frena a los enemigos, rocas que caen, noches en las que las torres ven menos o puentes que se rompen y cambian el camino.
-- **Campo abierto.** El quinto mapa no tiene camino: las torres son los muros y los enemigos buscan el paso más corto entre ellas. Al tocar un solar ves por dónde irían si construyes ahí. No se puede tapar el último paso, y quien ya está caminando cambia de rumbo si le cierras el suyo.
+- **Campo abierto.** El quinto mapa no tiene camino: las torres son los muros y los enemigos buscan el paso más corto entre ellas. Al tocar un solar ves por dónde irían si construyes ahí. No se puede tapar el último paso, y quien ya está caminando cambia de rumbo si le cierras el suyo. También llegan muros con forma de pieza, de cuatro casillas: se giran, se mejoran con oro y las torres que pones encima pegan más.
 - **Música y resumen.** La música se compone sola: cambia con el acto y se tensa con los jefes. Al ascender ves hasta dónde llegaste, qué torres hicieron más daño y si batiste el récord del mapa.
 - **Desafíos.** Al ascender puedes elegir una de siete reglas para la próxima partida, como jefes dobles o solo fuego. Las más duras pagan más fragmentos.
 - **Misiones y logros.** Hay tres misiones cortas a la vez, que pagan oro, y 34 logros que pagan fragmentos una sola vez. Están en el Menú.
@@ -79,6 +79,7 @@ Usa Vite, React, TypeScript y Tailwind CSS. El motor (`src/game/sim.ts`) no depe
 | La postal del final | `src/ui/postcard.ts` |
 | Némesis: cicatrices, poderes y trofeos | `src/game/nemesis.ts` |
 | Cómo buscan camino en Campo abierto | `src/game/maze.ts` |
+| Piezas de muro de Campo abierto | `src/game/walls.ts` |
 | Invasiones: escuadrones, precios y poderes | `src/game/raid.ts` |
 | Asedio de la semana | `src/game/siege.ts` |
 | Expediciones: paradas, mapa y dificultad | `src/game/trip.ts` |

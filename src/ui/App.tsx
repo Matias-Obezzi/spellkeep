@@ -33,6 +33,7 @@ import { AGAINST, AutoPanel, BestiaryPanel, BuildPanel, FeatsPanel, GuildPanel, 
 import { Workshop } from './Forge.tsx'
 import { CrownPanel } from './Crown.tsx'
 import { SortieClock } from './Sortie.tsx'
+import { WallHint } from './Walls.tsx'
 import { Town } from './Town.tsx'
 
 interface PanelDef { title: string; Panel: (p: PanelProps) => ReactNode; /** Reached from the menu, and goes back to it. */ inMenu?: true }
@@ -155,6 +156,7 @@ export function App() {
       else if (e.key === 'p') togglePause()
       else if (e.key === 'm') toggleMute()
       else if ('qwe'.includes(e.key)) castSpell(SPELL_IDS['qwe'.indexOf(e.key)])
+      else if (e.key === 'r' && ui.view.wall) act(() => ui.view.wall!.turns++)()
       else if (e.key === 'r') castSpell('hero')
       else if (e.key === 't' && game.save.master) castSpell(MASTERS[game.save.master].spell)
       else if (e.key === 'Escape') close()
@@ -172,7 +174,12 @@ export function App() {
       sim.build(game, slot, view.placing)
       if (s.gold < sim.buildCost(s, view.placing, sim.getMods(game))) close()
       else refresh()
-    } else if (slot === null || view.selected === slot) close()
+    } else if (view.wall) act(() => {
+      // The first tap shows how they would walk; the second one on the same plot settles it.
+      if (slot === null || slot !== view.selected) view.selected = slot
+      else if (sim.placeWall(game, view.wall!.piece, view.wall!.turns, slot)) close()
+    })()
+    else if (slot === null || view.selected === slot) close()
     else {
       ui.view = { ...noView(), selected: slot }
       setTab('build')
@@ -206,7 +213,7 @@ export function App() {
     // Every round of a raid starts by hiring.
     setTab(s.raid ? 'raid' : null)
   }
-  const open = tab !== null && !view.placing
+  const open = tab !== null && !view.placing && !view.wall
   const hint = view.casting === 'hero' ? `Toca a dónde va ${HEROES[sim.squad(s)[view.who] ?? s.hero].name}` : view.casting ? `${SPELLS[view.casting].name}: toca ${SPELLS[view.casting].aim}` : view.placing && `Toca un solar para ${TOWERS[view.placing].name}`
   const tower = tab === 'build' && view.selected !== null ? sim.towerAt(s, view.selected) : undefined
   const swipe = useRef(0)
@@ -265,13 +272,13 @@ export function App() {
               const at = view.selected === null ? (dir > 0 ? -1 : 0) : slots.indexOf(view.selected)
               const slot = slots[(at + dir + slots.length) % slots.length]
               view.selected = slot
-              if (!view.placing && !s.raid) setTab('build')
+              if (!view.placing && !view.wall && !s.raid) setTab('build')
               refresh()
             } else if (e.key === 'Enter' && view.casting) {
               const { x, y } = game.enemies[0] ?? game.heroes[view.who]
               release([x, y])
             }
-            else if (e.key === 'Enter' && view.selected !== null && view.placing) pickSlot(view.selected)
+            else if (e.key === 'Enter' && view.selected !== null && (view.placing || view.wall)) pickSlot(view.selected)
           }}
         />
 
@@ -334,7 +341,7 @@ export function App() {
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col">
           <div ref={tools} className={`relative flex items-end gap-2 p-2 *:pointer-events-auto tall:pb-8.5 wide:pl-24 ${open ? 'invisible *:pointer-events-none! wide:visible' : ''}`}>
             {/* Down here because every plot has to stay in sight and within reach. */}
-            {hint ? (
+            {view.wall ? <WallHint onClose={close} /> : hint ? (
               <p className="pill min-h-11 min-w-0 animate-rise py-0 pr-0 text-base wide:max-w-[calc(50vw-10rem)]">
                 {hint}
                 <button aria-label="Cancelar" className="-my-px grid size-11 shrink-0 place-items-center" onClick={close}><Icon name="close" className="size-4" /></button>
@@ -348,10 +355,10 @@ export function App() {
               <button className="key flex min-h-11 animate-rise items-center gap-2 bg-gold px-3 text-base text-ember" onClick={act(() => (ui.reviewing = true))}><Icon name="play" className="size-5" />¿Por qué cayó?</button>
             ) : s.raid ? null : boss?.parts ? <Parts parts={boss.parts} max={boss.maxHp * PART_HP} /> : <Scouts />}
             <span className="flex-1" />
-            {s.raid ? <RaidPowers /> : !view.placing && <Spells lit={lesson?.at === 'spell'} onCast={castSpell} />}
+            {s.raid ? <RaidPowers /> : !view.placing && !view.wall && <Spells lit={lesson?.at === 'spell'} onCast={castSpell} />}
             {/* With two heroes it stays while aiming: pressing it again is for the other one. */}
-            {(!hint || (view.casting === 'hero' && sim.squad(s).length > 1)) && <HeroButton lit={lesson?.at === 'hero'} onSend={() => castSpell('hero')} />}
-            {!hint && (
+            {!view.wall && (!hint || (view.casting === 'hero' && sim.squad(s).length > 1)) && <HeroButton lit={lesson?.at === 'hero'} onSend={() => castSpell('hero')} />}
+            {!hint && !view.wall && (
               <>
                 {!s.raid && <DeckButton onClick={() => {
                   clearView()

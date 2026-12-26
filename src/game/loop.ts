@@ -26,7 +26,7 @@ const OFFLINE_MIN = 60
 /** How long the career offers to look at the last fall. */
 const FALL_MS = 30_000
 
-export const noView = (): View => ({ selected: null, placing: null, hover: null, casting: null, who: 0, aim: null })
+export const noView = (): View => ({ selected: null, placing: null, hover: null, casting: null, who: 0, aim: null, wall: null })
 export const ui = {
   view: noView(),
   playing: false,

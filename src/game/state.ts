@@ -1,5 +1,5 @@
 import { SCARS, type Nemesis, type Trophy } from './nemesis.ts'
-import { ASTRAL, BOSS_POWERS, ELEMENTS, MASTER_IDS, SEAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, HERO_IDS, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, TOWER_IDS, fieldOf, type AstralId, type ChallengeId, type GuildId, type Element, type HeroId, type MapId, type MasterId, type RelicId, type SealId, type TowerId } from './content.ts'
+import { ASTRAL, BOSS_POWERS, ELEMENTS, MASTER_IDS, SEAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, HERO_IDS, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, TOWER_IDS, fieldOf, inMaze, type AstralId, type ChallengeId, type GuildId, type Element, type HeroId, type MapId, type MasterId, type RelicId, type SealId, type TowerId } from './content.ts'
 import { CARD_EVERY, CARD_IDS, EVOLVED, GEM_IDS, HAND_IDS, MAX_HAND, deckSize, type CardId, type GemId, type HandId } from './cards.ts'
 import { FEAT_IDS, MISSION_IDS, MISSION_SLOTS, type FeatId, type MissionId } from './goals.ts'
 import { EVENT_IDS, EVENT_WAIT, type EventId } from './events.ts'
@@ -14,6 +14,7 @@ import { TOWN, type TownId } from './town.ts'
 import { EDICT_IDS, type EdictId } from './edict.ts'
 import { CROWN, type Debt } from './crown.ts'
 import { SORTIE, isSortieSeed, type Sortie } from './sortie.ts'
+import { WALL, WALL_IDS, noWalls, type Walls } from './walls.ts'
 import { isMapSeed } from './daily.ts'
 import { MAX_SKETCHES, parseSketch } from './sketch.ts'
 import { parseRaid, type Raid } from './raid.ts'
@@ -115,6 +116,8 @@ export interface Save {
   runBossMax: number
   lives: number
   towers: Tower[]
+  /** Only on the open field. */
+  walls: Walls
   guild: Partial<Record<GuildId, number>>
   astral: Partial<Record<AstralId, number>>
   relics: Partial<Record<RelicId, number>>
@@ -236,6 +239,7 @@ export const newSave = (): Save => ({
   runBossMax: 0,
   lives: BASE_LIVES,
   towers: [],
+  walls: noWalls(),
   guild: {},
   astral: {},
   relics: {},
@@ -342,6 +346,18 @@ export function parseSave(data: unknown): Save {
       ...(was && { was: { type: was.at.type, branch: was.at.branch, level: int(was.raw.level, 1, 1, 5000), spent: num(was.raw.spent, 0) } }),
     }
   })
+  const used = new Set<number>()
+  const steps = new Set(FIELDS.maze[astral.estate ?? 0].slots.filter(inMaze))
+  // Runs from before the walls get their first pieces.
+  const walls: Walls = map !== 'maze' ? noWalls() : {
+    hand: s.walls ? list(obj(s.walls).hand).flatMap((v) => WALL_IDS.find((id) => id === v) ?? []).slice(0, WALL.hand) : WALL_IDS.slice(0, WALL.start),
+    built: list(obj(s.walls).built).map(obj).flatMap((raw) => {
+      const cells = [...new Set(list(raw.cells).map((x) => int(x, -1, -1)))].filter((x) => steps.has(x) && !used.has(x))
+      if (cells.length !== 4) return []
+      cells.forEach((x) => used.add(x))
+      return [{ cells, level: int(raw.level, 1, 1, WALL.max) }]
+    }),
+  }
   const prestige = int(s.prestige, 0)
   const ngPlus = int(s.ngPlus, 0, 0, 100)
   const rebirths = int(s.rebirths, prestige + ngPlus)
@@ -410,6 +426,7 @@ export function parseSave(data: unknown): Save {
     runBossMax: int(s.runBossMax, 0, 0, 4000),
     lives: int(s.lives, d.lives, 1),
     towers,
+    walls,
     guild: levels(s.guild, GUILD),
     astral,
     relics: levels(s.relics, RELICS),

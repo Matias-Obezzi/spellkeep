@@ -7,6 +7,7 @@ import { CARDS, CARD_IDS, EVOLVED, activeCards, deckSize, drawOffer, formation, 
 import { ENEMIES, FIELDS, FUSION_IDS, bossName, HERO_IDS, MAP_IDS, MASTERY_DMG, MASTERY_MAX, RELICS, SLOTS, masteryLevel, masteryXp, pointAt, TOWERS, TOWER_IDS, fieldOf, waveGroups } from '../src/game/content.ts'
 import { DAILY_START, dailyPrize, newDaily } from '../src/game/daily.ts'
 import { SORTIE, newSortie, sortiePrize } from '../src/game/sortie.ts'
+import { WALL, WALL_IDS, turned, wallCost } from '../src/game/walls.ts'
 import { payment } from '../src/game/crown.ts'
 import type { EdictId } from '../src/game/edict.ts'
 import { EVENT_IDS } from '../src/game/events.ts'
@@ -1311,6 +1312,60 @@ test('on the open field towers are walls: the way goes around them, can not be c
   }
   assert.equal(s.lives < lives, true)
   assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).towers, s.towers)
+})
+
+test('wall pieces close the way, hold towers that hit harder, and come back to the hand', () => {
+  const g = game()
+  const s = g.save
+  Object.assign(s, { map: 'maze', gold: 1e9, maxWaveEver: 60, runMaxWave: 60, wave: 61 })
+  assert.ok(sim.prestige(g, null, 'maze'))
+  Object.assign(g, { decision: null })
+  assert.equal(s.walls.hand.length, WALL.start)
+  for (const id of WALL_IDS) for (let n = 0; n < 4; n++) assert.equal(new Set(turned(id, n).map(String)).size, 4)
+  const at = (x: number, y: number) => fieldOf(s).slots.find((i) => SLOTS[i][0] === x && SLOTS[i][1] === y)!
+  const bare = fieldOf(s).len
+  s.gold = 1e9
+  s.walls.hand = ['i', 'i', 'o', 't']
+  assert.ok(!sim.placeWall(g, 'z', 0, at(75, 260)), 'only what is in the hand')
+  assert.ok(sim.placeWall(g, 'i', 0, at(75, 260)))
+  assert.deepEqual([s.walls.hand, s.walls.built[0].cells], [['i', 'o', 't'], [75, 150, 225, 300].map((x) => at(x, 260))])
+  assert.ok(fieldOf(s).len > bare)
+  assert.equal(sim.spotFor(s, 'i', 0, at(75, 260)).no, 'busy')
+  assert.equal(sim.spotFor(s, 'i', 0, at(525, 260)).no, 'busy', 'only three plots are left in that row')
+  for (const x of [375, 450]) assert.ok(sim.build(g, at(x, 260), 'archer'))
+  assert.equal(sim.spotFor(s, 'i', 1, at(525, 260)).no, 'shut')
+  assert.ok(!sim.placeWall(g, 'i', 1, at(525, 260)))
+  // It is still a plot, and does not close anything new.
+  const block = s.walls.built[0]
+  const len = fieldOf(s).len
+  assert.ok(sim.build(g, at(75, 260), 'archer'))
+  assert.equal(fieldOf(s).len, len)
+  const dmg = (x: number) => sim.towerStats(sim.towerAt(s, at(x, 260))!, sim.getMods(g)).dmg
+  assert.equal(+(dmg(75) / dmg(375)).toFixed(3), 1 + WALL.dmg)
+  const gold = s.gold
+  assert.ok(sim.raiseWall(g, block))
+  assert.equal(gold - s.gold, wallCost(1))
+  assert.equal(+(dmg(75) / dmg(375)).toFixed(3), 1 + 2 * WALL.dmg)
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).walls, s.walls)
+  // A friend invades the same field.
+  for (const x of [150, 225]) sim.build(g, at(x, 260), 'mage')
+  const raid = parseRaid(raidCode(s))!
+  assert.deepEqual([raid.walls.built, fieldOf(raid).len], [s.walls.built, len])
+  assert.ok(sim.takeWall(g, block))
+  assert.deepEqual([s.walls.built, s.walls.hand], [[], ['i', 'o', 't', 'i']])
+  assert.ok(sim.towerAt(s, at(75, 260)) && fieldOf(s).len < len)
+  // One more every few waves, while they fit.
+  s.walls.hand = []
+  for (const wave of [1, 2, 3]) {
+    Object.assign(s, { wave, runMaxWave: wave - 1 })
+    Object.assign(g, { fighting: true, queue: [], enemies: [], decision: null })
+    sim.step(g, 0.01)
+  }
+  assert.equal(s.walls.hand.length, 1)
+  // Runs from before the walls get theirs, and other maps none.
+  const { walls: _, ...old } = JSON.parse(JSON.stringify(s))
+  assert.equal(parseSave(old).walls.hand.length, WALL.start)
+  assert.deepEqual(parseSave({ ...old, map: 'valley' }).walls, { hand: [], built: [] })
 })
 
 test('each master arrives with two towers and a spell that only works with them', () => {

@@ -20,6 +20,8 @@ import { exportSave, importSave, newSave, type Planned, type Tower } from '../ga
 import { TINT } from './Cards.tsx'
 import { Fold } from './Fold.tsx'
 import type { Page } from './Menu.tsx'
+import { wallAt } from '../game/walls.ts'
+import { WallCard, WallHand } from './Walls.tsx'
 import { Portrait } from './Portrait.tsx'
 import { Cost, Icon, type IconName } from './Icon.tsx'
 import { Modal, type Ask } from './Modals.tsx'
@@ -81,7 +83,14 @@ export function traits(a: Attack) {
 export function BuildPanel(props: PanelProps) {
   const { selected } = ui.view
   const tower = selected === null ? undefined : sim.towerAt(game.save, selected)
-  return tower ? <TowerCard t={tower} {...props} /> : <Shop {...props} />
+  const block = selected !== null && !game.save.raid && wallAt(game.save, selected)
+  return (
+    <>
+      {!tower && <WallHand />}
+      {tower ? <TowerCard t={tower} {...props} /> : <Shop {...props} />}
+      {block && <div className="mt-3"><WallCard block={block} /></div>}
+    </>
+  )
 }
 
 /** A tray of cards you flick through, so the map stays in sight. */

@@ -1,6 +1,6 @@
 import {
   FLOOD_SLOW, LEARN, NIGHT, ROCK, brokenBridge, isFlooded, isNight, ASTRAL, AUTO_NODES, AUTO_WAVE_AT, BRAM_MEND, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GRAFT_LEVEL, GUILD, H, HEROES, HERO_AURA, HERO_IDS, HERO_SPEED, MARA_RATE, METEOR_RADIUS, METEOR_SHARE, MASTERS, MASTERY_DMG, RISEN, ROOTS, SALVO, POWER_EVERY, POWER_WINDUP, RELICS, SEAL, SHARD_PRICE, SLOTS, SPELLS, SPELL_IDS, TOMAS_GOLD, TOWERS, TOWER_IDS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel, spentOn,
-  lengthOf, nodeCost, pointAt, roadOf, seals, wayOn, waveGold, waveGroups, type Attack, type AstralId, type ChallengeId, type Element, type EnemyId, type Field, type GuildId, type HeroId, type MapId, type MasterId,
+  lengthOf, nodeCost, pointAt, roadOf, seals, wayOn, waveGold, waveGroups, type Attack, type AstralId, type Block, type ChallengeId, type Element, type EnemyId, type Field, type GuildId, type HeroId, type MapId, type MasterId,
   type ModKey, type PowerId, type Road, type SealId, type SpellId, type TowerId,
 } from './content.ts'
 import {
@@ -23,6 +23,8 @@ import { RAID_BOSS_HP, endRound } from './raid.ts'
 import { BELL_EVERY, EMBER_RADIUS, GEAR, gainGear, worn } from './gear.ts'
 import { SCARS, grudge, isDue, nemesisLife, nemesisName, powersOf, shelf, trophyName, type Nemesis } from './nemesis.ts'
 import { CROWN, RANK, canBorrow, payment, reserved, type Loan } from './crown.ts'
+import { WALL, dealPiece, footing, noWalls, pieceOf, spotFor, wallCost, wallSpent, type WallId } from './walls.ts'
+export { spotFor }
 import { SORTIE } from './sortie.ts'
 import { EDICT, edictOf, nextEdict, ruling } from './edict.ts'
 import { BASE_LIVES, START_GOLD, newCards, newRun, newSave, type Planned, type Run, type Save, type Tower } from './state.ts'
@@ -130,8 +132,8 @@ export type Fx =
 
 /** The run that just ended. */
 /** What a postcard shows of a run. */
-export type Shot = Pick<Save, 'map' | 'sketch' | 'astral' | 'towers' | 'skins' | 'storyFlags' | 'wave'> & { deck: CardId[] }
-export const shotOf = ({ map, sketch, astral, towers, skins, storyFlags, wave, cards }: Save): Shot => ({ map, sketch, astral, towers, skins, storyFlags, wave, deck: cards.deck })
+export type Shot = Pick<Save, 'map' | 'sketch' | 'astral' | 'towers' | 'skins' | 'storyFlags' | 'wave' | 'walls'> & { deck: CardId[] }
+export const shotOf = ({ map, sketch, astral, towers, skins, storyFlags, wave, walls, cards }: Save): Shot => ({ map, sketch, astral, towers, skins, storyFlags, wave, walls, deck: cards.deck })
 export interface Summary extends Run {
   shot: Shot
   master: MasterId | null
@@ -336,6 +338,7 @@ export function towerStats(t: Tower, m: Mods): Attack {
   a.range *= (b?.mult?.range ?? 1) * m.range
   a.crit = ruling(m.save) === 'dull' ? 0 : Math.min(1, a.crit + m.crit)
   if (m.save.master === 'gunner') a.splash *= 1.3
+  if (m.save.walls.built.length) a.dmg *= 1 + footing(m.save, t.slot)
   a.dmg *= playHand(a, t, m) * (m.save.challenge === 'fire' && a.element !== 'fire' ? 0.5 : 1)
   return a
 }
@@ -372,6 +375,32 @@ export function build(g: Game, slot: number, type: TowerId) {
   if (seals(g.save, slot)) return toast(g, SEALED), false
   if (!pay(g, cost)) return false
   reforming(g, slot, () => place(g, slot, type, cost))
+  return true
+}
+// --- Walls of the open field ---
+export function placeWall(g: Game, piece: WallId, turns: number, slot: number) {
+  const { hand, built } = g.save.walls
+  if (g.save.map !== 'maze' || !hand.includes(piece)) return false
+  const { cells, no } = spotFor(g.save, piece, turns, slot)
+  if (no) return false
+  hand.splice(hand.indexOf(piece), 1)
+  built.push({ cells, level: 1 })
+  for (const i of cells) buildFx(g, i)
+  return true
+}
+export function raiseWall(g: Game, b: Block) {
+  if (b.level >= WALL.max || !pay(g, wallCost(b.level))) return false
+  b.level++
+  for (const i of b.cells) buildFx(g, i)
+  return true
+}
+/** Back to the hand, for the way to go elsewhere. The towers on it stay, as walls of their own. */
+export function takeWall(g: Game, b: Block) {
+  const { walls } = g.save
+  if (walls.hand.length >= WALL.hand || g.save.challenge === 'keep') return false
+  walls.built = walls.built.filter((x) => x !== b)
+  walls.hand.push(pieceOf(b.cells))
+  g.save.gold += Math.floor(wallSpent(b.level) * 0.7)
   return true
 }
 export function upgrade(g: Game, slot: number, count: number) {
@@ -981,8 +1010,9 @@ function resetRun(g: Game, skip = 0) {
   for (const c of [...g.golden]) if (c.kind === 'chest') collectGolden(g, c, false)
   g.golden = []
   clearField(g)
-  Object.assign(s, { wave: 1 + skip, runMaxWave: skip, runBossMax: 0, towers: [], guild: {}, missions: [], goldRate: 0, cards: newCards(), event: null, omen: null, scales: null, edict: null, debt: null, eventAt: skip + EVENT_EVERY[0], run: newRun(s.mapBest[s.map]) })
+  Object.assign(s, { wave: 1 + skip, runMaxWave: skip, runBossMax: 0, towers: [], walls: noWalls(), guild: {}, missions: [], goldRate: 0, cards: newCards(), event: null, omen: null, scales: null, edict: null, debt: null, eventAt: skip + EVENT_EVERY[0], run: newRun(s.mapBest[s.map]) })
   g.rateAcc = 0
+  if (s.map === 'maze') s.walls.hand = Array.from({ length: WALL.start }, () => dealPiece(g.rng))
   const m = getMods(g)
   s.gold = START_GOLD + m.startGold
   for (let w = 1; w <= skip; w++) s.gold += waveGold(w)
@@ -1159,11 +1189,16 @@ function stopCleared(g: Game) {
 }
 function waveCleared(g: Game) {
   const s = g.save
+  const cleared = s.runMaxWave
   // Waves called early are cleared together, so one clear can cross more than one mark.
   if (s.challenge !== 'bare' && !s.trip) s.cards.pending += Math.max(0, Math.floor(s.wave / CARD_EVERY) - Math.floor(s.runMaxWave / CARD_EVERY))
   if (s.cards.pending) say(g, 'first_card')
   if (!g.hurt && !s.daily) s.folk += rescued(s, Math.max(1, s.wave - s.runMaxWave), Math.max(0, Math.floor(s.wave / 10) - Math.floor(s.runMaxWave / 10)))
   if (s.wave > s.runMaxWave) Object.assign(s, { runMaxWave: s.wave }), (s.run.bestAt = s.run.time)
+  if (s.map === 'maze' && !s.daily && Math.floor(s.wave / WALL.every) > Math.floor(cleared / WALL.every) && s.walls.hand.length < WALL.hand) {
+    s.walls.hand.push(dealPiece(g.rng))
+    toast(g, 'Llegó una pieza de muro: ponla desde Construir')
+  }
   // The first one introduces herself.
   for (const id of HERO_IDS.slice(1)) if (s.maxWaveEver < HEROES[id].unlockWave && s.wave >= HEROES[id].unlockWave) toast(g, `${HEROES[id].name} puede bajar a pelear. Elige quién va en Menú, Héroe.`)
   s.maxWaveEver = Math.max(s.maxWaveEver, s.wave)

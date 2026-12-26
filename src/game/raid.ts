@@ -1,5 +1,5 @@
 import { CARD_IDS, deckSize, type CardId } from './cards.ts'
-import { ENEMIES, MAP_IDS, TOWERS, TOWER_IDS, fieldOf, type EnemyId } from './content.ts'
+import { ENEMIES, MAP_IDS, TOWERS, TOWER_IDS, fieldOf, inMaze, type EnemyId } from './content.ts'
 import { seeded } from './daily.ts'
 import { designCode, parseDesign } from './forge.ts'
 import { createGame, rowNear, step, type Game } from './sim.ts'
@@ -66,10 +66,11 @@ export const canSend = (s: Save) => s.towers.length >= 5
 export const raidCode = (s: Save) =>
   `1${MAP_IDS.indexOf(s.map)}${s.astral.estate ?? 0}.${s.cards.deck.filter((id) => id !== 'phoenix').map((id) => b36(CARD_IDS.indexOf(id), 2)).join('')}.` +
   s.towers.map((t) => b36(TOWER_IDS.indexOf(t.type), 1) + b36(t.slot, 2) + b36(Math.min(MAX_LEVEL, t.level), 2) + (t.branch ?? 2)).join('') +
-  (s.forge.design && s.towers.some((t) => t.type === 'custom') ? `.${designCode(s.forge.design)}` : '')
+  (s.forge.design && s.towers.some((t) => t.type === 'custom') ? `.${designCode(s.forge.design)}` : '') +
+  (s.walls.built.length ? `.m${s.walls.built.map((b) => b.level + b.cells.map((i) => b36(i, 2)).join('')).join('')}` : '')
 /** The defense in a link, on a save of its own, or null if there is anything wrong with it. */
 export function parseRaid(code: unknown): Save | null {
-  const [, map, estate, cards, towers, made] = (typeof code === 'string' && /^1(\d)([0-3])\.((?:[\da-z]{2}){0,20})\.((?:[\da-z]{5}[012]){1,60})(?:\.(\d{3}))?$/.exec(code)) || []
+  const [, map, estate, cards, towers, made, walls] = (typeof code === 'string' && /^1(\d)([0-3])\.((?:[\da-z]{2}){0,20})\.((?:[\da-z]{5}[012]){1,60})(?:\.(\d{3}))?(?:\.m((?:[1-5][\da-z]{8}){1,12}))?$/.exec(code)) || []
   if (!towers || !MAP_IDS[+map]) return null
   const s: Save = { ...newSave(), map: MAP_IDS[+map], astral: { estate: +estate, deck: 20 }, gold: 0, daily: 'raid', wave: 25, lives: BASE_LIVES, runBossMax: 9999, eventAt: 9999 }
   s.forge.design = made ? parseDesign(made) : null
@@ -81,6 +82,12 @@ export function parseRaid(code: unknown): Save | null {
     if (!tower.type || (tower.type === 'custom' && !s.forge.design) || !slots.includes(tower.slot) || s.towers.some((x) => x.slot === tower.slot)) return null
     if (tower.branch !== null && !TOWERS[tower.type].branches[tower.branch]) tower.branch = null
     s.towers.push(tower)
+  }
+  const { map: here } = s
+  if (walls && here === 'maze') {
+    s.walls.built = walls.match(/.{9}/g)!.map((b) => ({ level: +b[0], cells: b.slice(1).match(/../g)!.map((c) => parseInt(c, 36)) }))
+    const cells = s.walls.built.flatMap((b) => b.cells)
+    if (new Set(cells).size < cells.length || cells.some((i) => !slots.includes(i) || !inMaze(i))) return null
   }
   return s
 }

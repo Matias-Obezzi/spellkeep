@@ -616,6 +616,13 @@ export interface Field {
   near: number
   /** Only on the open field: how to go on from any step of it. */
   flow?: Flow
+  /** The walls on it. */
+  blocks?: Block[]
+}
+/** A wall of the open field: the plots it covers. */
+export interface Block {
+  cells: number[]
+  level: number
 }
 export const lengthOf = (path: Point[]) => path.slice(1).reduce((n, b, i) => n + Math.hypot(b[0] - path[i][0], b[1] - path[i][1]), 0)
 /** One field per map and number of estates. */
@@ -642,29 +649,30 @@ export const FIELDS = Object.fromEntries(ALL_MAPS.map((map) => {
     }
   })]
 })) as Record<MapId, Field[]>
-type Ground = { map: MapId; sketch?: string | null; astral: Partial<Record<AstralId, number>>; towers?: { slot: number }[] }
-export const fieldOf = (s: Ground) => (s.map === 'custom' ? sketchField(s.sketch) : s.map === 'maze' && s.towers?.length ? mazeField(s.astral.estate ?? 0, s.towers.map((t) => t.slot)) : FIELDS[s.map][s.astral.estate ?? 0])
+type Ground = { map: MapId; sketch?: string | null; astral: Partial<Record<AstralId, number>>; towers?: { slot: number }[]; walls?: { built: Block[] } }
+export const fieldOf = (s: Ground) => (s.map === 'custom' ? sketchField(s.sketch) : s.map === 'maze' && (s.towers?.length || s.walls?.built.length) ? mazeField(s.astral.estate ?? 0, (s.towers ?? []).map((t) => t.slot), s.walls?.built ?? []) : FIELDS[s.map][s.astral.estate ?? 0])
 
 const mazes = new Map<string, Field>()
-const inMaze = (slot: number) => ROW_OF[slot] > 0 && ROW_OF[slot] < 7
-function mazeField(estates: number, built: number[]): Field {
-  const walls = built.filter(inMaze).sort((a, b) => a - b)
-  const key = `${estates}|${walls}`
+export const inMaze = (slot: number) => ROW_OF[slot] > 0 && ROW_OF[slot] < 7
+function mazeField(estates: number, built: number[], blocks: Block[]): Field {
+  const walls = [...built.filter(inMaze), ...blocks.flatMap((b) => b.cells)].sort((a, b) => a - b)
+  const key = `${estates}|${walls}|${blocks.map((b) => `${b.level}:${b.cells}`).join('/')}`
   const known = mazes.get(key)
   if (known) return known
   const base = FIELDS.maze[estates]
   const run = flow(base.slots.filter(inMaze).map((i) => SLOTS[i]), walls.map((i) => SLOTS[i]))
   const main = base.roads[0].path
   const path = [...main.slice(0, -4), ...run.way(GATE), ...main.slice(-2)]
-  const field: Field = { ...base, len: lengthOf(path), roads: [{ path, from: 0 }], flow: run }
+  const field: Field = { ...base, len: lengthOf(path), roads: [{ path, from: 0 }], flow: run, blocks: blocks.map((b) => ({ ...b })) }
   if (mazes.size > 300) mazes.clear()
   mazes.set(key, field)
   return field
 }
-/** The open field with one more tower. */
-export const withWall = (s: Ground, slot: number) => fieldOf({ ...s, towers: [...(s.towers ?? []), { slot }] })
+/** The open field with these plots closed too. */
+export const withWalls = (s: Ground, slots: number[]) => fieldOf({ ...s, towers: [...(s.towers ?? []), ...slots.map((slot) => ({ slot }))] })
+export const withWall = (s: Ground, slot: number) => withWalls(s, [slot])
 /** Whether a tower there would leave no way to the castle. */
-export const seals = (s: Ground, slot: number) => s.map === 'maze' && inMaze(slot) && !s.towers?.some((t) => t.slot === slot) && !!withWall(s, slot).flow?.shut
+export const seals = (s: Ground, slot: number) => s.map === 'maze' && inMaze(slot) && !s.towers?.some((t) => t.slot === slot) && !s.walls?.built.some((b) => b.cells.includes(slot)) && !!withWall(s, slot).flow?.shut
 /** From a corner of the open field's road, or a step of the field, to the castle. */
 export function wayOn({ roads: [{ path }], flow }: Field, from: Point): Point[] {
   if (flow?.has(from)) return [...flow.way(from), ...path.slice(-2)]
