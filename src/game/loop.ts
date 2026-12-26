@@ -1,12 +1,13 @@
 import { useSyncExternalStore } from 'react'
 import { playFx, setAudioPrefs, setMood, stopVoice } from './audio.ts'
 import { actOf, fieldOf } from './content.ts'
-import { dailyPrize, newDaily, today } from './daily.ts'
+import { dailyPrize, newDaily, newDrawn, today } from './daily.ts'
 import { currentLesson, lessonOf, type LessonId } from './guide.ts'
 import { gainGear, type GearId } from './gear.ts'
 import { duelCode, markOf, newDuel, parseDuel, type Duel } from './duel.ts'
 import { newRaid, parseRaid } from './raid.ts'
 import { cleanName, firstRelay, newRelay, parseRelay, relayCode } from './relay.ts'
+import { MAX_SKETCHES, parseSketch, sketchId } from './sketch.ts'
 import { MAX_LEVEL, newTrip, tripPrize, tripSeed } from './trip.ts'
 import { GEAR_PHASE, TRIES, isSiege, newSiege, siegePrize, weekOf } from './siege.ts'
 import type { Renderer, View } from './render.ts'
@@ -40,9 +41,11 @@ export const ui = {
   /** What the guide is teaching right now. */
   lesson: null as LessonId | null,
   /** What just arrived by link: a challenge, or a defense to invade. */
-  dared: null as null | 'duel' | 'raid' | 'relay',
-  /** The relay that came by link, until it is taken. */
+  dared: null as null | 'duel' | 'raid' | 'relay' | 'map',
+  /** The relay or the map that came by link, until it is taken. */
   handed: '',
+  /** The map being drawn: a new one, or changes to this one. */
+  drawing: null as null | { code: string | null },
   /** The road the next squad of a raid takes. */
   gate: 0,
   offline: null as null | (ReturnType<typeof applyOffline> & { away: number }),
@@ -63,8 +66,8 @@ function load(): { save: Save; broken: boolean } {
 /** The career, set aside while a daily run or a siege is on. */
 let aside: Save | null = null
 export const career = () => aside
-export type Side = 'daily' | 'siege' | 'trip' | 'duel' | 'raid' | 'relay'
-export const sideOf = (s: Save): Side => (s.raid ? 'raid' : s.relay ? 'relay' : s.rival !== null ? 'duel' : s.trip ? 'trip' : isSiege(s) ? 'siege' : 'daily')
+export type Side = 'daily' | 'siege' | 'trip' | 'duel' | 'raid' | 'relay' | 'map'
+export const sideOf = (s: Save): Side => (s.sketch ? 'map' : s.raid ? 'raid' : s.relay ? 'relay' : s.rival !== null ? 'duel' : s.trip ? 'trip' : isSiege(s) ? 'siege' : 'daily')
 const sideKey = (side: Side) => `${SAVE_KEY}-${side}`
 const loaded = load()
 export const game: Game = createGame(loaded.save)
@@ -85,8 +88,10 @@ if (typeof location !== 'undefined') {
   }
   const handed = url.searchParams.get('posta')
   if (parseRelay(handed)) Object.assign(ui, { dared: 'relay', handed })
+  const map = url.searchParams.get('mapa')
+  if (parseSketch(map)) Object.assign(ui, { dared: 'map', handed: map })
   // Reloading shouldn't bring it again.
-  for (const k of ['reto', 'invadir', 'posta']) url.searchParams.delete(k)
+  for (const k of ['reto', 'invadir', 'posta', 'mapa']) url.searchParams.delete(k)
   if (url.href !== location.href) history.replaceState(null, '', url)
 }
 
@@ -122,9 +127,12 @@ export const siegeOpen = (s = aside ?? game.save) => s.sieges.open && s.sieges.w
 export const duelIn = (s: Save): Duel | null => parseDuel(s.duel)
 /** The defense being invaded: a friend's, or the player's own. */
 let foe = ''
+/** The drawn map being played. */
+let drawn = ''
 function newSide(side: Side, level = aside!.trips.level) {
   const s = aside!
   if (side === 'raid') return newRaid(foe)
+  if (side === 'map') return newDrawn(drawn, s)
   if (side === 'relay') return newRelay(s.baton.in!, s)
   if (side === 'duel') return newDuel(duelIn(s)!, s)
   if (side === 'daily') return newDaily(today(), s)
@@ -148,7 +156,7 @@ function enterSide(side: Side, level?: number) {
   try {
     save = parseSave(JSON.parse(localStorage.getItem(sideKey(side)) ?? 'null'))
   } catch { /* none left halfway, or unreadable: start over */ }
-  const goesOn = save && side !== 'raid' && (side === 'relay' ? save.relay?.code === aside.baton.in : side === 'duel' ? save.rival !== null && duelCode({ seed: save.daily!, level: save.trip?.level ?? 1, mark: save.rival }) === aside.duel : side === 'trip' ? !level && save.trip && aside.trips.open : save.daily === (side === 'siege' ? weekOf() : today()) && (side === 'daily' || siegeOpen()))
+  const goesOn = save && side !== 'raid' && (side === 'map' ? save.sketch === drawn : side === 'relay' ? save.relay?.code === aside.baton.in : side === 'duel' ? save.rival !== null && duelCode({ seed: save.daily!, level: save.trip?.level ?? 1, mark: save.rival }) === aside.duel : side === 'trip' ? !level && save.trip && aside.trips.open : save.daily === (side === 'siege' ? weekOf() : today()) && (side === 'daily' || siegeOpen()))
   replaceSave(goesOn ? save! : freshSide(side, level))
   ui.playing = true
 }
@@ -161,6 +169,23 @@ export function enterRaid(code: string) {
   foe = code
   enterSide('raid')
 }
+/** Plays on a drawn map, where it was left if it was the last one. */
+export function enterDrawn(code: string) {
+  drawn = code
+  enterSide('map')
+}
+/** Keeps a map, in the place of `old` when it is a change to that one. The record goes with the road and the plots, not with the name. */
+export function keepDrawn(code: string, old: string | null = null) {
+  const s = aside ?? game.save
+  const same = (id: string) => s.sketches.findIndex((x) => sketchId(x.code) === sketchId(id))
+  const [there, before] = [same(code), old === null ? -1 : same(old)]
+  if (there >= 0) s.sketches[there].code = code
+  else if (before >= 0) s.sketches[before] = { code, best: 0 }
+  else if (s.sketches.length < MAX_SKETCHES) s.sketches.unshift({ code, best: 0 })
+  else return false
+  return true
+}
+export const dropDrawn = (code: string) => void (game.save.sketches = game.save.sketches.filter((x) => x.code !== code))
 /** Plays a leg of this relay, goes on with the one left halfway, or starts a new one. */
 export function enterRelay(code = (aside ?? game.save).baton.in ?? firstRelay()) {
   ;(aside ?? game.save).baton = { in: code, out: null }
@@ -180,7 +205,10 @@ export function signRelay(name: string) {
 export const dropFoe = () => void (game.save.foe = null)
 export const dropDuel = () => void (game.save.duel = null)
 export const enterSiege = () => void ((siegeOpen() || triesLeft() > 0) && enterSide('siege'))
-export const restartSide = (level?: number) => replaceSave(freshSide(sideOf(game.save), level))
+export const restartSide = (level?: number) => {
+  drawn = game.save.sketch ?? drawn
+  replaceSave(freshSide(sideOf(game.save), level))
+}
 /** Recipes found in a side run count for the career. */
 const learnRecipes = (s: Save) => void (s.recipes = [...new Set([...s.recipes, ...game.save.recipes])])
 /** Back to the career, which earned its absence. A run still standing can be resumed the same day, or week. */
@@ -197,7 +225,7 @@ function closeSide() {
   const s = aside!
   const side = sideOf(game.save)
   learnRecipes(s)
-  ;({ daily: closeDaily, siege: closeSiege, trip: closeTrip, duel: closeDuel, raid: closeRaid, relay: closeRelay })[side](s)
+  ;({ daily: closeDaily, siege: closeSiege, trip: closeTrip, duel: closeDuel, raid: closeRaid, relay: closeRelay, map: closeDrawn })[side](s)
   try { localStorage.removeItem(sideKey(side)) } catch { /* storage unavailable */ }
   saveCareer(s)
 }
@@ -218,6 +246,14 @@ function closeDuel() {
 function closeRelay(s: Save) {
   s.baton = { in: null, out: game.save.lives > 0 ? relayCode(game.save, s.nick) : null }
   ui.result = { fragments: 0, best: 0, before: 0 }
+}
+function closeDrawn(s: Save) {
+  const { sketch, runMaxWave } = game.save
+  const mine = s.sketches.find((x) => sketchId(x.code) === sketchId(sketch!))
+  const before = mine?.best ?? 0
+  const best = Math.max(before, runMaxWave)
+  if (mine) mine.best = best
+  ui.result = { fragments: 0, best, before }
 }
 /** A friend's defense stays at hand until it falls. */
 function closeRaid(s: Save) {

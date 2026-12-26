@@ -20,6 +20,7 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Asedio de la semana.** Desde la oleada 20: tres intentos por semana contra un titán que vuelve más fuerte en cada fase. Eliges si las torres apuntan al escudo, al cuerno, a las grebas o al cuerpo. Paga fragmentos según tu mejor intento.
 - **Visitas.** Cada tantas oleadas alguien llega a la puerta con un trato: un mercader, una apuesta, una ruina que fortalece a todos. Espera tres oleadas y se va.
 - **Fusiones.** Dos torres de nivel 5 o más se funden en una de las 8 que no se pueden comprar, y liberan un solar. Las recetas están en la pantalla Mazo.
+- **Mapas propios.** Trazas el camino con el dedo, eliges dónde se construye y mandas el mapa por enlace. Se juega aparte de tu carrera, con las mismas cartas para todos, y cada mapa guarda tu récord. No da premios. Está en Crónica.
 - **Taller.** Desde la primera ascensión armas tu propia torre con tres piezas: una base (cómo dispara), una munición (el elemento) y un núcleo (qué la hace especial). Hay 252 combinaciones, le pones nombre y es tuya para siempre. Las piezas se compran con fragmentos. Está en Astral.
 - **Ascensión.** Reinicia la partida a cambio de fragmentos, que se gastan en 23 mejoras permanentes: agrandar la parcela hasta 44 solares, empezar varias oleadas más adelante, sumar espacios al mazo, reforzar los hechizos, potenciar las formaciones y más.
 - **Némesis.** El jefe que derriba tu muralla se queda con tu recuerdo: gana un apodo, una cicatriz y un poder de otro jefe, y vuelve más fuerte en la próxima partida. Si lo derrotas deja un trofeo con una mejora permanente. Hay veinte distintos y se ven en Crónica, en Bestias.
@@ -49,7 +50,7 @@ npm install
 npm run dev       # servidor local
 npm test          # motor, narrativa y guardado
 npm run build     # typecheck + build estático en dist/
-npm run balance   # un bot juega varias ascensiones e imprime el ritmo (acepta cantidad y mapa: npm run balance 2 gates; el reto del día: npm run balance daily 2026-12-25; el asedio: npm run balance siege 2026-W52; romper el Sello: npm run balance seal; una expedición y su dificultad: npm run balance trip 3; una posta entera: npm run balance relay; con SEED=n cambia la suerte)
+npm run balance   # un bot juega varias ascensiones e imprime el ritmo (acepta cantidad y mapa: npm run balance 2 gates; el reto del día: npm run balance daily 2026-12-25; el asedio: npm run balance siege 2026-W52; romper el Sello: npm run balance seal; una expedición y su dificultad: npm run balance trip 3; una posta entera: npm run balance relay; un mapa propio: npm run balance sketch y el código que va en su enlace; con SEED=n cambia la suerte)
 ```
 
 Usa Vite, React, TypeScript y Tailwind CSS. El motor (`src/game/sim.ts`) no depende del DOM ni de React: por eso los tests y el bot de balance corren en Node.
@@ -62,6 +63,7 @@ Usa Vite, React, TypeScript y Tailwind CSS. El motor (`src/game/sim.ts`) no depe
 | Reto del día | `src/game/daily.ts` |
 | Retos por enlace | `src/game/duel.ts` |
 | La posta entre amigos | `src/game/relay.ts` |
+| Mapas dibujados por jugadores | `src/game/sketch.ts` |
 | La postal del final | `src/ui/postcard.ts` |
 | Némesis: cicatrices, poderes y trofeos | `src/game/nemesis.ts` |
 | Cómo buscan camino en Campo abierto | `src/game/maze.ts` |

@@ -13,7 +13,7 @@ import { postcard, type PostcardText } from './postcard.ts'
 import { share, sharePicture } from './share.ts'
 
 /** Native modal dialog: focus trap and inert background come from the browser. `full` takes over the screen. */
-export function Modal({ title, children, onCancel, full }: { title: string; children: ReactNode; onCancel?: () => void; full?: boolean }) {
+export function Modal({ title, children, onCancel, full, broad }: { title: string; children: ReactNode; onCancel?: () => void; full?: boolean; /** Two columns on a phone lying down. */ broad?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = ref.current!
@@ -35,7 +35,7 @@ export function Modal({ title, children, onCancel, full }: { title: string; chil
       className={`no-bar overflow-y-auto overscroll-contain text-bone ${
         full
           ? 'h-dvh max-h-none w-screen max-w-none bg-transparent bg-linear-to-t from-line via-line/90 to-line/45 backdrop:bg-transparent'
-          : 'max-h-[90dvh] w-[calc(100vw-2rem)] max-w-md animate-rise sheet rounded-4xl border p-5 backdrop:bg-line/75'
+          : 'max-h-[90dvh] w-[calc(100vw-2rem)] max-w-md animate-rise sheet rounded-4xl border p-5 backdrop:bg-line/75' + (broad ? ' wide:max-w-3xl' : '')
       }`}
     >
       {full ? (

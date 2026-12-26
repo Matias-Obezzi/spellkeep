@@ -123,8 +123,8 @@ export type Fx =
 
 /** The run that just ended. */
 /** What a postcard shows of a run. */
-export type Shot = Pick<Save, 'map' | 'astral' | 'towers' | 'skins' | 'storyFlags' | 'wave'> & { deck: CardId[] }
-export const shotOf = ({ map, astral, towers, skins, storyFlags, wave, cards }: Save): Shot => ({ map, astral, towers, skins, storyFlags, wave, deck: cards.deck })
+export type Shot = Pick<Save, 'map' | 'sketch' | 'astral' | 'towers' | 'skins' | 'storyFlags' | 'wave'> & { deck: CardId[] }
+export const shotOf = ({ map, sketch, astral, towers, skins, storyFlags, wave, cards }: Save): Shot => ({ map, sketch, astral, towers, skins, storyFlags, wave, deck: cards.deck })
 export interface Summary extends Run {
   shot: Shot
   master: MasterId | null

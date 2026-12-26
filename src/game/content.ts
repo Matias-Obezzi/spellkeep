@@ -1,3 +1,4 @@
+import { sketchField } from './sketch.ts'
 import { GATE, flow, type Flow } from './maze.ts'
 import type { SpeakerId } from '../data/narrative.ts'
 export const ELEMENTS = ['phys', 'fire', 'ice', 'bolt', 'arcane', 'acid'] as const
@@ -505,7 +506,7 @@ export const spentOn = <Id extends string>(nodes: Node<Id>[], levels: Partial<Re
 export const W = 600
 export const H = 760
 export type Point = [number, number]
-export type MapId = 'valley' | 'cliffs' | 'cross' | 'gates' | 'maze'
+export type MapId = 'valley' | 'cliffs' | 'cross' | 'gates' | 'maze' | 'custom'
 interface MapDef {
   name: string
   desc: string
@@ -565,8 +566,20 @@ export const MAPS: Record<MapId, MapDef> = {
       [410, 75, 150, 225, 300, 375, 450, 525], [485, 75, 150, 225, 300, 375], [560, 75, 150, 225], [714, 55, 130, 205, 280, 355],
     ],
   },
+  // The ones players draw. These are all the steps they have for roads and plots: sketch.ts takes the ones in use.
+  custom: {
+    name: 'Mapa propio', desc: 'Lo dibujó un jugador',
+    rule: 'Sin reglas raras: solo tu camino y tus solares',
+    roads: [[[510, 110], [360, 110], [360, 635], [450, 635]]],
+    rows: [
+      [35, 360, 435], ...[110, 185, 260, 335, 410, 485].map((y) => [y, 60, 135, 210, 285, 360, 435, 510]),
+      ...[560, 635, 710].map((y) => [y, 60, 135, 210, 285, 360]),
+    ],
+  },
 }
-export const MAP_IDS = Object.keys(MAPS) as MapId[]
+const ALL_MAPS = Object.keys(MAPS) as MapId[]
+/** The ones of the game. */
+export const MAP_IDS = ALL_MAPS.filter((id): boolean => id !== 'custom')
 /** The dailies, sieges, trips and duels stay on these: a longer list would change every code already shared. */
 export const FIXED_MAPS = MAP_IDS.filter((id) => id !== 'maze')
 /** Each estate adds, on top of the map, one more stretch of road from side to side and a row of plots above it. */
@@ -600,7 +613,7 @@ export interface Field {
 }
 export const lengthOf = (path: Point[]) => path.slice(1).reduce((n, b, i) => n + Math.hypot(b[0] - path[i][0], b[1] - path[i][1]), 0)
 /** One field per map and number of estates. */
-export const FIELDS = Object.fromEntries(MAP_IDS.map((map) => {
+export const FIELDS = Object.fromEntries(ALL_MAPS.map((map) => {
   const { roads, rows } = MAPS[map]
   const land = [...rows, ...Array.from({ length: ESTATES }, (_, i) => estateRow(i + 1))]
   const first = SLOTS.length
@@ -623,8 +636,8 @@ export const FIELDS = Object.fromEntries(MAP_IDS.map((map) => {
     }
   })]
 })) as Record<MapId, Field[]>
-type Ground = { map: MapId; astral: Partial<Record<AstralId, number>>; towers?: { slot: number }[] }
-export const fieldOf = (s: Ground) => (s.map === 'maze' && s.towers?.length ? mazeField(s.astral.estate ?? 0, s.towers.map((t) => t.slot)) : FIELDS[s.map][s.astral.estate ?? 0])
+type Ground = { map: MapId; sketch?: string | null; astral: Partial<Record<AstralId, number>>; towers?: { slot: number }[] }
+export const fieldOf = (s: Ground) => (s.map === 'custom' ? sketchField(s.sketch) : s.map === 'maze' && s.towers?.length ? mazeField(s.astral.estate ?? 0, s.towers.map((t) => t.slot)) : FIELDS[s.map][s.astral.estate ?? 0])
 
 const mazes = new Map<string, Field>()
 const inMaze = (slot: number) => ROW_OF[slot] > 0 && ROW_OF[slot] < 7

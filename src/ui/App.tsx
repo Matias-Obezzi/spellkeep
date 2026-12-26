@@ -16,6 +16,7 @@ import { SKIN_IDS } from '../game/skins.ts'
 import { DEBUG, type Tower } from '../game/state.ts'
 import { DaredModal } from './Duel.tsx'
 import { AttackButton, InvadeModal, RaidPanel, RaidPowers } from './Raid.tsx'
+import { DrawModal, SentMapModal } from './Draw.tsx'
 import { HandedModal } from './Relay.tsx'
 import { TripMapModal } from './Trip.tsx'
 import { SideOverModal, SidePanel } from './Daily.tsx'
@@ -105,7 +106,7 @@ export function App() {
     refresh()
   }
   const leave = () => setAsk({
-    title: '¿Volver a tu partida?', body: s.raid ? 'La invasión no se guarda. Puedes empezarla de nuevo desde Crónica.' : s.relay ? 'La posta queda guardada como está. La sigues desde Crónica.' : s.rival !== null ? 'El reto queda guardado como está. Lo sigues desde Crónica.' : s.trip ? 'La expedición queda guardada como está y puedes seguirla cuando quieras.' : siege ? 'El asedio queda guardado en esta fase y puedes seguirlo hasta el domingo. No gasta otro intento.' : 'El reto queda guardado como está y puedes seguirlo hasta que termine el día.', yes: 'Volver',
+    title: '¿Volver a tu partida?', body: s.raid ? 'La invasión no se guarda. Puedes empezarla de nuevo desde Crónica.' : s.sketch ? 'La partida en este mapa queda guardada como está. La sigues desde Crónica.' : s.relay ? 'La posta queda guardada como está. La sigues desde Crónica.' : s.rival !== null ? 'El reto queda guardado como está. Lo sigues desde Crónica.' : s.trip ? 'La expedición queda guardada como está y puedes seguirla cuando quieras.' : siege ? 'El asedio queda guardado en esta fase y puedes seguirlo hasta el domingo. No gasta otro intento.' : 'El reto queda guardado como está y puedes seguirlo hasta que termine el día.', yes: 'Volver',
     onYes: () => {
       close()
       leaveSide()
@@ -354,7 +355,7 @@ export function App() {
                 onPointerUp={(e) => e.clientY - swipe.current > 32 && close()}
               >
                 <h2 className="flex-1 font-display text-2xl leading-none">
-                  {tower ? towerName(tower) : tab === 'daily' && s.relay ? 'La posta' : tab === 'daily' && s.rival !== null ? 'Reto de un amigo' : tab === 'daily' && s.trip ? 'Expedición' : tab === 'daily' && siege ? 'Asedio de la semana' : PANELS[tab].title}
+                  {tower ? towerName(tower) : tab === 'daily' && s.sketch ? 'Mapa propio' : tab === 'daily' && s.relay ? 'La posta' : tab === 'daily' && s.rival !== null ? 'Reto de un amigo' : tab === 'daily' && s.trip ? 'Expedición' : tab === 'daily' && siege ? 'Asedio de la semana' : PANELS[tab].title}
                 </h2>
                 {tower && <span className="rounded-lg bg-line px-2 py-1 font-extrabold text-gold">Nv. {tower.level}</span>}
                 <button className="-mr-2 grid size-11 place-items-center text-soft" aria-label="Cerrar" onClick={close}><Icon name="close" /></button>
@@ -394,7 +395,7 @@ export function App() {
             )}
             {s.raid ? null : s.daily ? (
               <>
-                {dockItem({ id: 'daily', icon: siege ? 'skull' : s.relay ? 'repeat' : 'flag', label: s.relay ? 'Posta' : s.trip ? 'Viaje' : siege ? 'Asedio' : 'Reto' })}
+                {dockItem({ id: 'daily', icon: siege ? 'skull' : s.sketch ? 'pencil' : s.relay ? 'repeat' : 'flag', label: s.sketch ? 'Mapa' : s.relay ? 'Posta' : s.trip ? 'Viaje' : siege ? 'Asedio' : 'Reto' })}
                 {dockTab({ icon: 'close', label: 'Salir', news: false, on: false, lit: false, wait: 0, onClick: leave })}
               </>
             ) : (
@@ -421,6 +422,8 @@ export function App() {
       {!ui.playing && ui.dared === 'duel' && <DaredModal />}
       {!ui.playing && ui.dared === 'raid' && <InvadeModal />}
       {!ui.playing && ui.dared === 'relay' && <HandedModal />}
+      {!ui.playing && ui.dared === 'map' && <SentMapModal />}
+      {ui.drawing && <DrawModal key={ui.drawing.code} />}
       {ui.playing && game.summary && <SummaryModal />}
       {ui.playing && game.decision && !game.summary && <DecisionModal key={game.decision.id} />}
       {ui.picking && !game.decision && !game.ending && !ui.offline && <OfferModal />}

@@ -1357,6 +1357,13 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
   }
 }
 
+/** A map being drawn, over the whole canvas. */
+export function paintField(cv: HTMLCanvasElement, field: Field, skin: SkinId) {
+  const k = cv.width / W
+  const c = cv.getContext('2d')!
+  c.setTransform(k, 0, 0, k, 0, -field.top * k)
+  drawScene(c, { act: 1, skin, field, flags: [], hurt: false }, { x0: 0, y0: field.top, x1: W, y1: H })
+}
 /** A corner of the map with the first tower on it, to choose a skin by eye. */
 export function skinPreview(skin: SkinId): string {
   const key = `skin/${skin}`

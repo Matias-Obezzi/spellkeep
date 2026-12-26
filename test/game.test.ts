@@ -16,6 +16,8 @@ import { duelCode, duelOf, markText, newDuel, parseDuel } from '../src/game/duel
 import { ROUND_POINTS, attack, costOf, forHire, newRaid, parseRaid, raidCode, usePower } from '../src/game/raid.ts'
 import { LEG, cleanName, firstRelay, newRelay, parseRelay, relayCode } from '../src/game/relay.ts'
 import { AMMO_IDS, BASE_IDS, CORE_IDS, attackOf, buyPiece, design, hasPiece, pieceCost, pieceOf, wield, type Design } from '../src/game/forge.ts'
+import { MAX_PLOTS, drawTo, isDone, parseSketch, sketchCode, sketchField, stepAt, suggest } from '../src/game/sketch.ts'
+import { newDrawn } from '../src/game/daily.ts'
 import { FLOORS, STOPS, newTrip, stopOf, touches, tripMap, tripPrize, waysOn } from '../src/game/trip.ts'
 import * as sim from '../src/game/sim.ts'
 import { SKINS } from '../src/game/skins.ts'
@@ -54,7 +56,8 @@ test('narrative data is consistent and every voiced line has its audio file', ()
 test('build plots stay clear of the road and of each other, at every size of the map', () => {
   assert.deepEqual(FIELDS.valley.map((f) => f.slots.length), [26, 32, 38, 44])
   assert.deepEqual([FIELDS.valley[3].slots[43], rowOf(0), rowOf(43)], [43, 0, 8], 'saved plots keep their index')
-  for (const f of Object.values(FIELDS).flat()) {
+  // The grid for drawn maps is all of its steps, with the road among them.
+  for (const f of MAP_IDS.flatMap((id) => FIELDS[id])) {
     assert.equal(f.rows.length, new Set(f.slots.map(rowOf)).size)
     for (const [i, slot] of f.slots.entries()) {
       const [x, y] = SLOTS[slot]
@@ -936,6 +939,42 @@ test('the workshop makes a tower of three pieces, which is built, sent and invad
   }
   assert.ok(sim.sell(g, a) && design(s, { ...mine, base: 'lathe' }) && sim.build(g, a, 'custom'))
   wield(null)
+})
+
+test('a map drawn with the finger is played, saved and sent like any other', () => {
+  const to = (road: number[], x: number, y: number) => drawTo(road, stepAt([x, y])!)
+  let road = [stepAt([510, 110])!]
+  assert.ok(!isDone(road) && parseSketch(sketchCode({ road, plots: suggest(road), name: 'Corto' })) === null, 'it has to reach the castle')
+  road = to(road, 60, 110)
+  assert.equal(road.length, 7)
+  // Going back over it takes it away, and it never crosses itself.
+  assert.equal(to(road, 285, 110).length, 4)
+  road = to(to(road, 60, 260), 510, 260)
+  assert.equal(new Set(to(road, 435, 35)).size, to(road, 435, 35).length)
+  road = to(to(to(road, 510, 410), 60, 410), 60, 635)
+  road = to(road, 360, 635)
+  assert.ok(isDone(road))
+  assert.deepEqual(to(road, 360, 710), road, 'nothing to draw past the castle')
+  const plots = suggest(road)
+  assert.ok(plots.length <= MAX_PLOTS && !plots.some((i) => road.includes(i)))
+  const code = sketchCode({ road, plots, name: 'Vuelta Ñandú' })
+  assert.deepEqual(parseSketch(code), { road, plots, name: 'Vuelta Ñandú' })
+  const field = sketchField(code)
+  // From above the screen to the castle, turn by turn.
+  assert.equal(field.len, 190 + 450 + 150 + 450 + 150 + 450 + 225 + 300 + 90)
+  assert.deepEqual([pointAt(field, 0), pointAt(field, field.len)], [[510, -80], [450, 635]])
+  assert.equal(field.rows.reduce((a, b) => a + b), plots.length)
+  for (const bad of [null, '', code.replace('l6', 'l7'), code.replace('l6', 'u1'), `${code}<b>`, code.replace(/\.[^.]+\./, '.000000000000.'), code.replace(/\.[^.]+\./, '.vvvvvvvvvvvu.')]) assert.equal(parseSketch(bad), null, String(bad))
+  const g = sim.createGame(newDrawn(code, newSave()), seeded(3))
+  const s = g.save
+  assert.ok(fieldOf(s) === field && sim.build(g, plots[0], 'archer') && !sim.build(g, road[3], 'archer'))
+  assert.deepEqual(newDrawn(code, newSave()).cards, newDrawn(code.replace('Vuelta Ñandú', 'Otro'), newSave()).cards, 'same cards whatever its name')
+  const back = parseSave(JSON.parse(JSON.stringify(s)))
+  assert.deepEqual([back.map, back.sketch, back.daily, back.towers.length], ['custom', code, s.daily, 1])
+  assert.deepEqual([parseSave({ ...JSON.parse(JSON.stringify(s)), sketch: 'x' }).map, parseSave({ ...newSave(), sketches: [{ code, best: 12 }, { code: 'x' }] }).sketches], ['valley', [{ code, best: 12 }]])
+  sim.callWave(g)
+  for (let t = 0; t < 400 && !g.over; t += 0.05) sim.step(g, 0.05)
+  assert.ok(g.over, 'it ends when the wall falls')
 })
 
 test('on the open field towers are walls: the way goes around them, can not be closed, and those walking turn', () => {

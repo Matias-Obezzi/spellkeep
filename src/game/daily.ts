@@ -1,6 +1,7 @@
 import { CARD_EVERY, drawOffer } from './cards.ts'
-import { CHALLENGE_IDS, FIXED_MAPS, waveGold } from './content.ts'
+import { CHALLENGE_IDS, FIXED_MAPS, waveGold, type ChallengeId, type MapId } from './content.ts'
 import { narrative } from '../data/narrative.ts'
+import { sketchId } from './sketch.ts'
 import { START_GOLD, newSave, type Save } from './state.ts'
 
 /*
@@ -33,9 +34,9 @@ export function dailyRules(date: string) {
   return { map: pick(FIXED_MAPS, rng), challenge: pick(CHALLENGE_IDS.filter((id) => id !== 'bare'), rng) }
 }
 /** A fresh run of that day. Only looks and preferences come along from the career. */
-export function newDaily(date: string, { audioPrefs, skins, rebirths, speed }: Save): Save {
+export function newDaily(date: string, { audioPrefs, skins, rebirths, speed }: Save, rules: { map: MapId; challenge: ChallengeId | null; sketch?: string } = dailyRules(date)): Save {
   const s: Save = {
-    ...newSave(), ...dailyRules(date), daily: date, audioPrefs: { ...audioPrefs }, skins: { ...skins }, rebirths, speed,
+    ...newSave(), ...rules, daily: date, audioPrefs: { ...audioPrefs }, skins: { ...skins }, rebirths, speed,
     wave: DAILY_START, runMaxWave: DAILY_START - 1, eventAt: DAILY_START + 2,
     // Every tower and spell is on the table from the start, and nobody tells the story.
     maxWaveEver: 60, seenDialogues: Object.keys(narrative.dialogues),
@@ -48,5 +49,9 @@ export function newDaily(date: string, { audioPrefs, skins, rebirths, speed }: S
   if (s.challenge === 'paper') s.lives = 5
   return s
 }
+export const isMapSeed = (v: unknown): v is string => typeof v === 'string' && /^mapa-[a-z0-9]{1,8}$/.test(v)
+/** A run on a map drawn by a player, under the rules of the daily one: each map deals the same cards to everybody. */
+export const newDrawn = (code: string, s: Save) =>
+  newDaily(`mapa-${seeded(sketchId(code))().toString(36).slice(2, 9)}`, s, { map: 'custom', challenge: null, sketch: code })
 /** Fragments for the best run of the day. */
 export const dailyPrize = (wave: number) => Math.max(0, Math.floor((wave - DAILY_START) / 4))

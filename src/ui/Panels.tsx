@@ -24,6 +24,7 @@ import { Recipes } from './Cards.tsx'
 import { DuelCard } from './Duel.tsx'
 import { Workshop } from './Forge.tsx'
 import { forgeOpen } from '../game/forge.ts'
+import { MapsCard } from './Draw.tsx'
 import { RelayCard } from './Relay.tsx'
 import { RaidCard } from './Raid.tsx'
 import { TripCard } from './Trip.tsx'
@@ -32,7 +33,7 @@ import { Portrait } from './Portrait.tsx'
 import { Cost, Icon, type IconName } from './Icon.tsx'
 import { Modal, type Ask } from './Modals.tsx'
 
-interface PanelProps {
+export interface PanelProps {
   ask: (a: Ask) => void
   close: () => void
 }
@@ -474,7 +475,7 @@ export function ChroniclePanel(props: PanelProps) {
   return (
     <>
       <Tabs views={STORY_VIEWS} view={view} set={setView} />
-      {view === 'missions' && <>{next && <p className="mb-3 leading-snug">En la oleada <strong>{next.wave}</strong> llega: <strong>{next.what}</strong>.</p>}<Missions /><div className="h-4" /><Habits />{isOpen(s, 'daily') && <H3>Otras batallas</H3>}<DuelCard />{(isOpen(s, 'daily') || s.baton.in) && <RelayCard />}{isOpen(s, 'trip') && <TripCard />}{isOpen(s, 'daily') && <DailyCard />}{isOpen(s, 'siege') && <SiegeCard />}<RaidCard /></>}
+      {view === 'missions' && <>{next && <p className="mb-3 leading-snug">En la oleada <strong>{next.wave}</strong> llega: <strong>{next.what}</strong>.</p>}<Missions /><div className="h-4" /><Habits />{isOpen(s, 'daily') && <H3>Otras batallas</H3>}<DuelCard />{(isOpen(s, 'daily') || s.baton.in) && <RelayCard />}{(isOpen(s, 'daily') || s.sketches.length > 0) && <MapsCard ask={props.ask} />}{isOpen(s, 'trip') && <TripCard />}{isOpen(s, 'daily') && <DailyCard />}{isOpen(s, 'siege') && <SiegeCard />}<RaidCard /></>}
       {view === 'feats' && <Feats />}
       {view === 'beasts' && <Bestiary />}
       {view === 'recipes' && <Recipes />}
@@ -739,7 +740,7 @@ function Toggle({ label, hint, on, disabled = false, set }: { label: string; hin
   )
 }
 /** A saved defense over the outline of the road. */
-const PlanMap = ({ plan, field = fieldOf({ ...game.save, towers: plan }) }: { plan: Planned[]; field?: Field }) => (
+export const PlanMap = ({ plan, field = fieldOf({ ...game.save, towers: plan }) }: { plan: Planned[]; field?: Field }) => (
   <svg viewBox={`0 ${field.top} ${W} ${H - field.top}`} aria-hidden="true" className="w-full rounded-xl bg-line/60">
     <path d={field.roads.map((r) => `M${r.path.join('L')}`).join('')} fill="none" stroke="var(--rule)" strokeWidth="34" strokeLinejoin="round" strokeLinecap="round" opacity="0.5" />
     {field.slots.map((i) => <ellipse key={i} cx={SLOTS[i][0]} cy={SLOTS[i][1] + 4} rx="26" ry="12" fill="var(--rule)" opacity="0.7" />)}

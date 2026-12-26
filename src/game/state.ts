@@ -10,6 +10,8 @@ import { LESSON_IDS, type LessonId } from './guide.ts'
 import { MAX_LEVEL, isTripSeed, parseTrip, type Trip } from './trip.ts'
 import { duelCode, parseDuel } from './duel.ts'
 import { AMMO_IDS, BASE_IDS, CORE_IDS, FREE, PIECE_IDS, type Forge, type PieceId } from './forge.ts'
+import { isMapSeed } from './daily.ts'
+import { MAX_SKETCHES, parseSketch } from './sketch.ts'
 import { parseRaid, type Raid } from './raid.ts'
 import { cleanName, isRelaySeed, parseRelay, type Relay } from './relay.ts'
 import { narrative, type Doctrine } from '../data/narrative.ts'
@@ -85,6 +87,10 @@ export interface Save {
   baton: { in: string | null; out: string | null }
   /** Pieces bought for the workshop, and the tower made with them. */
   forge: Forge
+  /** The drawn map this run is on. */
+  sketch: string | null
+  /** Maps the player drew or was sent, and the best wave on each. */
+  sketches: { code: string; best: number }[]
   /** How the player signs what they send. */
   nick: string
   gold: number
@@ -180,6 +186,8 @@ export const newSave = (): Save => ({
   foe: null,
   relay: null,
   baton: { in: null, out: null },
+  sketch: null,
+  sketches: [],
   nick: '',
   forge: { owned: [], design: null },
   dailies: { date: '', best: 0, days: 0 },
@@ -271,8 +279,9 @@ export function parseSave(data: unknown): Save {
   const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
   const astral = levels(s.astral, ASTRAL)
   const seal = levels(s.seal, SEAL)
-  const map = MAP_IDS.find((id) => id === s.map) ?? 'valley'
-  const here = fieldOf({ map, astral }).slots
+  const sketch = isMapSeed(s.daily) && parseSketch(s.sketch) ? (s.sketch as string) : null
+  const map = sketch ? 'custom' : MAP_IDS.find((id) => id === s.map) ?? 'valley'
+  const here = fieldOf({ map, astral, sketch }).slots
   const anywhere = MAP_IDS.flatMap((id) => FIELDS[id][astral.estate ?? 0].slots)
   /** Real towers on real plots, one per plot, next to the raw entry they came from. */
   const board = (v: unknown, plots: number[]) => {
@@ -323,7 +332,7 @@ export function parseSave(data: unknown): Save {
   const options = narrative.decisions.flatMap((q) => q.options)
   return {
     version: SAVE_VERSION,
-    daily: isDate(s.daily) || isWeek(s.daily) || isTripSeed(s.daily) || isRelaySeed(s.daily) ? s.daily : null,
+    daily: isDate(s.daily) || isWeek(s.daily) || isTripSeed(s.daily) || isRelaySeed(s.daily) || sketch ? (s.daily as string) : null,
     trip: isTripSeed(s.daily) ? parseTrip(s.daily, int(trip.level, 1, 1, MAX_LEVEL), list(trip.path).map((x) => int(x, -1, -1)), int(trip.left, 0), int(trip.bought, 0, 0, 99)) : null,
     trips: { level: int(trips.level, 1, 1, MAX_LEVEL), wins: int(trips.wins, 0), open: trips.open === true },
     sieges: { week: isWeek(sieges.week) ? sieges.week : '', used: int(sieges.used, 0, 0, 3), best: int(sieges.best, 0, 0, 9999), open: sieges.open === true },
@@ -335,6 +344,8 @@ export function parseSave(data: unknown): Save {
     relay: isRelaySeed(s.daily) ? (parseRelay(obj(s.relay).code)?.relay ?? null) : null,
     baton: { in: baton('in'), out: baton('out') },
     forge: { owned, design: plan && { ...plan, name: cleanName(String(drawn.name), 14).trim() || 'Mi torre' } },
+    sketch,
+    sketches: list(s.sketches).map(obj).filter((x) => parseSketch(x.code)).slice(0, MAX_SKETCHES).map((x) => ({ code: x.code as string, best: int(x.best, 0, 0, 4000) })),
     nick: typeof s.nick === 'string' ? cleanName(s.nick) : '',
     gold: num(s.gold, d.gold),
     fragments: int(s.fragments, 0, 0, Number.MAX_SAFE_INTEGER),
