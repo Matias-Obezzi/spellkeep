@@ -5,7 +5,7 @@ import { setAudioPrefs, unlockAudio } from '../game/audio.ts'
 import { CARD_IDS } from '../game/cards.ts'
 import { ASTRAL, SEAL, ENEMIES, GUILD, HEROES, TOWERS, TOWER_IDS, actOf, bossName, bossPower, fieldOf, nodeCost, SLOTS, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
-import { act, enterDaily, game, hasProgress, leaveSide, noView, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
+import { act, enterDaily, enterTrip, game, hasProgress, leaveSide, noView, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
 import * as sim from '../game/sim.ts'
 import { isReady } from '../game/goals.ts'
@@ -13,6 +13,7 @@ import { OPENS, isOpen, learn, lessonOf, type Part } from '../game/guide.ts'
 import { PARTS, PART_HP, PART_IDS, PHASE_STEP, isSiege, phaseOf, powerWave, siegeRules, type PartId } from '../game/siege.ts'
 import { SKIN_IDS } from '../game/skins.ts'
 import { DEBUG, type Tower } from '../game/state.ts'
+import { TripMapModal } from './Trip.tsx'
 import { SideOverModal, SidePanel } from './Daily.tsx'
 import { DeckButton, DeckPanel, OfferModal } from './Cards.tsx'
 import { DebugPanel } from './Debug.tsx'
@@ -99,7 +100,7 @@ export function App() {
     refresh()
   }
   const leave = () => setAsk({
-    title: '¿Volver a tu partida?', body: siege ? 'El asedio queda guardado en esta fase y puedes seguirlo hasta el domingo. No gasta otro intento.' : 'El reto queda guardado como está y puedes seguirlo hasta que termine el día.', yes: 'Volver',
+    title: '¿Volver a tu partida?', body: s.trip ? 'La expedición queda guardada como está y puedes seguirla cuando quieras.' : siege ? 'El asedio queda guardado en esta fase y puedes seguirlo hasta el domingo. No gasta otro intento.' : 'El reto queda guardado como está y puedes seguirlo hasta que termine el día.', yes: 'Volver',
     onYes: () => {
       close()
       leaveSide()
@@ -341,7 +342,7 @@ export function App() {
                 onPointerUp={(e) => e.clientY - swipe.current > 32 && close()}
               >
                 <h2 className="flex-1 font-display text-2xl leading-none">
-                  {tower ? towerName(tower) : tab === 'daily' && siege ? 'Asedio de la semana' : PANELS[tab].title}
+                  {tower ? towerName(tower) : tab === 'daily' && s.trip ? 'Expedición' : tab === 'daily' && siege ? 'Asedio de la semana' : PANELS[tab].title}
                 </h2>
                 {tower && <span className="rounded-lg bg-line px-2 py-1 font-extrabold text-gold">Nv. {tower.level}</span>}
                 <button className="-mr-2 grid size-11 place-items-center text-soft" aria-label="Cerrar" onClick={close}><Icon name="close" /></button>
@@ -366,7 +367,7 @@ export function App() {
             <WaveButton />
             {s.daily ? (
               <>
-                {dockItem({ id: 'daily', icon: siege ? 'skull' : 'flag', label: siege ? 'Asedio' : 'Reto' })}
+                {dockItem({ id: 'daily', icon: siege ? 'skull' : 'flag', label: s.trip ? 'Viaje' : siege ? 'Asedio' : 'Reto' })}
                 {dockTab({ icon: 'close', label: 'Salir', news: false, on: false, lit: false, wait: 0, onClick: leave })}
               </>
             ) : (
@@ -394,6 +395,7 @@ export function App() {
       {ui.playing && game.decision && !game.summary && <DecisionModal key={game.decision.id} />}
       {ui.picking && !game.decision && !game.ending && !ui.offline && <OfferModal />}
       {ui.visiting && !game.over && game.save.event && !ui.picking && !game.decision && !game.ending && !game.summary && !ui.offline && <VisitModal />}
+      {ui.playing && s.trip && !s.trip.left && !s.event && !ui.picking && !ui.scouting && !game.over && <TripMapModal />}
       {ui.result && <SideOverModal />}
       {game.ending && <EndingModal key={game.ending} />}
       {ui.offline && !game.decision && <OfflineModal />}
@@ -431,6 +433,12 @@ const dockTab = ({ icon, label, news, on, lit, wait, onClick }: { icon: IconName
 function WaveButton() {
   const s = game.save
   const callable = sim.canCallWave(game) && !ui.paused
+  if (s.trip && !s.trip.left)
+    return (
+      <button onClick={act(() => (ui.scouting = false))} className="relative -mt-10 mb-1 grid size-22 animate-beckon place-items-center justify-self-center rounded-full bg-gold shadow-[0_6px_20px_#0009] wide:my-3 wide:size-18 wide:self-center">
+        <span className="absolute inset-1.5 grid content-center justify-items-center gap-1 rounded-full bg-linear-150 from-accent-2 to-accent text-on-accent"><Icon name="flag" className="size-8" /><span className="text-xs leading-none font-bold">Mapa</span></span>
+      </button>
+    )
   const total = sim.groupsOf(s).reduce((n, g) => n + g.count, 0)
   const left = game.fighting ? (game.queue.length + game.enemies.length) / total : s.towers.length ? game.timer / sim.WAVE_PAUSE : 1
   return (
@@ -506,10 +514,18 @@ function Title() {
       <div className="w-full max-w-sm animate-rise">
         <p className="mb-5 text-xl leading-snug text-balance">Eres el último de los constructores. Defiende el reino y decide qué hacer cuando vuelva la magia.</p>
         <button autoFocus className="btn-gold min-h-16 w-full text-2xl" onClick={begin}>{hasProgress() ? 'Continuar' : 'Jugar'}</button>
-        {isOpen(game.save, 'daily') && <button className="btn-line mt-2 w-full" onClick={act(() => {
-          unlockAudio()
-          enterDaily()
-        })}>Reto del día</button>}
+        {isOpen(game.save, 'daily') && (
+          <div className="mt-2 flex gap-2 *:flex-1">
+            {isOpen(game.save, 'trip') && <button className="btn-line" onClick={act(() => {
+              unlockAudio()
+              enterTrip()
+            })}>Expedición</button>}
+            <button className="btn-line" onClick={act(() => {
+              unlockAudio()
+              enterDaily()
+            })}>Reto del día</button>
+          </div>
+        )}
         <p className="mt-3 text-soft">{TOWER_IDS.length} torres, {CARD_IDS.length} cartas, {SKIN_IDS.length} apariencias, {narrative.endings.length} finales</p>
       </div>
     </div>

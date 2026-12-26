@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import { endingReady, narrative } from '../src/data/narrative.ts'
 import { CARD_IDS, activeCards, deckSize, drawOffer, formation, rowOf } from '../src/game/cards.ts'
-import { ENEMIES, FIELDS, FUSION_IDS, HERO_IDS, MASTERY_DMG, MASTERY_MAX, RELICS, SLOTS, masteryLevel, masteryXp, pointAt, TOWERS, TOWER_IDS, waveGroups } from '../src/game/content.ts'
+import { ENEMIES, FIELDS, FUSION_IDS, HERO_IDS, MASTERY_DMG, MASTERY_MAX, RELICS, SLOTS, masteryLevel, masteryXp, pointAt, TOWERS, TOWER_IDS, fieldOf, waveGroups } from '../src/game/content.ts'
 import { DAILY_START, dailyPrize, newDaily } from '../src/game/daily.ts'
 import { EVENT_IDS } from '../src/game/events.ts'
 import { fmt } from '../src/game/format.ts'
@@ -11,6 +11,7 @@ import { GEAR, GEAR_IDS, GEAR_MAX, gainGear } from '../src/game/gear.ts'
 import { beastOf, partsOf } from '../src/game/bestiary.ts'
 import { LESSON_IDS, comingUp, currentLesson, isOpen } from '../src/game/guide.ts'
 import { newSiege, siegePrize, siegeRules, weekOf } from '../src/game/siege.ts'
+import { FLOORS, STOPS, newTrip, stopOf, touches, tripMap, tripPrize, waysOn } from '../src/game/trip.ts'
 import * as sim from '../src/game/sim.ts'
 import { SKINS } from '../src/game/skins.ts'
 import { exportSave, importSave, newSave, parseSave, type Save } from '../src/game/state.ts'
@@ -695,6 +696,56 @@ test('the weekly siege: same titan for all, parts to break, phases that harden, 
   next.dist = 1e6
   sim.step(g, 0.01)
   assert.deepEqual([g.over, s.breaches], [true, 0])
+})
+
+test('expeditions: a road that never dead-ends, stops that pay, and an end on both sides', () => {
+  for (let i = 0; i < 200; i++) {
+    const map = tripMap(`exp-${i}`)
+    for (const [f, stops] of map.slice(0, -1).entries()) {
+      if (f) assert.ok(stops.includes('fight'))
+      for (const lane of [0, 1, 2]) assert.ok(!stops[lane] || map[f + 1].some((next, to) => next && touches(lane, to)), `exp-${i} floor ${f}`)
+    }
+  }
+  const g = sim.createGame(newTrip('exp-7', 1, newSave()), seeded())
+  const s = g.save
+  s.gold = 1e9
+  assert.equal(sim.canCallWave(g), false)
+  for (const slot of fieldOf(s).slots.slice(0, 8)) sim.build(g, slot, 'archer')
+  run(g, 30)
+  assert.equal(g.fighting, false, 'nobody comes while choosing the way')
+  assert.equal(sim.goTo(g, 0), false)
+  for (const t of s.towers) t.level = 200
+  while (!g.over) {
+    const lane = waysOn(s).sort((a, b) => (tripMap(s.daily!)[s.trip!.path.length][a] === 'shop' ? -1 : 1) - (tripMap(s.daily!)[s.trip!.path.length][b] === 'shop' ? -1 : 1))[0]
+    assert.ok(sim.goTo(g, lane))
+    const stop = stopOf(s)!
+    const { pending } = s.cards
+    if (stop === 'shop') {
+      const [{ cost }] = sim.deals(g)
+      sim.takeDeal(g, 0)
+      assert.ok(sim.deals(g)[0].cost > cost, 'the shop stays open, dearer')
+      sim.takeDeal(g, 4)
+      assert.deepEqual([s.event, s.cards.pending], [null, pending + 1])
+    } else if (stop === 'visit') s.event = null
+    else {
+      // Leaving halfway comes back to the same stop.
+      assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).trip, s.trip)
+      assert.equal(s.trip!.left, STOPS[stop].waves)
+      for (let i = 0; i < 300 && s.trip!.left; i++) run(g, 1)
+      assert.equal(s.trip!.left, 0)
+      if (stop !== 'boss') assert.equal(s.cards.pending, pending + 1)
+    }
+  }
+  assert.deepEqual([s.trip!.won, s.trip!.path.length, tripPrize(s.trip!)], [true, FLOORS, FLOORS + 6])
+  // A way that isn't on the map is cut where it goes wrong.
+  assert.deepEqual(parseSave({ version: 1, daily: 'exp-7', trip: { level: 99, path: [1, 9, 1], left: 50 } }).trip, { level: 20, path: [1], left: 3, bought: 0, won: false })
+  assert.equal(parseSave({ version: 1, daily: 'exp-../x', trip: {} }).trip, null)
+  const lost = sim.createGame(newTrip('exp-8', 1, newSave()), seeded())
+  sim.build(lost, fieldOf(lost.save).slots[0], 'archer')
+  sim.goTo(lost, 1)
+  lost.save.lives = 0
+  run(lost, 1)
+  assert.deepEqual([lost.over, tripPrize(lost.save.trip!)], [true, 0])
 })
 
 test('a kind of tower gets better with use, for good, but not in a daily run', () => {

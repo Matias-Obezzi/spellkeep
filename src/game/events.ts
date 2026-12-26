@@ -11,6 +11,8 @@ export interface Visit {
   m: Mods
   maxLives: number
   earn: (gold: number) => void
+  /** Luck of this visit. */
+  rng: () => number
 }
 interface Choice {
   label: string
@@ -18,6 +20,8 @@ interface Choice {
   /** Price, in waves' worth of gold. */
   cost?: number
   ok?: (v: Visit) => boolean
+  /** The deal stays on the table after it, dearer each time. */
+  stay?: true
   /** Does it, and returns what to tell the player. */
   go: (v: Visit) => string
 }
@@ -41,7 +45,7 @@ const strong = (s: Save) => CARD_IDS.some((id) => best.includes(CARDS[id].rarity
 const leave = (label: string): Choice => ({ label, desc: 'No pasa nada', go: () => '' })
 const bet = (share: number) => (v: Visit) => {
   const stake = Math.floor(v.g.save.gold * share)
-  if (v.g.rng() < 0.5) {
+  if (v.rng() < 0.5) {
     v.earn(stake)
     return 'Cara. Ganas la apuesta.'
   }
@@ -56,6 +60,20 @@ export const EVENTS = {
       { label: 'Comprar una carta', desc: 'Eliges una entre tres', cost: 5, ok: (v) => takesCards(v.g.save), go: (v) => (v.g.save.cards.pending++, '') },
       { label: 'Comprar ladrillos', desc: '+8 de muralla, hasta el máximo', cost: 2.5, ok: (v) => v.g.save.lives < v.maxLives, go: (v) => (mend(v, 8), 'La muralla vuelve a parecer una muralla.') },
       leave('Seguir de largo'),
+    ],
+  },
+  /** Only at the shops of an expedition. */
+  bazaar: {
+    name: 'Tienda del camino', icon: 'coin', text: 'Compra lo que quieras. Cada cosa que lleves encarece la siguiente.', open: () => false,
+    choices: [
+      { label: 'Una carta', desc: 'Eliges una entre tres', cost: 3, stay: true, go: (v) => (v.g.save.cards.pending++, '') },
+      {
+        label: 'Una carta rara o mejor', desc: 'Eliges una entre tres', cost: 6, stay: true,
+        go: ({ g, rng }) => (Object.assign(g.save.cards, { pending: g.save.cards.pending + 1, offer: drawOffer(g.save, rng, ['rare', ...best]) }), ''),
+      },
+      { label: 'El herrero', desc: '+3 niveles para todas tus torres', cost: 5, stay: true, ok: (v) => v.g.save.towers.length > 0, go: (v) => (levels(3)(v), 'Todas las torres subieron tres niveles.') },
+      { label: 'Ladrillos', desc: '+8 de muralla, hasta el máximo', cost: 2, stay: true, ok: (v) => v.g.save.lives < v.maxLives, go: (v) => (mend(v, 8), 'La muralla vuelve a parecer una muralla.') },
+      { label: 'Seguir viaje', desc: 'Vuelves al mapa', go: () => '' },
     ],
   },
   dice: {
@@ -109,9 +127,9 @@ export const EVENTS = {
     choices: [
       {
         label: 'Ofrecer la muralla', desc: 'Pierdes la mitad de la muralla. Eliges entre cartas legendarias y malditas', ok: (v) => v.g.save.lives >= 6,
-        go: ({ g }) => {
+        go: ({ g, rng }) => {
           g.save.lives = Math.ceil(g.save.lives / 2)
-          Object.assign(g.save.cards, { pending: g.save.cards.pending + 1, offer: drawOffer(g.save, g.rng, best) })
+          Object.assign(g.save.cards, { pending: g.save.cards.pending + 1, offer: drawOffer(g.save, rng, best) })
           return ''
         },
       },
@@ -123,9 +141,9 @@ export const EVENTS = {
     choices: [
       {
         label: 'Cambiar tu última carta', desc: 'Te da otra al azar, rara o mejor',
-        go: ({ g }) => {
+        go: ({ g, rng }) => {
           const { deck } = g.save.cards
-          const [id] = drawOffer(g.save, g.rng, ['rare', ...best])
+          const [id] = drawOffer(g.save, rng, ['rare', ...best])
           if (!id) return 'No tenía ninguna que te faltara.'
           deck[deck.length - 1] = id
           return `Ahora tienes ${CARDS[id].name}.`
@@ -155,6 +173,6 @@ export function drawEvent(s: Save, rng: () => number, not?: EventId): EventId {
 /** The deals on the table, priced and checked. */
 export const dealsOf = (id: EventId, v: Visit) =>
   eventOf(id).choices.map((c) => {
-    const cost = c.cost ? worth(v, c.cost) : 0
+    const cost = c.cost ? Math.ceil(worth(v, c.cost) * 1.5 ** (v.g.save.trip?.bought ?? 0)) : 0
     return { ...c, cost, ok: v.g.save.gold >= cost && (c.ok?.(v) ?? true) }
   })

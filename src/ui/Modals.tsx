@@ -153,11 +153,12 @@ export function SummaryModal() {
 }
 
 export function VisitModal() {
-  const { id } = game.save.event!
+  const { event, trip } = game.save
+  const { id } = event!
   const { name, text, icon } = eventOf(id)
   const later = act(() => Object.assign(ui, { visiting: false, snubbed: true }))
   return (
-    <Modal title={name} onCancel={later}>
+    <Modal title={name} onCancel={trip ? undefined : later}>
       <div className="mb-4 flex items-center gap-4">
         <span className="grid size-18 shrink-0 place-items-center rounded-full bg-linear-150 from-accent-2 to-accent text-on-accent shadow-[inset_0_2px_0_#ffffff70]"><Icon name={icon} className="size-10" /></span>
         <p className="text-lg leading-snug">{text}</p>
@@ -180,7 +181,7 @@ export function VisitModal() {
           </button>
         ))}
       </div>
-      <button className="btn-line mt-4 w-full" onClick={later}>Decidir después</button>
+      {!trip && <button className="btn-line mt-4 w-full" onClick={later}>Decidir después</button>}
       <p className="mt-2 text-center text-sm text-soft">Tienes {fmt(game.save.gold)} de oro y {game.save.lives} de muralla.</p>
     </Modal>
   )

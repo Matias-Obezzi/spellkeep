@@ -13,6 +13,7 @@ import { EVENT_EVERY, EVENT_WAIT, dealsOf, drawEvent, eventOf, type Visit } from
 import { SKINS, SKIN_IDS } from './skins.ts'
 import { HORN_EVERY, PARTS, PART_GOLD, PART_HP, PART_IDS, PHASE_STEP, SHIELDED, TITAN_GOLD, isSiege, phaseOf, powerWave, siegeRules, titanHp, type PartId } from './siege.ts'
 import { BEASTS, WEAK_DMG, beastOf, lookOf, lore, partsOf, type BeastId } from './bestiary.ts'
+import { ELITE, STARTS, STOPS, stopOf, tripHp, waysOn } from './trip.ts'
 import { debuts } from './guide.ts'
 import { BELL_EVERY, EMBER_RADIUS, GEAR, gainGear, worn } from './gear.ts'
 import { BASE_LIVES, START_GOLD, newRun, newSave, type Planned, type Run, type Save, type Tower } from './state.ts'
@@ -814,7 +815,7 @@ export function startWave(g: Game) {
   if (spellOpen(s, 'meteor')) say(g, 'first_spell')
 }
 export const canCallWave = (g: Game) =>
-  !g.decision && !g.queue.length && !g.enemies.some((e) => e.type === 'boss') && g.enemies.length < 60 && g.save.towers.length > 0
+  !g.decision && (!g.save.trip || g.save.trip.left > (g.fighting ? 1 : 0)) && !g.queue.length && !g.enemies.some((e) => e.type === 'boss') && g.enemies.length < 60 && g.save.towers.length > 0
 export const callBonus = (g: Game) =>
   Math.ceil(waveGold(g.save.wave) * 0.25 * (g.fighting ? 1 : g.timer / WAVE_PAUSE) * getMods(g).gold)
 /** Player-requested wave: pays for the time skipped. */
@@ -832,12 +833,35 @@ function advanceWave(g: Game) {
   g.save.wave += isSiege(g.save) ? PHASE_STEP : 1
   g.fighting = false
   g.timer = WAVE_PAUSE
+  if (g.save.trip && !--g.save.trip.left) stopCleared(g)
   checkDecisions(g)
+}
+// --- Expeditions ---
+/** Goes on to a stop of the next floor. */
+export function goTo(g: Game, lane: number) {
+  const s = g.save
+  if (!s.trip || !waysOn(s).includes(lane)) return false
+  s.wave = STARTS[s.trip.path.length]
+  s.trip.path.push(lane)
+  const stop = stopOf(s)!
+  Object.assign(s.trip, { left: STOPS[stop].waves, bought: 0 })
+  g.timer = WAVE_PAUSE
+  if (stop === 'elite') s.omen = { ...ELITE, left: STOPS.elite.waves }
+  const guest = stop === 'shop' ? 'bazaar' : stop === 'visit' ? drawEvent(s, luck(g, `visit ${s.wave}`), s.lastEvent ?? undefined) : null
+  if (guest) Object.assign(s, { event: { id: guest, left: EVENT_WAIT }, lastEvent: guest })
+  return true
+}
+function stopCleared(g: Game) {
+  const s = g.save
+  const stop = stopOf(s)
+  if (stop === 'boss') s.trip!.won = g.over = true
+  else s.cards.pending++
+  if (stop === 'elite') s.cards.offer = drawOffer(s, luck(g, `elite ${s.wave}`), ['rare', 'legend', 'curse'])
 }
 function waveCleared(g: Game) {
   const s = g.save
   // Waves called early are cleared together, so one clear can cross more than one mark.
-  if (s.challenge !== 'bare') s.cards.pending += Math.max(0, Math.floor(s.wave / CARD_EVERY) - Math.floor(s.runMaxWave / CARD_EVERY))
+  if (s.challenge !== 'bare' && !s.trip) s.cards.pending += Math.max(0, Math.floor(s.wave / CARD_EVERY) - Math.floor(s.runMaxWave / CARD_EVERY))
   if (s.cards.pending) say(g, 'first_card')
   if (s.wave > s.runMaxWave) Object.assign(s, { runMaxWave: s.wave }), (s.run.bestAt = s.run.time)
   // The first one introduces herself.
@@ -862,6 +886,7 @@ function waveCleared(g: Game) {
 /** Brings a visitor to the gate, or takes away the one who got tired of waiting. */
 function visits(g: Game) {
   const s = g.save
+  if (s.trip) return
   if (s.event) {
     if (--s.event.left <= 0) s.event = null
   } else if (s.wave >= s.eventAt && s.wave % CARD_EVERY) {
@@ -876,15 +901,16 @@ function visits(g: Game) {
 }
 const visit = (g: Game): Visit => {
   const m = getMods(g)
-  return { g, m, maxLives: maxLives(m), earn: (n) => earn(g, n) }
+  return { g, m, maxLives: maxLives(m), earn: (n) => earn(g, n), rng: luck(g, `deal ${g.save.wave} ${g.save.trip?.bought}`) }
 }
 export const deals = (g: Game) => (g.save.event ? dealsOf(g.save.event.id, visit(g)) : [])
 export function takeDeal(g: Game, i: number) {
   const deal = deals(g)[i]
   if (!deal?.ok || !pay(g, deal.cost)) return false
-  g.save.event = null
-  g.save.stats.deals++
   const news = deal.go(visit(g))
+  if (deal.stay && g.save.trip) g.save.trip.bought++
+  else g.save.event = null
+  g.save.stats.deals++
   if (news) toast(g, news)
   emit(g, { k: 'golden' })
   return true
@@ -1008,7 +1034,7 @@ function bountyAt(s: Save, e: Enemy, m: Mods) {
 export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist = 0, road = 0) {
   const def = ENEMIES[type]
   const { omen } = g.save
-  let hp = enemyHp(wave, sealOf(g.save, 'calm')) * def.hp * (omen?.hp ?? 1) * (g.save.daily && !isSiege(g.save) ? DAILY_RAMP ** (wave - DAILY_START) : 1)
+  let hp = enemyHp(wave, sealOf(g.save, 'calm')) * def.hp * (omen?.hp ?? 1) * (g.save.trip ? tripHp(g.save.trip.level, wave) : g.save.daily && !isSiege(g.save) ? DAILY_RAMP ** (wave - DAILY_START) : 1)
   gold *= omen?.gold ?? 1
   const field = fieldOf(g.save)
   dist = Math.max(field.roads[road].from, dist)
@@ -1431,7 +1457,7 @@ export function step(g: Game, dt: number) {
 
   if (g.fighting && !g.queue.length && !g.enemies.length) waveCleared(g)
   if (g.decision) return
-  if (!g.fighting && s.towers.length) {
+  if (!g.fighting && s.towers.length && (!s.trip || s.trip.left)) {
     g.timer -= dt
     if (g.timer <= 0 || (s.auto.wave && s.maxWaveEver >= AUTO_WAVE_AT && g.timer < WAVE_PAUSE - 1)) startWave(g)
   }

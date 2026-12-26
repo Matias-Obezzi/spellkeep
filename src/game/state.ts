@@ -6,6 +6,7 @@ import { SKIN_IDS, type SkinId } from './skins.ts'
 import { BEAST_IDS, type BeastId } from './bestiary.ts'
 import { GEAR, GEAR_IDS, GEAR_MAX, type GearId, type GearSlot } from './gear.ts'
 import { LESSON_IDS, type LessonId } from './guide.ts'
+import { MAX_LEVEL, isTripSeed, parseTrip, type Trip } from './trip.ts'
 import { narrative, type Doctrine } from '../data/narrative.ts'
 
 /** ?debug=1 uses its own slot, so testing never touches a real career. */
@@ -53,8 +54,12 @@ export interface Run {
 export const newRun = (best = 0): Run => ({ dmg: {}, kills: 0, bosses: 0, breaches: 0, time: 0, draws: 0, best, score: 0, bestAt: 0, told: false })
 export interface Save {
   version: number
-  /** Date of the daily run this is, or week of the siege, or null for the career. */
+  /** Date of the daily run this is, or week of the siege, or seed of the expedition, or null for the career. */
   daily: string | null
+  /** Where the expedition stands. */
+  trip: Trip | null
+  /** The career's expeditions: hardest level open, how many it won, and whether one was left halfway. */
+  trips: { level: number; wins: number; open: boolean }
   /** The career's last daily run: its date, best wave, and how many days it has played. */
   dailies: { date: string; best: number; days: number }
   /** The career's last siege: tries used, best score, and whether one was left halfway. */
@@ -136,6 +141,8 @@ export interface Save {
 export const newSave = (): Save => ({
   version: SAVE_VERSION,
   daily: null,
+  trip: null,
+  trips: { level: 1, wins: 0, open: false },
   dailies: { date: '', best: 0, days: 0 },
   sieges: { week: '', used: 0, best: 0, open: false },
   gold: START_GOLD,
@@ -251,6 +258,7 @@ export function parseSave(data: unknown): Save {
   const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v)
   const sieges = obj(s.sieges)
   const isWeek = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-W\d\d$/.test(v)
+  const [trip, trips] = [obj(s.trip), obj(s.trips)]
   const towerNums = (v: unknown) => Object.fromEntries(TOWER_IDS.map((id) => [id, num(obj(v)[id], 0)]).filter(([, n]) => n))
   const [event, omen] = [obj(s.event), obj(s.omen)]
   const eventId = (v: unknown) => EVENT_IDS.find((id) => id === v) ?? null
@@ -260,7 +268,9 @@ export function parseSave(data: unknown): Save {
   const options = narrative.decisions.flatMap((q) => q.options)
   return {
     version: SAVE_VERSION,
-    daily: isDate(s.daily) || isWeek(s.daily) ? s.daily : null,
+    daily: isDate(s.daily) || isWeek(s.daily) || isTripSeed(s.daily) ? s.daily : null,
+    trip: isTripSeed(s.daily) ? parseTrip(s.daily, int(trip.level, 1, 1, MAX_LEVEL), list(trip.path).map((x) => int(x, -1, -1)), int(trip.left, 0), int(trip.bought, 0, 0, 99)) : null,
+    trips: { level: int(trips.level, 1, 1, MAX_LEVEL), wins: int(trips.wins, 0), open: trips.open === true },
     sieges: { week: isWeek(sieges.week) ? sieges.week : '', used: int(sieges.used, 0, 0, 3), best: int(sieges.best, 0, 0, 9999), open: sieges.open === true },
     dailies: { date: isDate(dailies.date) ? dailies.date : '', best: int(dailies.best, 0, 0, 4000), days: int(dailies.days, 0) },
     gold: num(s.gold, d.gold),
@@ -277,7 +287,7 @@ export function parseSave(data: unknown): Save {
     mastery: towerNums(s.mastery),
     cards: {
       deck,
-      offer: (strs(cards.offer, CARD_IDS) as CardId[]).filter((id) => !deck.includes(id)).slice(0, 3),
+      offer: (strs(cards.offer, CARD_IDS) as CardId[]).filter((id) => !deck.includes(id)).slice(0, 3 + (seal.hand ?? 0)),
       // Runs from before the deck existed get the cards they would have earned.
       pending: int(cards.pending, s.cards ? 0 : Math.min(10, Math.floor(int(s.runMaxWave, 0, 0, 4000) / CARD_EVERY)), 0, 999),
       rerolls: int(cards.rerolls, 0, 0, 99),

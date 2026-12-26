@@ -18,6 +18,7 @@ import * as sim from '../game/sim.ts'
 import { SKINS, SKIN_IDS } from '../game/skins.ts'
 import { exportSave, importSave, newSave, type Planned, type Tower } from '../game/state.ts'
 import { TINT } from './Cards.tsx'
+import { TripCard } from './Trip.tsx'
 import { DailyCard, SiegeCard } from './Daily.tsx'
 import { Portrait } from './Portrait.tsx'
 import { Cost, Icon, type IconName } from './Icon.tsx'
@@ -461,7 +462,7 @@ export function ChroniclePanel(props: PanelProps) {
   return (
     <>
       <Tabs views={STORY_VIEWS} view={view} set={setView} />
-      {view === 'missions' && <>{next && <p className="mb-3 leading-snug">En la oleada <strong>{next.wave}</strong> llega: <strong>{next.what}</strong>.</p>}{isOpen(s, 'daily') && <DailyCard />}{isOpen(s, 'siege') && <SiegeCard />}<Missions /></>}
+      {view === 'missions' && <>{next && <p className="mb-3 leading-snug">En la oleada <strong>{next.wave}</strong> llega: <strong>{next.what}</strong>.</p>}{isOpen(s, 'trip') && <TripCard />}{isOpen(s, 'daily') && <DailyCard />}{isOpen(s, 'siege') && <SiegeCard />}<Missions /></>}
       {view === 'feats' && <Feats />}
       {view === 'beasts' && <Bestiary />}
       {view === 'story' && <Story {...props} />}

@@ -4,6 +4,7 @@ import { actOf, fieldOf } from './content.ts'
 import { dailyPrize, newDaily, today } from './daily.ts'
 import { currentLesson, lessonOf, type LessonId } from './guide.ts'
 import { gainGear, type GearId } from './gear.ts'
+import { MAX_LEVEL, newTrip, tripPrize, tripSeed } from './trip.ts'
 import { GEAR_PHASE, TRIES, isSiege, newSiege, siegePrize, weekOf } from './siege.ts'
 import type { Renderer, View } from './render.ts'
 import { applyOffline, createGame, heroOf, openOffer, say, step, toast, type Game } from './sim.ts'
@@ -29,7 +30,9 @@ export const ui = {
   visiting: false,
   /** The player left them waiting. */
   snubbed: false,
-  /** How the daily run or siege that just ended went. */
+  /** Looking at the field instead of at the map of the expedition. */
+  scouting: false,
+  /** How the side run that just ended went. */
   result: null as null | { fragments: number; best: number; before: number; gear?: GearId | null },
   /** What the guide is teaching right now. */
   lesson: null as LessonId | null,
@@ -51,7 +54,9 @@ function load(): { save: Save; broken: boolean } {
 /** The career, set aside while a daily run or a siege is on. */
 let aside: Save | null = null
 export const career = () => aside
-const sideKey = (s: Save) => `${SAVE_KEY}-${isSiege(s) ? 'siege' : 'daily'}`
+export type Side = 'daily' | 'siege' | 'trip'
+export const sideOf = (s: Save): Side => (s.trip ? 'trip' : isSiege(s) ? 'siege' : 'daily')
+const sideKey = (side: Side) => `${SAVE_KEY}-${side}`
 const loaded = load()
 export const game: Game = createGame(loaded.save)
 if (loaded.broken) toast(game, `No se pudo leer tu partida. Quedó una copia en "${BACKUP_KEY}".`)
@@ -62,7 +67,7 @@ let saveFailed = false
 export function persist() {
   try {
     // A run that ended has nothing left to resume.
-    if (!game.over) localStorage.setItem(aside ? sideKey(game.save) : SAVE_KEY, JSON.stringify(game.save))
+    if (!game.over) localStorage.setItem(aside ? sideKey(sideOf(game.save)) : SAVE_KEY, JSON.stringify(game.save))
     saveFailed = false
   } catch {
     if (!saveFailed) toast(game, 'El navegador no deja guardar. Exporta tu partida para no perderla.')
@@ -74,41 +79,49 @@ export function replaceSave(save: Save) {
   stopVoice()
   Object.assign(game, createGame(save))
   ui.view = noView()
-  Object.assign(ui, { offline: null, result: null, picking: false, putOff: 0, visiting: false, snubbed: false })
+  Object.assign(ui, { offline: null, result: null, picking: false, putOff: 0, visiting: false, snubbed: false, scouting: false })
   setAudioPrefs(save.audioPrefs)
   persist()
   refresh()
 }
 
-// --- Side runs: the daily one and the siege ---
+// --- Side runs: the daily one, the siege and expeditions ---
 const saveCareer = (s: Save) => {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)) } catch { /* it saves again when the player goes back */ }
 }
 /** Tries left this week. One left halfway doesn't cost another. */
 export const triesLeft = (s = aside ?? game.save) => (s.sieges.week === weekOf() ? TRIES - s.sieges.used : TRIES)
 export const siegeOpen = (s = aside ?? game.save) => s.sieges.open && s.sieges.week === weekOf()
-function newSide(siege: boolean) {
+function newSide(side: Side, level = aside!.trips.level) {
   const s = aside!
-  if (!siege) return newDaily(today(), s)
+  if (side === 'daily') return newDaily(today(), s)
+  if (side === 'trip') {
+    s.trips.open = true
+    saveCareer(s)
+    return newTrip(tripSeed(), Math.min(level, s.trips.level), s)
+  }
   const week = weekOf()
   const same = s.sieges.week === week
   s.sieges = { week, used: (same ? s.sieges.used : 0) + 1, best: same ? s.sieges.best : 0, open: true }
   saveCareer(s)
   return newSiege(week, s)
 }
-function enterSide(siege: boolean) {
+function enterSide(side: Side, level?: number) {
   persist()
   aside ??= game.save
   let save: Save | null = null
   try {
-    save = parseSave(JSON.parse(localStorage.getItem(`${SAVE_KEY}-${siege ? 'siege' : 'daily'}`) ?? 'null'))
+    save = parseSave(JSON.parse(localStorage.getItem(sideKey(side)) ?? 'null'))
   } catch { /* none left halfway, or unreadable: start over */ }
-  replaceSave(save && save.daily === (siege ? weekOf() : today()) && (!siege || siegeOpen()) ? save : newSide(siege))
+  const goesOn = save && (side === 'trip' ? !level && save.trip && aside.trips.open : save.daily === (side === 'siege' ? weekOf() : today()) && (side === 'daily' || siegeOpen()))
+  replaceSave(goesOn ? save! : newSide(side, level))
   ui.playing = true
 }
-export const enterDaily = () => enterSide(false)
-export const enterSiege = () => void ((siegeOpen() || triesLeft() > 0) && enterSide(true))
-export const restartSide = () => replaceSave(newSide(isSiege(game.save)))
+export const enterDaily = () => enterSide('daily')
+/** Goes on with the expedition left halfway, or starts one of this level. */
+export const enterTrip = (level?: number) => enterSide('trip', level)
+export const enterSiege = () => void ((siegeOpen() || triesLeft() > 0) && enterSide('siege'))
+export const restartSide = (level?: number) => replaceSave(newSide(sideOf(game.save), level))
 /** Back to the career, which earned its absence. A run still standing can be resumed the same day, or week. */
 export function leaveSide() {
   persist()
@@ -120,9 +133,9 @@ export function leaveSide() {
 /** Writes the result down in the career at once, whatever the player does next. */
 function closeSide() {
   const s = aside!
-  if (isSiege(game.save)) closeSiege(s)
-  else closeDaily(s)
-  try { localStorage.removeItem(sideKey(game.save)) } catch { /* storage unavailable */ }
+  const side = sideOf(game.save)
+  ;({ daily: closeDaily, siege: closeSiege, trip: closeTrip })[side](s)
+  try { localStorage.removeItem(sideKey(side)) } catch { /* storage unavailable */ }
   saveCareer(s)
 }
 function closeSiege(s: Save) {
@@ -134,6 +147,14 @@ function closeSiege(s: Save) {
   Object.assign(s.sieges, { best, open: false })
   const earned = heroOf(s) && before < GEAR_PHASE * 100 && best >= GEAR_PHASE * 100
   ui.result = { fragments, best, before, gear: earned ? gainGear(s, Math.random) : null }
+}
+function closeTrip(s: Save) {
+  const trip = game.save.trip!
+  const fragments = tripPrize(trip)
+  const before = s.trips.level
+  s.fragments += fragments
+  s.trips = { level: trip.won ? Math.min(MAX_LEVEL, Math.max(before, trip.level + 1)) : before, wins: s.trips.wins + (trip.won ? 1 : 0), open: false }
+  ui.result = { fragments, best: s.trips.level, before }
 }
 function closeDaily(s: Save) {
   const { daily, runMaxWave: wave } = game.save

@@ -80,6 +80,8 @@ export const FEATS = {
   missions: { name: 'Mandadero', desc: 'Cobra 25 misiones', prize: 4, done: (s) => s.stats.missions >= 25 },
   deals: { name: 'Puerta abierta', desc: 'Cierra 20 tratos con quienes llegan a la puerta', prize: 4, done: (s) => s.stats.deals >= 20 },
   daily: { name: 'Pan de cada día', desc: 'Juega el reto del día en 7 días distintos', prize: 7, done: (s) => s.dailies.days >= 7 },
+  trip: { name: 'Ida y vuelta', desc: 'Gana una expedición', prize: 3, done: (s) => s.trips.wins > 0 },
+  trips: { name: 'Camino difícil', desc: 'Gana una expedición de dificultad 5', prize: 12, done: (s) => s.trips.level > 5 },
   mastery: { name: 'De memoria', desc: `Lleva una torre a maestría ${MASTERY_MAX}`, prize: 8, done: (s) => Object.values(s.mastery).some((xp) => masteryLevel(xp) === MASTERY_MAX) },
   seal: { name: 'Sin Sello', desc: 'Rompe el Sello', prize: 15, done: (s) => s.breaks > 0 },
   bestiary: { name: 'Naturalista', desc: 'Completa la primera parte de todas las páginas del bestiario', prize: 10, done: (s) => BEAST_IDS.every((id) => partsOf(s, id)) },
