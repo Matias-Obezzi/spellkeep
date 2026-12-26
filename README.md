@@ -20,6 +20,7 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Visitas.** Cada tantas oleadas alguien llega a la puerta con un trato: un mercader, una apuesta, una ruina que fortalece a todos. Espera tres oleadas y se va.
 - **Fusiones.** Dos torres de nivel 5 o más se funden en una de las 8 que no se pueden comprar, y liberan un solar. Las recetas están en la pantalla Mazo.
 - **Ascensión.** Reinicia la partida a cambio de fragmentos, que se gastan en 23 mejoras permanentes: agrandar la parcela hasta 44 solares, empezar varias oleadas más adelante, sumar espacios al mazo, reforzar los hechizos, potenciar las formaciones y más.
+- **Némesis.** El jefe que derriba tu muralla se queda con tu recuerdo: gana un apodo, una cicatriz y un poder de otro jefe, y vuelve más fuerte en la próxima partida. Si lo derrotas deja un trofeo con una mejora permanente. Hay veinte distintos y se ven en Crónica, en Bestias.
 - **Maestros.** Al ascender eliges quién te acompaña toda la partida. El Artillero, el Druida o el Nigromante llegan con dos torres gratis, una ventaja siempre activa y un hechizo propio: una lluvia de obuses, zarzas que frenan el camino o levantar a los enemigos caídos para que peleen por ti.
 - **Mapas.** Al ascender eliges dónde sigue la guerra: el valle, un desfiladero de filas cortas, una encrucijada donde el camino se cruza o un paso con dos entradas. Cada uno guarda su récord y tiene una regla propia: un vado que frena a los enemigos, rocas que caen, noches en las que las torres ven menos o puentes que se rompen y cambian el camino.
 - **Campo abierto.** El quinto mapa no tiene camino: las torres son los muros y los enemigos buscan el paso más corto entre ellas. Al tocar un solar ves por dónde irían si construyes ahí. No se puede tapar el último paso, y quien ya está caminando cambia de rumbo si le cierras el suyo.
@@ -56,6 +57,7 @@ Usa Vite, React, TypeScript y Tailwind CSS. El motor (`src/game/sim.ts`) no depe
 | Cartas y formaciones | `src/game/cards.ts` |
 | Reto del día | `src/game/daily.ts` |
 | Retos por enlace | `src/game/duel.ts` |
+| Némesis: cicatrices, poderes y trofeos | `src/game/nemesis.ts` |
 | Cómo buscan camino en Campo abierto | `src/game/maze.ts` |
 | Invasiones: escuadrones, precios y poderes | `src/game/raid.ts` |
 | Asedio de la semana | `src/game/siege.ts` |

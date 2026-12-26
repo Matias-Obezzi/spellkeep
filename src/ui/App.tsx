@@ -3,14 +3,15 @@ import { endingReady, narrative } from '../data/narrative.ts'
 import { enemyIcon } from '../game/art.ts'
 import { setAudioPrefs, unlockAudio } from '../game/audio.ts'
 import { CARD_IDS } from '../game/cards.ts'
-import { LEARN, NIGHT, isNight, ASTRAL, SEAL, ENEMIES, GUILD, HEROES, MASTERS, TOWERS, TOWER_IDS, actOf, bossName, bossPower, fieldOf, nodeCost, SLOTS, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
+import { LEARN, NIGHT, isNight, ASTRAL, SEAL, ENEMIES, GUILD, HEROES, MASTERS, TOWERS, TOWER_IDS, actOf, bossName, fieldOf, nodeCost, SLOTS, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
 import { act, enterDaily, enterTrip, game, hasProgress, leaveSide, noView, play, refresh, restartSide, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
 import * as sim from '../game/sim.ts'
 import { isReady } from '../game/goals.ts'
 import { OPENS, isOpen, learn, lessonOf, type Part } from '../game/guide.ts'
-import { PARTS, PART_HP, PART_IDS, PHASE_STEP, isSiege, phaseOf, powerWave, siegeRules, type PartId } from '../game/siege.ts'
+import { isDue, nemesisName } from '../game/nemesis.ts'
+import { PARTS, PART_HP, PART_IDS, PHASE_STEP, isSiege, phaseOf, siegeRules, type PartId } from '../game/siege.ts'
 import { SKIN_IDS } from '../game/skins.ts'
 import { DEBUG, type Tower } from '../game/state.ts'
 import { DaredModal } from './Duel.tsx'
@@ -174,7 +175,7 @@ export function App() {
 
   const lives = sim.maxLives(sim.getMods(game))
   const boss = game.enemies.find((e) => e.type === 'boss')
-  const bossTitle = boss && (siege ? `${siegeRules(s.daily!).titan.name.split(',')[0]}, fase ${phaseOf(boss.wave)}` : bossName(boss.wave))
+  const bossTitle = boss && (siege ? `${siegeRules(s.daily!).titan.name.split(',')[0]}, fase ${phaseOf(boss.wave)}` : boss.nemesis ? nemesisName(boss.nemesis) : bossName(boss.wave))
   const buffs = ([['dmg', 'Daño ×2'], ['gold', 'Oro ×2'], ['haste', 'Frenesí']] as const).filter(([k]) => game.buffs[k] > 0)
   // Each kind of run has its own panels: going in or out of the daily one closes whatever was open.
   const now = s.raid ? `raid ${s.raid.round}` : s.daily
@@ -287,7 +288,7 @@ export function App() {
               </div>
               {boss.windup > 0 && (
                 <p className="pill mt-2 inline-flex min-h-8 animate-rise bg-[#d92e4a] text-base text-white">
-                  Prepara {bossPower(siege ? powerWave(boss.wave) : boss.wave).warn}{SPELL_IDS.some((id) => id !== 'fury' && id !== 'raise' && sim.canCast(game, id)) && '. ¡Lánzale un hechizo!'}
+                  Prepara {sim.powerOf(boss).warn}{SPELL_IDS.some((id) => id !== 'fury' && id !== 'raise' && sim.canCast(game, id)) && '. ¡Lánzale un hechizo!'}
                 </p>
               )}
             </div>
@@ -515,11 +516,12 @@ function Parts({ parts, max }: { parts: Record<PartId, number>; max: number }) {
 /** Who comes next, as faces instead of a sentence. */
 function Scouts() {
   const next = game.fighting ? game.save.wave + (isSiege(game.save) ? PHASE_STEP : 1) : game.save.wave
+  const foe = isDue(game.save, next) ? game.save.nemesis! : undefined
   return (
     <ul aria-label={game.fighting ? 'Después vienen' : 'Vienen'} className="pill h-11 min-w-0 gap-1.5 overflow-hidden px-2.5 py-0">
       {sim.groupsOf(game.save, next).map((f) => (
         <li key={f.type} className="flex items-center text-base">
-          <img src={enemyIcon(f.type, next)} alt={f.type === 'boss' ? (isSiege(game.save) ? 'El titán' : bossName(next)) : ENEMIES[f.type].name} className="size-8" />
+          <img src={f.type === 'boss' && foe ? enemyIcon('boss', foe.wave, foe) : enemyIcon(f.type, next)} alt={f.type === 'boss' ? (isSiege(game.save) ? 'El titán' : foe ? nemesisName(foe) : bossName(next)) : ENEMIES[f.type].name} className="size-8" />
           {(f.type !== 'boss' || f.count > 1) && `×${f.count}`}
         </li>
       ))}

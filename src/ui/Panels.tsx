@@ -11,6 +11,7 @@ import { fmt, fmtTime } from '../game/format.ts'
 import { act, career, game, noView, replaceSave, ui } from '../game/loop.ts'
 import { SPELL_LOOK } from './Spells.tsx'
 import { eventOf } from '../game/events.ts'
+import { SCARS, nemesisLife, nemesisName, powersOf, shelf, trophyName } from '../game/nemesis.ts'
 import { BEASTS, BEAST_IDS, WEAK_DMG, lookOf, lore, partsOf, stepsOf, type BeastId } from '../game/bestiary.ts'
 import { GEAR, GEAR_IDS, GEAR_MAX, gearPower, wear, type GearId } from '../game/gear.ts'
 import { comingUp, isOpen } from '../game/guide.ts'
@@ -568,8 +569,23 @@ function Bestiary() {
   const steps = stepsOf(picked)
   const parts = partsOf(s, picked)
   const from = parts ? steps[parts - 1] : 0
+  const foe = s.nemesis
+  const won = shelf(s)
   return (
     <>
+      {foe && (
+        <div className="mb-4 rounded-2xl border-3 border-[#ff5a6e] bg-[#5a1330] p-3 text-white">
+          <div className="flex items-center gap-3">
+            <img src={enemyIcon('boss', foe.wave, foe)} alt="" className="size-20 shrink-0" />
+            <div className="min-w-0 flex-1 leading-tight">
+              <p className="text-sm font-bold text-[#ffb3bf]">Tu némesis</p>
+              <p className="font-display text-xl">{nemesisName(foe)}</p>
+              <p className="mt-1 text-sm">Te venció {foe.wins > 1 ? `${foe.wins} veces` : 'una vez'}. {s.rebirths > foe.born ? 'Te espera' : 'Vuelve en tu próxima partida,'} desde la oleada {foe.wave}.</p>
+            </div>
+          </div>
+          <p className="mt-2 leading-snug">Tendrá {Math.round((nemesisLife(foe) - 1) * 100)}% más de vida y usará {new Intl.ListFormat('es').format(powersOf(foe).map((p) => p.warn))}. Si lo derrotas, te quedas con su trofeo: <strong>{trophyName(foe)}</strong>, {SCARS[foe.scar].desc} para siempre.</p>
+        </div>
+      )}
       <div className="tile mb-4 p-3">
         <div className="flex items-center gap-3">
           <img src={enemyIcon(type, wave)} alt="" className={`size-20 shrink-0 ${kills ? '' : 'opacity-50 brightness-0'}`} />
@@ -593,6 +609,17 @@ function Bestiary() {
           </div>
         </>}
       </div>
+      {won.length > 0 && <>
+        <H3>Trofeos</H3>
+        <ul className="mb-4 grid gap-2 min-[380px]:grid-cols-2">
+          {won.map((t) => (
+            <li key={trophyName(t)} className="tile flex items-center gap-2 p-2 leading-tight">
+              <img src={enemyIcon('boss', t.wave, t)} alt="" className="size-11 shrink-0" />
+              <span className="min-w-0"><span className="block font-extrabold">{trophyName(t)}</span><span className="text-sm text-soft">{SCARS[t.scar].desc}</span></span>
+            </li>
+          ))}
+        </ul>
+      </>}
       <p className="mb-3 text-soft">Cada página tiene tres partes. Por cada una pegas 5% más fuerte a ese enemigo, para siempre.</p>
       <ul className="grid grid-cols-5 gap-2">
         {BEAST_IDS.map((id) => {

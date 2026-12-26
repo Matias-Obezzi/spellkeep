@@ -294,7 +294,7 @@ export const bossName = (wave: number) => BOSS_NAMES[bossIndex(wave)]
 export const LEARN = { from: 20, share: 0.55, wait: 3, waves: 5, dmg: 0.6, gold: 1.3 }
 export type PowerId = 'charge' | 'brood' | 'ward' | 'hush' | 'rift'
 /** One per boss, in the order of BOSS_NAMES. `warn` completes "Prepara …" while it winds up. */
-const BOSS_POWERS: { id: PowerId; warn: string }[] = [
+export const BOSS_POWERS: { id: PowerId; warn: string }[] = [
   { id: 'charge', warn: 'una embestida' },
   { id: 'brood', warn: 'una nidada' },
   { id: 'ward', warn: 'un escudo' },

@@ -1,4 +1,5 @@
-import { ASTRAL, ELEMENTS, MASTER_IDS, SEAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, HERO_IDS, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, TOWER_IDS, fieldOf, type AstralId, type ChallengeId, type GuildId, type Element, type HeroId, type MapId, type MasterId, type RelicId, type SealId, type TowerId } from './content.ts'
+import { SCARS, type Nemesis, type Trophy } from './nemesis.ts'
+import { ASTRAL, BOSS_POWERS, ELEMENTS, MASTER_IDS, SEAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, HERO_IDS, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, TOWER_IDS, fieldOf, type AstralId, type ChallengeId, type GuildId, type Element, type HeroId, type MapId, type MasterId, type RelicId, type SealId, type TowerId } from './content.ts'
 import { CARD_EVERY, CARD_IDS, EVOLVED, deckSize, type CardId } from './cards.ts'
 import { FEAT_IDS, MISSION_IDS, MISSION_SLOTS, type FeatId, type MissionId } from './goals.ts'
 import { EVENT_IDS, EVENT_WAIT, type EventId } from './events.ts'
@@ -98,6 +99,8 @@ export interface Save {
   lastEvent: EventId | null
   /** A deal that makes enemies tougher, and richer, for a few waves. */
   omen: { hp: number; gold: number; left: number } | null
+  nemesis: Nemesis | null
+  trophies: Trophy[]
   /** Who teaches this run. */
   master: MasterId | null
   /** Armor the horde wears against one element, from a wave on. */
@@ -187,6 +190,8 @@ export const newSave = (): Save => ({
   omen: null,
   scales: null,
   master: null,
+  nemesis: null,
+  trophies: [],
   fused: [],
   recipes: [],
   plans: Array.from({ length: PLAN_SLOTS }, () => []),
@@ -288,6 +293,8 @@ export function parseSave(data: unknown): Save {
   const towerNums = (v: unknown) => Object.fromEntries(TOWER_IDS.map((id) => [id, num(obj(v)[id], 0)]).filter(([, n]) => n))
   const [event, omen] = [obj(s.event), obj(s.omen)]
   const scales = obj(s.scales)
+  const foe = obj(s.nemesis)
+  const trophy = (v: unknown): Trophy => ({ wave: int(obj(v).wave, 10, 10, 4000), scar: int(obj(v).scar, 0, 0, SCARS.length - 1) })
   const element = (v: unknown) => ELEMENTS.find((x) => x === v)
   const eventId = (v: unknown) => EVENT_IDS.find((id) => id === v) ?? null
   const visitor = eventId(event.id)
@@ -328,6 +335,11 @@ export function parseSave(data: unknown): Save {
     eventAt: int(s.eventAt, int(s.wave, 1, 1, 4000) + 2, 0, 4100),
     lastEvent: eventId(s.lastEvent),
     omen: s.omen ? { hp: num(omen.hp, 1, 1, 2), gold: num(omen.gold, 1, 1, 3), left: int(omen.left, 1, 1, 9) } : null,
+    nemesis: s.nemesis ? {
+      ...trophy(s.nemesis), wins: int(foe.wins, 1, 1, 99), born: int(foe.born, 0),
+      powers: BOSS_POWERS.map((p) => p.id).filter((id) => list(foe.powers).includes(id)).slice(0, 3),
+    } : null,
+    trophies: list(s.trophies).slice(0, 200).map(trophy),
     master: MASTER_IDS.find((id) => id === s.master) ?? null,
     scales: element(scales.element) ? { element: element(scales.element)!, at: int(scales.at, 1, 1, 4100) } : null,
     fused: strs(s.fused, FUSION_IDS) as TowerId[],

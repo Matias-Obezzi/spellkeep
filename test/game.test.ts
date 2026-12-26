@@ -1,3 +1,4 @@
+import { SCARS } from '../src/game/nemesis.ts'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { test } from 'node:test'
@@ -955,6 +956,54 @@ test('each master arrives with two towers and a spell that only works with them'
   assert.equal(g.allies.length, 0)
   assert.ok(Math.abs(before - life() - theirs) < 1e-6 * before, 'it trades its life for theirs')
   assert.equal(parseSave(JSON.parse(JSON.stringify(s))).master, 'necro')
+})
+
+test('the boss that brings the wall down comes back in the next run, and beaten leaves a trophy', () => {
+  const g = game()
+  const s = g.save
+  Object.assign(s, { wave: 50, runMaxWave: 60, maxWaveEver: 0, lives: 3 })
+  g.fighting = true
+  const leak = (wave: number) => {
+    g.enemies = []
+    s.lives = 3
+    sim.spawn(g, 'boss', wave, 0, fieldOf(s).len - 0.01)
+    sim.step(g, 0.1)
+  }
+  leak(50)
+  const foe = s.nemesis!
+  assert.deepEqual([foe.wave, foe.wins, foe.powers.length, foe.born], [50, 1, 1, s.rebirths])
+  assert.ok(!foe.powers.includes('rift'), 'it learns a new one')
+  sim.spawn(g, 'boss', 50, 0)
+  assert.equal(g.enemies.at(-1)!.nemesis, undefined, 'not in the same run')
+  leak(60)
+  assert.deepEqual(s.nemesis, foe, 'one grudge at a time')
+
+  const plain = (g.enemies = [], sim.spawn(g, 'boss', 50, 0), g.enemies[0].maxHp)
+  assert.ok(sim.prestige(g))
+  Object.assign(g, { decision: null, fighting: true, enemies: [] })
+  sim.spawn(g, 'boss', 40, 0)
+  sim.spawn(g, 'boss', 50, 0)
+  sim.spawn(g, 'boss', 50, 0)
+  const back = g.enemies[1]
+  assert.deepEqual(g.enemies.map((e) => !!e.nemesis), [false, true, false])
+  assert.ok(Math.abs(back.maxHp / plain - 1.6) < 1e-9)
+  assert.equal(sim.powerOf(back).id, 'rift')
+  assert.equal(sim.powerOf({ ...back, turns: 1 }).id, foe.powers[0])
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).nemesis, s.nemesis)
+
+  leak(50)
+  assert.deepEqual([s.nemesis!.wins, s.nemesis!.scar, s.nemesis!.powers.length], [2, foe.scar, 2], 'it wins again and learns more')
+  s.runMaxWave = 60
+  assert.ok(sim.prestige(g))
+  Object.assign(g, { decision: null, fighting: true, enemies: [] })
+  sim.spawn(g, 'boss', 60, 0, 300)
+  const before = sim.getMods(g)
+  Object.assign(g.enemies[0], { hp: 1e-9, burn: 1, burnT: 1 })
+  sim.step(g, 0.05)
+  assert.deepEqual([s.nemesis, s.trophies], [null, [{ wave: 50, scar: foe.scar }]])
+  const { mod } = SCARS[foe.scar]
+  assert.ok(sim.getMods(g)[mod] > before[mod])
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).trophies, s.trophies)
 })
 
 test('the horde learns the element that kills it, wears armor for a while and forgets', () => {

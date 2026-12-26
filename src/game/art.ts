@@ -1,4 +1,5 @@
 // Procedural drawings shared by the battlefield and the UI icons. The only state is the skin in use.
+import type { Trophy } from './nemesis.ts'
 import { ENEMIES, FLOOD, bossIndex, pointAt, FIELDS, H, SLOTS, W, type Element, type EnemyId, type Field, type HeroId, type Point, type TowerId } from './content.ts'
 import type { Enemy, Hero } from './sim.ts'
 import { SKINS, type Land, type SkinId } from './skins.ts'
@@ -542,8 +543,8 @@ export function towerIcon(type: TowerId, branch: 0 | 1 | null = null): string {
   return url
 }
 
-export function enemyIcon(type: EnemyId, wave = 10): string {
-  const key = `${type}${type === 'boss' ? wave : ''}`
+export function enemyIcon(type: EnemyId, wave = 10, nemesis?: Trophy): string {
+  const key = `${type}${type === 'boss' ? wave : ''}${nemesis ? `s${nemesis.scar}` : ''}`
   let url = icons.get(key)
   if (!url) {
     const cv = document.createElement('canvas')
@@ -552,7 +553,7 @@ export function enemyIcon(type: EnemyId, wave = 10): string {
     const k = 26 / (ENEMIES[type].radius * ENEMY_SCALE)
     c.translate(46, type === 'boss' ? 66 : 62)
     c.scale(k, k)
-    enemyBody(c, { type, wave } as Enemy, 0.4, 3.6 * ENEMIES[type].speed)
+    enemyBody(c, { type, wave, nemesis } as Enemy, 0.4, 3.6 * ENEMIES[type].speed)
     url = cv.toDataURL()
     icons.set(key, url)
   }
@@ -769,7 +770,7 @@ function enemyBody(c: Ctx, e: Enemy, t: number, phase: number) {
       break
     }
     case 'boss': {
-      const who = bossIndex(e.wave)
+      const who = bossIndex(e.nemesis?.wave ?? e.wave)
       const [armor, dark, light] = [['#6b2a24', '#3b1512', '#ffb13c'], ['#57504f', '#2b2627', '#ff6a1f'], ['#3f5a7c', '#1f2c42', '#8fd8ff'], ['#4d6b52', '#22352a', '#c8f56a'], ['#43246b', '#1f0f38', '#e879f9']][who]
       glow(c, light, 0, -r * 0.4, r * 2.1, 0.45 + 0.15 * Math.sin(t * 4))
       legs(dark)
@@ -802,6 +803,27 @@ function enemyBody(c: Ctx, e: Enemy, t: number, phase: number) {
       box(c, light, -r * 0.12, -r * 1.15, r * 0.42, 3, 1)
       line(c, '#aab3d0', 5, r * 0.8, r * 0.4, r * 1.2, -r * 1.3)
       poly(c, '#c7ccd6', r * 0.9, -r * 1.5, r * 1.7, -r * 1.2, r * 1.1, -r * 0.75)
+      if (e.nemesis) {
+        // Stitches on the chest for all of them, and what each scar left.
+        glow(c, '#ff2f4a', 0, -r * 0.5, r * 1.9, 0.5)
+        line(c, '#ff5a6e', r * 0.12, -r * 0.5, -r * 0.5, r * 0.4, r * 0.2)
+        for (const k of [0.2, 0.5, 0.8]) line(c, '#ff5a6e', r * 0.08, -r * 0.5 + r * 0.9 * k - r * 0.1, -r * 0.5 + r * 0.7 * k + r * 0.14, -r * 0.5 + r * 0.9 * k + r * 0.1, -r * 0.5 + r * 0.7 * k - r * 0.14)
+        const { scar } = e.nemesis
+        if (scar === 0) {
+          disc(c, '#0b0a10', r * 0.2, -r * 1.1, r * 0.19)
+          line(c, '#ff2f4a', r * 0.12, -r * 0.05, -r * 1.5, r * 0.42, -r * 0.75)
+        } else if (scar === 1) {
+          poly(c, '#d9542b', r * 0.05, -r * 1.5, r * 0.45, -r * 1.3, r * 0.46, -r * 0.9, r * 0.1, -r * 0.7, r * 0.18, -r * 1.05)
+          glow(c, '#ff8a3c', r * 0.3, -r * 1.15, r * (0.6 + 0.08 * Math.sin(t * 7)), 0.9)
+        } else if (scar === 2) {
+          disc(c, '#5f6b80', -r * 0.75, -r * 0.55, r * 0.48)
+          disc(c, '#c7ccd6', -r * 0.8, -r * 0.62, r * 0.34)
+          for (const k of [-0.35, 0, 0.35]) poly(c, '#e8ecf8', -r * 1.05 + r * k * 0.5, -r * 0.9 + r * k * 0.4, -r * 1.4 + r * k, -r * 1.25 + r * k * 0.3, -r * 0.85 + r * k * 0.5, -r * 1.02 + r * k * 0.4)
+        } else {
+          poly(c, '#ffd23f', -r * 0.42, -r * 1.35, -r * 0.5, -r * 1.95, -r * 0.2, -r * 1.62, r * 0.02, -r * 2.05, r * 0.1, -r * 1.7, r * 0.2, -r * 1.42)
+          disc(c, '#ff2f4a', -r * 0.12, -r * 1.55, r * 0.09)
+        }
+      }
       if (e.parts) {
         if (e.parts.legs > 0) for (const [x, k] of [[-0.45, 0.6], [0.1, -0.6]]) {
           const s = Math.sin(phase) * r * 0.35 * k

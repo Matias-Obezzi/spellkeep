@@ -17,6 +17,7 @@ import { ELITE, STARTS, STOPS, stopOf, tripHp, waysOn } from './trip.ts'
 import { debuts } from './guide.ts'
 import { RAID_BOSS_HP, endRound } from './raid.ts'
 import { BELL_EVERY, EMBER_RADIUS, GEAR, gainGear, worn } from './gear.ts'
+import { SCARS, grudge, isDue, nemesisLife, nemesisName, powersOf, shelf, trophyName, type Nemesis } from './nemesis.ts'
 import { BASE_LIVES, START_GOLD, newRun, newSave, type Planned, type Run, type Save, type Tower } from './state.ts'
 
 export interface Enemy {
@@ -60,6 +61,10 @@ export interface Enemy {
   /** Titans only: life left in each part, and seconds until the horn sounds again. */
   parts?: Record<PartId, number>
   hornIn?: number
+  /** The one that beat this player before. */
+  nemesis?: Nemesis
+  /** Powers used so far. */
+  turns?: number
   /** Element its armor is made against. */
   scale?: Element
 }
@@ -227,6 +232,7 @@ export function getMods(g: Pick<Game, 'save' | 'buffs'> & Partial<Pick<Game, 'fu
   for (const n of ASTRAL) if (n.mod) add(n.mod, n.per * (s.astral[n.id] ?? 0))
   for (const n of SEAL) if (n.mod) add(n.mod, n.per * (s.seal[n.id] ?? 0))
   for (const r of RELICS) add(r.mod, r.per * (s.relics[r.id] ?? 0))
+  for (const t of shelf(s)) add(SCARS[t.scar].mod, SCARS[t.scar].per)
   for (const fx of chosenEffects(s)) {
     m.dmg *= fx.damageMult ?? 1
     m.gold *= fx.goldMult ?? 1
@@ -914,6 +920,7 @@ export function startWave(g: Game) {
   g.clock = 0
   g.fighting = true
   emit(g, { k: s.wave % 10 === 0 || isSiege(s) ? 'bossWave' : 'wave' })
+  if (isDue(s, s.wave)) toast(g, `Volvió ${nemesisName(s.nemesis!)}. Aprendió ${s.nemesis!.powers.length > 1 ? 'poderes nuevos' : 'un poder nuevo'}.`)
   say(g, `wave_${s.wave}`)
   say(g, `wave_${s.wave}_boss`)
   if (s.wave === 35) say(g, 'act_3')
@@ -1063,6 +1070,13 @@ function breach(g: Game) {
   announcingEndings(g, () => s.breaches++)
   s.run.breaches++
   s.stats.streak = 0
+  // The boss that got in, or the one still standing when the wall fell.
+  const boss = g.enemies.find((e) => e.type === 'boss' && (e.hp > 0 || e.dist >= g.field.len))
+  if (boss && (boss.nemesis || !s.nemesis)) {
+    s.nemesis = grudge(s, boss.wave, g.rng, boss.nemesis)
+    toast(g, `${nemesisName(s.nemesis)}, te recordará. Míralo en Crónica, en Bestias.`)
+    say(g, 'first_nemesis')
+  }
   say(g, 'first_breach')
   if (s.breaches >= 10) say(g, 'tenth_breach')
   clearField(g)
@@ -1175,7 +1189,10 @@ export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist =
   const [x, y] = pointAt(field, dist, road)
   const titan = type === 'boss' && isSiege(g.save)
   if (titan) hp *= titanHp(wave)
+  const back = type === 'boss' && isDue(g.save, wave) && !g.enemies.some((e) => e.nemesis) ? g.save.nemesis! : null
+  if (back) hp *= nemesisLife(back)
   g.enemies.push({
+    ...(back && { nemesis: back }),
     ...(armored && { scale: g.save.scales!.element }),
     ...(titan && { parts: Object.fromEntries(PART_IDS.map((id) => [id, hp * PART_HP])) as Record<PartId, number>, hornIn: HORN_EVERY }),
     type, wave, hp, maxHp: hp, armor: def.armor, gold, dist, road, lane: type === 'boss' ? 0 : (g.rng() - 0.5) * 18, x, y,
@@ -1183,9 +1200,15 @@ export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist =
     powerIn: 5 + g.rng() * 2, windup: 0, stun: 0, dash: 0, ward: 0, row: -1,
   })
 }
+/** The next power of a boss. Whoever learned from the others takes turns. */
+export function powerOf(e: Enemy) {
+  if (!e.nemesis) return bossPower(e.parts ? powerWave(e.wave) : e.wave)
+  const all = powersOf(e.nemesis)
+  return all[(e.turns ?? 0) % all.length]
+}
 /** Bosses stop, warn, and then use the power their name carries. */
 function bossTurn(g: Game, e: Enemy, dt: number) {
-  const { id } = bossPower(e.parts ? powerWave(e.wave) : e.wave)
+  const { id } = powerOf(e)
   if (e.windup <= 0) {
     if ((e.powerIn -= dt) > 0) return
     e.windup = POWER_WINDUP
@@ -1196,6 +1219,7 @@ function bossTurn(g: Game, e: Enemy, dt: number) {
   }
   if ((e.windup -= dt) > 0) return
   e.powerIn = POWER_EVERY
+  e.turns = (e.turns ?? 0) + 1
   emit(g, { k: 'power', id, x: e.x, y: e.y, row: e.row })
   if (id === 'charge') e.dash = 1.6
   else if (id === 'ward') e.ward = 4
@@ -1244,6 +1268,13 @@ function kill(g: Game, e: Enemy, m: Mods) {
   const { spawns } = ENEMIES[e.type]
   if (spawns) for (let i = 0; i < spawns.count; i++) spawn(g, spawns.type, e.wave, 0, e.dist - 8 + i * 8, e.road)
   if (!boss) return
+  if (e.nemesis) {
+    const { wave, scar } = e.nemesis
+    s.nemesis = null
+    s.trophies.push({ wave, scar })
+    emit(g, { k: 'text', x: e.x, y: e.y - 50, text: '¡Saldada!', color: '#ffd76a' })
+    toast(g, `Trofeo: ${trophyName({ wave, scar })} (${SCARS[scar].desc} para siempre)`)
+  }
   if (e.parts) s.run.score = phaseOf(e.wave) * 100
   s.stats.bosses++
   s.run.bosses++

@@ -275,6 +275,9 @@
     "first_scales": [
       { "id": "d_sc_1", "speaker": "archmage_lyra", "emotion": "serious", "text": "Están aprendiendo. Vienen con la piel curtida contra lo que más usas. Sorpréndelos con otra cosa.", "audioUrl": "/audio/vo/d_sc_1.mp3" }
     ],
+    "first_nemesis": [
+      { "id": "d_ne_1", "speaker": "captain_mara", "emotion": "serious", "text": "Me miró antes de irse. Ese va a volver. Y yo voy a estar esperándolo.", "audioUrl": "/audio/vo/d_ne_1.mp3" }
+    ],
     "first_gear": [
       { "id": "d_ge_1", "speaker": "captain_mara", "emotion": "euphoric", "text": "Esto lo llevaba el jefe. Huele a jefe. Me lo quedo igual.", "audioUrl": "/audio/vo/d_ge_1.mp3" }
     ],
