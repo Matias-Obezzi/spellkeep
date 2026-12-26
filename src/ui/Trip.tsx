@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { MAPS } from '../game/content.ts'
 import { fmt, fmtTime } from '../game/format.ts'
 import { act, enterTrip, game, leaveSide, restartSide, ui } from '../game/loop.ts'
+import { duelCode, duelOf } from '../game/duel.ts'
 import { goTo } from '../game/sim.ts'
 import { FLOORS, LANES, MAX_LEVEL, STOPS, touches, tripMap, tripPrize, waysOn, type StopId } from '../game/trip.ts'
 import { Icon } from './Icon.tsx'
@@ -123,7 +124,7 @@ export function TripOverModal() {
       <TopTowers dmg={run.dmg} />
       <button className="btn-gold mt-5 min-h-14 w-full text-xl" onClick={act(() => restartSide(next))}>{next > level ? `Otra, en dificultad ${next}` : 'Intentar otra vez'}</button>
       <button className="btn mt-2 mb-2 w-full" onClick={act(leaveSide)}>Volver a mi partida</button>
-      <ShareButton text={won ? `Gané una expedición de dificultad ${level} en Spellkeep. ¿Tú hasta dónde llegas?` : `Mi expedición en Spellkeep llegó al piso ${path.length} de ${FLOORS}, en dificultad ${level}. ¿Llegas más lejos?`} />
+      <ShareButton text={won ? `Gané una expedición de dificultad ${level} en Spellkeep. ¿Tú hasta dónde llegas?` : `Mi expedición en Spellkeep llegó al piso ${path.length} de ${FLOORS}, en dificultad ${level}. ¿Llegas más lejos?`} dare={duelCode(duelOf(game.save))} />
     </Modal>
   )
 }

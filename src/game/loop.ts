@@ -4,6 +4,7 @@ import { actOf, fieldOf } from './content.ts'
 import { dailyPrize, newDaily, today } from './daily.ts'
 import { currentLesson, lessonOf, type LessonId } from './guide.ts'
 import { gainGear, type GearId } from './gear.ts'
+import { duelCode, markOf, newDuel, parseDuel, type Duel } from './duel.ts'
 import { MAX_LEVEL, newTrip, tripPrize, tripSeed } from './trip.ts'
 import { GEAR_PHASE, TRIES, isSiege, newSiege, siegePrize, weekOf } from './siege.ts'
 import type { Renderer, View } from './render.ts'
@@ -36,6 +37,8 @@ export const ui = {
   result: null as null | { fragments: number; best: number; before: number; gear?: GearId | null },
   /** What the guide is teaching right now. */
   lesson: null as LessonId | null,
+  /** A challenge just arrived by link. */
+  dared: false,
   offline: null as null | (ReturnType<typeof applyOffline> & { away: number }),
 }
 
@@ -54,14 +57,25 @@ function load(): { save: Save; broken: boolean } {
 /** The career, set aside while a daily run or a siege is on. */
 let aside: Save | null = null
 export const career = () => aside
-export type Side = 'daily' | 'siege' | 'trip'
-export const sideOf = (s: Save): Side => (s.trip ? 'trip' : isSiege(s) ? 'siege' : 'daily')
+export type Side = 'daily' | 'siege' | 'trip' | 'duel'
+export const sideOf = (s: Save): Side => (s.rival !== null ? 'duel' : s.trip ? 'trip' : isSiege(s) ? 'siege' : 'daily')
 const sideKey = (side: Side) => `${SAVE_KEY}-${side}`
 const loaded = load()
 export const game: Game = createGame(loaded.save)
 if (loaded.broken) toast(game, `No se pudo leer tu partida. Quedó una copia en "${BACKUP_KEY}".`)
 export const hasProgress = () => game.save.towers.length > 0 || game.save.prestige > 0 || game.save.maxWaveEver > 0
 setAudioPrefs(game.save.audioPrefs)
+if (typeof location !== 'undefined') {
+  const url = new URL(location.href)
+  const dare = parseDuel(url.searchParams.get('reto'))
+  if (dare) {
+    game.save.duel = duelCode(dare)
+    ui.dared = true
+  }
+  // Reloading shouldn't bring it again.
+  url.searchParams.delete('reto')
+  if (url.href !== location.href) history.replaceState(null, '', url)
+}
 
 let saveFailed = false
 export function persist() {
@@ -92,8 +106,10 @@ const saveCareer = (s: Save) => {
 /** Tries left this week. One left halfway doesn't cost another. */
 export const triesLeft = (s = aside ?? game.save) => (s.sieges.week === weekOf() ? TRIES - s.sieges.used : TRIES)
 export const siegeOpen = (s = aside ?? game.save) => s.sieges.open && s.sieges.week === weekOf()
+export const duelIn = (s: Save): Duel | null => parseDuel(s.duel)
 function newSide(side: Side, level = aside!.trips.level) {
   const s = aside!
+  if (side === 'duel') return newDuel(duelIn(s)!, s)
   if (side === 'daily') return newDaily(today(), s)
   if (side === 'trip') {
     s.trips.open = true
@@ -115,13 +131,16 @@ function enterSide(side: Side, level?: number) {
   try {
     save = parseSave(JSON.parse(localStorage.getItem(sideKey(side)) ?? 'null'))
   } catch { /* none left halfway, or unreadable: start over */ }
-  const goesOn = save && (side === 'trip' ? !level && save.trip && aside.trips.open : save.daily === (side === 'siege' ? weekOf() : today()) && (side === 'daily' || siegeOpen()))
+  const goesOn = save && (side === 'duel' ? save.rival !== null && duelCode({ seed: save.daily!, level: save.trip?.level ?? 1, mark: save.rival }) === aside.duel : side === 'trip' ? !level && save.trip && aside.trips.open : save.daily === (side === 'siege' ? weekOf() : today()) && (side === 'daily' || siegeOpen()))
   replaceSave(goesOn ? save! : freshSide(side, level))
   ui.playing = true
 }
 export const enterDaily = () => enterSide('daily')
 /** Goes on with the expedition left halfway, or starts one of this level. */
 export const enterTrip = (level?: number) => enterSide('trip', level)
+/** Takes up the last challenge received, where it was left. */
+export const enterDuel = () => void ((aside ?? game.save).duel && enterSide('duel'))
+export const dropDuel = () => void (game.save.duel = null)
 export const enterSiege = () => void ((siegeOpen() || triesLeft() > 0) && enterSide('siege'))
 export const restartSide = (level?: number) => replaceSave(freshSide(sideOf(game.save), level))
 /** Recipes found in a side run count for the career. */
@@ -140,7 +159,7 @@ function closeSide() {
   const s = aside!
   const side = sideOf(game.save)
   learnRecipes(s)
-  ;({ daily: closeDaily, siege: closeSiege, trip: closeTrip })[side](s)
+  ;({ daily: closeDaily, siege: closeSiege, trip: closeTrip, duel: closeDuel })[side](s)
   try { localStorage.removeItem(sideKey(side)) } catch { /* storage unavailable */ }
   saveCareer(s)
 }
@@ -153,6 +172,10 @@ function closeSiege(s: Save) {
   Object.assign(s.sieges, { best, open: false })
   const earned = heroOf(s) && before < GEAR_PHASE * 100 && best >= GEAR_PHASE * 100
   ui.result = { fragments, best, before, gear: earned ? gainGear(s, Math.random) : null }
+}
+/** For the honour: it stays on the table until it is beaten. */
+function closeDuel() {
+  ui.result = { fragments: 0, best: markOf(game.save), before: game.save.rival! }
 }
 function closeTrip(s: Save) {
   const trip = game.save.trip!

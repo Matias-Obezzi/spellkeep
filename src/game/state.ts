@@ -7,6 +7,7 @@ import { BEAST_IDS, type BeastId } from './bestiary.ts'
 import { GEAR, GEAR_IDS, GEAR_MAX, type GearId, type GearSlot } from './gear.ts'
 import { LESSON_IDS, type LessonId } from './guide.ts'
 import { MAX_LEVEL, isTripSeed, parseTrip, type Trip } from './trip.ts'
+import { duelCode, parseDuel } from './duel.ts'
 import { narrative, type Doctrine } from '../data/narrative.ts'
 
 /** ?debug=1 uses its own slot, so testing never touches a real career. */
@@ -64,6 +65,10 @@ export interface Save {
   dailies: { date: string; best: number; days: number }
   /** The career's last siege: tries used, best score, and whether one was left halfway. */
   sieges: { week: string; used: number; best: number; open: boolean }
+  /** The mark to beat, when this run is a friend's challenge. */
+  rival: number | null
+  /** The career's last challenge received, as it came in the link. */
+  duel: string | null
   gold: number
   fragments: number
   wave: number
@@ -145,6 +150,8 @@ export const newSave = (): Save => ({
   daily: null,
   trip: null,
   trips: { level: 1, wins: 0, open: false },
+  rival: null,
+  duel: null,
   dailies: { date: '', best: 0, days: 0 },
   sieges: { week: '', used: 0, best: 0, open: false },
   gold: START_GOLD,
@@ -261,6 +268,7 @@ export function parseSave(data: unknown): Save {
   const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v)
   const sieges = obj(s.sieges)
   const isWeek = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-W\d\d$/.test(v)
+  const duel = parseDuel(s.duel)
   const [trip, trips] = [obj(s.trip), obj(s.trips)]
   const towerNums = (v: unknown) => Object.fromEntries(TOWER_IDS.map((id) => [id, num(obj(v)[id], 0)]).filter(([, n]) => n))
   const [event, omen] = [obj(s.event), obj(s.omen)]
@@ -276,6 +284,8 @@ export function parseSave(data: unknown): Save {
     trips: { level: int(trips.level, 1, 1, MAX_LEVEL), wins: int(trips.wins, 0), open: trips.open === true },
     sieges: { week: isWeek(sieges.week) ? sieges.week : '', used: int(sieges.used, 0, 0, 3), best: int(sieges.best, 0, 0, 9999), open: sieges.open === true },
     dailies: { date: isDate(dailies.date) ? dailies.date : '', best: int(dailies.best, 0, 0, 4000), days: int(dailies.days, 0) },
+    rival: typeof s.rival === 'number' ? int(s.rival, 0) : null,
+    duel: duel && duelCode(duel),
     gold: num(s.gold, d.gold),
     fragments: int(s.fragments, 0, 0, Number.MAX_SAFE_INTEGER),
     wave: int(s.wave, 1, 1, 4000),

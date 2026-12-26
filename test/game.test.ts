@@ -11,6 +11,7 @@ import { GEAR, GEAR_IDS, GEAR_MAX, gainGear } from '../src/game/gear.ts'
 import { beastOf, partsOf } from '../src/game/bestiary.ts'
 import { LESSON_IDS, comingUp, currentLesson, isOpen } from '../src/game/guide.ts'
 import { newSiege, siegePrize, siegeRules, weekOf } from '../src/game/siege.ts'
+import { duelCode, duelOf, markText, newDuel, parseDuel } from '../src/game/duel.ts'
 import { FLOORS, STOPS, newTrip, stopOf, touches, tripMap, tripPrize, waysOn } from '../src/game/trip.ts'
 import * as sim from '../src/game/sim.ts'
 import { SKINS } from '../src/game/skins.ts'
@@ -769,6 +770,25 @@ test('cards evolve next to their tower, keep their place, and are never dealt', 
     const dealt = Array.from({ length: 60 }, (_, i) => drawOffer(s, seeded(i + 1))).flat()
     assert.ok(!dealt.some((id) => CARDS[id].from || id === card))
   }
+})
+
+test('a challenge link brings the same run and a mark, and nothing it could break', () => {
+  const mine = newTrip('exp-7', 3, newSave())
+  mine.runMaxWave = 22
+  const lost = duelCode(duelOf(mine))
+  assert.equal(lost, 'exp-7.3.22')
+  Object.assign(mine.trip!, { won: true })
+  mine.run.time = 452
+  const [slow, fast] = [duelOf(mine), duelOf({ ...mine, run: { ...mine.run, time: 300 } })]
+  assert.ok(fast.mark > slow.mark && slow.mark > 22)
+  assert.equal(markText(slow.mark), 'ganar en 7:32')
+  const theirs = newDuel(parseDuel(duelCode(slow))!, { ...newSave(), fragments: 500 })
+  assert.deepEqual([theirs.map, theirs.cards.deck, theirs.trip!.level, theirs.rival, theirs.fragments], [mine.map, mine.cards.deck, 3, slow.mark, 0])
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(theirs))).rival, slow.mark)
+  const daily = newDuel(parseDuel('2026-12-25.1.31')!, newSave())
+  assert.deepEqual([daily.daily, daily.rival, daily.cards.deck], ['2026-12-25', 31, newDaily('2026-12-25', newSave()).cards.deck])
+  for (const bad of ['', 'exp-7', 'exp-7.3', 'exp-7.3.999999', 'exp-../x.1.1', '2026-W52.1.100', 'exp-7.3.22<b>', null, 4]) assert.equal(parseDuel(bad), null, String(bad))
+  assert.equal(parseSave({ version: 1, duel: '<img>' }).duel, null)
 })
 
 test('a kind of tower gets better with use, for good, but not in a daily run', () => {

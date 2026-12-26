@@ -13,6 +13,7 @@ import { OPENS, isOpen, learn, lessonOf, type Part } from '../game/guide.ts'
 import { PARTS, PART_HP, PART_IDS, PHASE_STEP, isSiege, phaseOf, powerWave, siegeRules, type PartId } from '../game/siege.ts'
 import { SKIN_IDS } from '../game/skins.ts'
 import { DEBUG, type Tower } from '../game/state.ts'
+import { DaredModal } from './Duel.tsx'
 import { TripMapModal } from './Trip.tsx'
 import { SideOverModal, SidePanel } from './Daily.tsx'
 import { DeckButton, DeckPanel, OfferModal } from './Cards.tsx'
@@ -100,7 +101,7 @@ export function App() {
     refresh()
   }
   const leave = () => setAsk({
-    title: '¿Volver a tu partida?', body: s.trip ? 'La expedición queda guardada como está y puedes seguirla cuando quieras.' : siege ? 'El asedio queda guardado en esta fase y puedes seguirlo hasta el domingo. No gasta otro intento.' : 'El reto queda guardado como está y puedes seguirlo hasta que termine el día.', yes: 'Volver',
+    title: '¿Volver a tu partida?', body: s.rival !== null ? 'El reto queda guardado como está. Lo sigues desde Crónica.' : s.trip ? 'La expedición queda guardada como está y puedes seguirla cuando quieras.' : siege ? 'El asedio queda guardado en esta fase y puedes seguirlo hasta el domingo. No gasta otro intento.' : 'El reto queda guardado como está y puedes seguirlo hasta que termine el día.', yes: 'Volver',
     onYes: () => {
       close()
       leaveSide()
@@ -342,7 +343,7 @@ export function App() {
                 onPointerUp={(e) => e.clientY - swipe.current > 32 && close()}
               >
                 <h2 className="flex-1 font-display text-2xl leading-none">
-                  {tower ? towerName(tower) : tab === 'daily' && s.trip ? 'Expedición' : tab === 'daily' && siege ? 'Asedio de la semana' : PANELS[tab].title}
+                  {tower ? towerName(tower) : tab === 'daily' && s.rival !== null ? 'Reto de un amigo' : tab === 'daily' && s.trip ? 'Expedición' : tab === 'daily' && siege ? 'Asedio de la semana' : PANELS[tab].title}
                 </h2>
                 {tower && <span className="rounded-lg bg-line px-2 py-1 font-extrabold text-gold">Nv. {tower.level}</span>}
                 <button className="-mr-2 grid size-11 place-items-center text-soft" aria-label="Cerrar" onClick={close}><Icon name="close" /></button>
@@ -391,6 +392,7 @@ export function App() {
 
       {DEBUG && ui.playing && <DebugPanel />}
       {!ui.playing && <Title />}
+      {!ui.playing && ui.dared && <DaredModal />}
       {ui.playing && game.summary && <SummaryModal />}
       {ui.playing && game.decision && !game.summary && <DecisionModal key={game.decision.id} />}
       {ui.picking && !game.decision && !game.ending && !ui.offline && <OfferModal />}

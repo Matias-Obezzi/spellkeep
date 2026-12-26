@@ -12,6 +12,7 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Maestría.** Cada tipo de torre aprende con el uso y pega más fuerte para siempre, hasta 10 niveles.
 - **Reto del día.** Una partida aparte, con el mapa, la regla y las cartas iguales para todos, que cambia cada día. Tu carrera no influye. Termina cuando cae la muralla, paga fragmentos según tu mejor intento y se puede compartir.
 - **Expediciones.** Desde la oleada 15: partidas de 10 a 15 minutos en las que eliges el camino en un mapa de combates, élites, tiendas y encuentros hasta un jefe. Empiezas con dos cartas y armas un mazo distinto cada vez. Ganar abre la dificultad siguiente, que paga más fragmentos.
+- **Retos por enlace.** Al terminar una expedición o un reto del día puedes mandar un enlace con el mismo mapa, las mismas cartas y tu marca para superar. No hace falta cuenta. La marca viaja en el enlace, así que estos retos no dan premios.
 - **Romper el Sello.** Un segundo reinicio, disponible después de ver un final: entrega los fragmentos y el árbol astral a cambio de esquirlas. Compran reglas nuevas que nunca se pierden, como dos héroes a la vez, hechizos que se repiten o elegir entre cuatro cartas.
 - **Bestiario.** Una página por enemigo y por jefe, con su historia y su debilidad: ese elemento le hace 25% más. Cada parte completada da 5% de daño permanente contra él.
 - **Asedio de la semana.** Desde la oleada 20: tres intentos por semana contra un titán que vuelve más fuerte en cada fase. Eliges si las torres apuntan al escudo, al cuerno, a las grebas o al cuerpo. Paga fragmentos según tu mejor intento.
@@ -50,6 +51,7 @@ Usa Vite, React, TypeScript y Tailwind CSS. El motor (`src/game/sim.ts`) no depe
 | Torres, enemigos, hechizos, desafíos, costos, árboles, reliquias, mapas | `src/game/content.ts` |
 | Cartas y formaciones | `src/game/cards.ts` |
 | Reto del día | `src/game/daily.ts` |
+| Retos por enlace | `src/game/duel.ts` |
 | Asedio de la semana | `src/game/siege.ts` |
 | Expediciones: paradas, mapa y dificultad | `src/game/trip.ts` |
 | Visitas entre oleadas | `src/game/events.ts` |

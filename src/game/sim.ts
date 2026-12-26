@@ -1384,7 +1384,8 @@ export function step(g: Game, dt: number) {
   const field = fieldOf(s)
   g.clock += dt
   s.stats.playTime += dt
-  s.run.time += dt
+  // Choosing the way on an expedition isn't on the clock.
+  if (!s.trip || s.trip.left) s.run.time += dt
   for (const k of Object.keys(g.buffs) as BuffId[]) g.buffs[k] = Math.max(0, g.buffs[k] - dt)
   for (const id of SPELL_IDS) g.spellIn[id] = Math.max(0, g.spellIn[id] - dt)
   g.fury.left -= dt

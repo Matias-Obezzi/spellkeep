@@ -6,15 +6,17 @@ import { GEAR } from '../game/gear.ts'
 import { ELEMENT } from './Panels.tsx'
 import { GEAR_PHASE, PARTS, PART_IDS, isSiege, phaseOf, scoreText, siegePrize, siegeRules, weekOf } from '../game/siege.ts'
 import { Icon } from './Icon.tsx'
+import { duelCode, duelOf, markText } from '../game/duel.ts'
+import { DuelOverModal } from './Duel.tsx'
 import { TripOverModal, TripPanel } from './Trip.tsx'
 import { Figures, Modal, ShareButton, TopTowers } from './Modals.tsx'
 
-const dayName = (date: string) => new Date(`${date}T12:00`).toLocaleDateString('es', { day: 'numeric', month: 'long' })
+export const dayName = (date: string) => new Date(`${date}T12:00`).toLocaleDateString('es', { day: 'numeric', month: 'long' })
 const bestToday = () => {
   const { date, best } = (career() ?? game.save).dailies
   return date === (game.save.daily ?? today()) ? best : 0
 }
-const Rules = ({ map, challenge }: { map: MapId; challenge: ChallengeId }) => (
+export const Rules = ({ map, challenge }: { map: MapId; challenge: ChallengeId }) => (
   <>{MAPS[map].name}. {CHALLENGES[challenge].name}: {CHALLENGES[challenge].desc[0].toLowerCase()}{CHALLENGES[challenge].desc.slice(1)}.</>
 )
 
@@ -79,7 +81,13 @@ function SiegePanel() {
 
 /** What the run is about, while it lasts. */
 export function SidePanel() {
-  return game.save.trip ? <TripPanel /> : isSiege(game.save) ? <SiegePanel /> : <DailyPanel />
+  const { trip, rival } = game.save
+  return (
+    <>
+      {rival !== null && <p className="tile mb-3 px-3 py-2 font-extrabold">Para ganar el reto: {markText(rival)}.</p>}
+      {trip ? <TripPanel /> : isSiege(game.save) ? <SiegePanel /> : <DailyPanel />}
+    </>
+  )
 }
 function DailyPanel() {
   const { daily, map, challenge, runMaxWave } = game.save
@@ -97,7 +105,7 @@ function DailyPanel() {
 }
 
 export function SideOverModal() {
-  return game.save.trip ? <TripOverModal /> : isSiege(game.save) ? <SiegeOverModal /> : <DailyOverModal />
+  return game.save.rival !== null ? <DuelOverModal /> : game.save.trip ? <TripOverModal /> : isSiege(game.save) ? <SiegeOverModal /> : <DailyOverModal />
 }
 function SiegeOverModal() {
   const { daily, run } = game.save
@@ -133,7 +141,7 @@ function DailyOverModal() {
       <TopTowers dmg={run.dmg} />
       <button className="btn-gold mt-5 min-h-14 w-full text-xl" onClick={act(leaveSide)}>Volver a mi partida</button>
       <button className="btn mt-2 mb-2 w-full" onClick={act(() => restartSide())}>Intentar otra vez</button>
-      <ShareButton text={`Reto del ${dayName(daily!)} en Spellkeep: resistí hasta la oleada ${wave}. ${MAPS[map].name}, ${rule}. ¿Llegas más lejos?`} />
+      <ShareButton text={`Reto del ${dayName(daily!)} en Spellkeep: resistí hasta la oleada ${wave}. ${MAPS[map].name}, ${rule}. ¿Llegas más lejos?`} dare={duelCode(duelOf(game.save))} />
     </Modal>
   )
 }

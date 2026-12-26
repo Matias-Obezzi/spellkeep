@@ -205,7 +205,8 @@ export class Renderer {
           this.rays.push({ pts: [from, to], color: '#e07bff', life: 0.45, jag: true })
           this.burst(...to, 40, '#e07bff', 260, 5, 0.9, true)
           this.rings.push({ x: to[0], y: to[1], r: 120, color: '#ffffff', life: 0.6, max: 0.6 })
-          this.float(Math.max(150, Math.min(W - 150, to[0])), to[1] + 62, f.name, '#ffd23f', 26, true, 1.8)
+          const half = Math.max(150, f.name.length * 11)
+          this.float(Math.max(half, Math.min(W - half, to[0])), to[1] + 62, f.name, '#ffd23f', 26, true, 1.8)
           this.flash = 0.4
           this.flashColor = '#f0d0ff'
           this.bump(7)
