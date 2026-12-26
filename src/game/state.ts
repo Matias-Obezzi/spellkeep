@@ -10,6 +10,7 @@ import { LESSON_IDS, type LessonId } from './guide.ts'
 import { MAX_LEVEL, isTripSeed, parseTrip, type Trip } from './trip.ts'
 import { duelCode, parseDuel } from './duel.ts'
 import { parseRaid, type Raid } from './raid.ts'
+import { cleanName, isRelaySeed, parseRelay, type Relay } from './relay.ts'
 import { narrative, type Doctrine } from '../data/narrative.ts'
 
 /** ?debug=1 uses its own slot, so testing never touches a real career. */
@@ -77,6 +78,12 @@ export interface Save {
   raid: Raid | null
   /** The career's last defense received, as it came in the link. */
   foe: string | null
+  /** The leg going on, when this run is played by many. */
+  relay: Relay | null
+  /** The career's relays: the one waiting to be played, or halfway, and the last one to pass on. */
+  baton: { in: string | null; out: string | null }
+  /** How the player signs what they send. */
+  nick: string
   gold: number
   fragments: number
   wave: number
@@ -168,6 +175,9 @@ export const newSave = (): Save => ({
   duel: null,
   raid: null,
   foe: null,
+  relay: null,
+  baton: { in: null, out: null },
+  nick: '',
   dailies: { date: '', best: 0, days: 0 },
   sieges: { week: '', used: 0, best: 0, open: false },
   gold: START_GOLD,
@@ -300,10 +310,11 @@ export function parseSave(data: unknown): Save {
   const visitor = eventId(event.id)
   const gear = levels(s.gear, GEAR_IDS.map((id) => ({ id, max: GEAR_MAX })))
   const wearing = (slot: GearSlot) => GEAR_IDS.find((id) => gear[id] && GEAR[id].slot === slot && id === obj(s.wearing)[slot]) ?? null
+  const baton = (k: 'in' | 'out') => (parseRelay(obj(s.baton)[k]) ? (obj(s.baton)[k] as string) : null)
   const options = narrative.decisions.flatMap((q) => q.options)
   return {
     version: SAVE_VERSION,
-    daily: isDate(s.daily) || isWeek(s.daily) || isTripSeed(s.daily) ? s.daily : null,
+    daily: isDate(s.daily) || isWeek(s.daily) || isTripSeed(s.daily) || isRelaySeed(s.daily) ? s.daily : null,
     trip: isTripSeed(s.daily) ? parseTrip(s.daily, int(trip.level, 1, 1, MAX_LEVEL), list(trip.path).map((x) => int(x, -1, -1)), int(trip.left, 0), int(trip.bought, 0, 0, 99)) : null,
     trips: { level: int(trips.level, 1, 1, MAX_LEVEL), wins: int(trips.wins, 0), open: trips.open === true },
     sieges: { week: isWeek(sieges.week) ? sieges.week : '', used: int(sieges.used, 0, 0, 3), best: int(sieges.best, 0, 0, 9999), open: sieges.open === true },
@@ -312,6 +323,9 @@ export function parseSave(data: unknown): Save {
     duel: duel && duelCode(duel),
     raid: null,
     foe: parseRaid(s.foe) && (s.foe as string),
+    relay: isRelaySeed(s.daily) ? (parseRelay(obj(s.relay).code)?.relay ?? null) : null,
+    baton: { in: baton('in'), out: baton('out') },
+    nick: typeof s.nick === 'string' ? cleanName(s.nick) : '',
     gold: num(s.gold, d.gold),
     fragments: int(s.fragments, 0, 0, Number.MAX_SAFE_INTEGER),
     wave: int(s.wave, 1, 1, 4000),

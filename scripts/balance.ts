@@ -1,9 +1,10 @@
-// Headless greedy player: prints the pace of a career. Usage: npm run balance [prestiges] [map], or: npm run balance daily [date], or: npm run balance siege [week], or: npm run balance seal [breaks], or: npm run balance trip [level].
+// Headless greedy player: prints the pace of a career. Usage: npm run balance [prestiges] [map], or: npm run balance daily [date], or: npm run balance siege [week], or: npm run balance seal [breaks], or: npm run balance trip [level], or: npm run balance relay.
 // SEED=n changes the luck.
 import { CARDS, deckSize, rowOf, type CardId } from '../src/game/cards.ts'
 import { ASTRAL, GUILD, SEAL, MAP_IDS, SHOP_IDS, SLOTS, TOWERS, fieldOf, nodeCost, seals, MASTERS, MASTER_IDS, withWall, type TowerId } from '../src/game/content.ts'
 import { newDaily } from '../src/game/daily.ts'
 import { newTrip, stopOf, tripMap, tripPrize, waysOn, type StopId } from '../src/game/trip.ts'
+import { canPass, firstRelay, newRelay, relayCode } from '../src/game/relay.ts'
 import { newSiege, siegePrize } from '../src/game/siege.ts'
 import { narrative } from '../src/data/narrative.ts'
 import * as sim from '../src/game/sim.ts'
@@ -14,11 +15,12 @@ const rng = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32
 const daily = process.argv[2] === 'daily' ? (process.argv[3] ?? '2026-12-25') : null
 const week = process.argv[2] === 'siege' ? (process.argv[3] ?? '2026-W52') : null
 const trip = process.argv[2] === 'trip' ? `exp-${process.env.SEED ?? 7}` : null
-const g = sim.createGame(trip ? newTrip(trip, Number(process.argv[3] ?? 1), newSave()) : week ? newSiege(week, newSave()) : daily ? newDaily(daily, newSave()) : undefined, rng)
-const s = g.save
+const relay = process.argv[2] === 'relay'
+let g = sim.createGame(relay ? newRelay(firstRelay(rng), newSave()) : trip ? newTrip(trip, Number(process.argv[3] ?? 1), newSave()) : week ? newSiege(week, newSave()) : daily ? newDaily(daily, newSave()) : undefined, rng)
+let s = g.save
 const breaks = process.argv[2] === 'seal' ? Number(process.argv[3] ?? 2) : 0
-const target = daily || week || trip ? 1 : breaks ? Infinity : Number(process.argv[2] ?? 3)
-if (!daily && !week && !trip) s.map = MAP_IDS.find((id) => id === process.argv[3]) ?? s.map
+const target = daily || week || trip || relay ? 1 : breaks ? Infinity : Number(process.argv[2] ?? 3)
+if (!daily && !week && !trip && !relay) s.map = MAP_IDS.find((id) => id === process.argv[3]) ?? s.map
 
 // MASTER=id starts as if just ascended with that master.
 const master = MASTER_IDS.find((id) => id === process.env.MASTER)
@@ -115,6 +117,13 @@ while (!g.over && s.prestige < target && (!breaks || s.breaks < breaks) && t < 3
   g.fx.length = 0
   g.dialogue.length = 0
   t += 1 / 20
+  if (g.over && relay && s.lives > 0 && canPass(s)) {
+    // Every leg goes through a real link.
+    const code = relayCode(s, `Bot ${s.relay!.legs.length + 1}`)
+    console.log(`posta ${s.relay!.legs.length + 1}, ${s.map}: oleada ${s.runMaxWave} a los ${(t / 60).toFixed(1)} min, vidas ${s.lives}, enlace de ${encodeURIComponent(code).length}`)
+    g = sim.createGame(newRelay(code, newSave()), rng)
+    s = g.save
+  }
   if (t < next) continue
   next = t + 3 // a player shops every few seconds, not every frame
   cards()
@@ -170,6 +179,7 @@ while (!g.over && s.prestige < target && (!breaks || s.breaks < breaks) && t < 3
   }
 }
 if (trip) console.log(`${trip} ${s.map} nivel ${s.trip!.level}: ${s.trip!.won ? 'GANADA' : 'perdida'} en el piso ${s.trip!.path.length}, vidas ${s.lives}, ${tripPrize(s.trip!)} fragmentos, ${(t / 60).toFixed(1)} min a x1, ${s.cards.deck.map((id) => CARDS[id].name).join(', ')}`)
+else if (relay) console.log(`posta en ${s.map}: cayó en la oleada ${s.wave}, tramo ${s.relay!.legs.length + 1}, ${(t / 60).toFixed(1)} min a x1`)
 else if (daily) console.log(`reto ${daily}, ${s.map}, ${s.challenge}: oleada ${s.runMaxWave} en ${(t / 60).toFixed(1)} min a x1`)
 else if (week) console.log(`asedio ${week}, ${s.map}: puntaje ${s.run.score}, ${siegePrize(s.run.score)} fragmentos, en ${(t / 60).toFixed(1)} min a x1`)
 else console.log('maestría', JSON.stringify(s.mastery)), console.log(`fin: ${s.prestige} ascensiones, ${(t / 3600).toFixed(1)} h simuladas a x1`)

@@ -15,6 +15,7 @@ import { HORN_EVERY, PARTS, PART_GOLD, PART_HP, PART_IDS, PHASE_STEP, SHIELDED, 
 import { BEASTS, WEAK_DMG, beastOf, lookOf, lore, partsOf, type BeastId } from './bestiary.ts'
 import { ELITE, STARTS, STOPS, stopOf, tripHp, waysOn } from './trip.ts'
 import { debuts } from './guide.ts'
+import { RELAY_RAMP, LEG } from './relay.ts'
 import { RAID_BOSS_HP, endRound } from './raid.ts'
 import { BELL_EVERY, EMBER_RADIUS, GEAR, gainGear, worn } from './gear.ts'
 import { SCARS, grudge, isDue, nemesisLife, nemesisName, powersOf, shelf, trophyName, type Nemesis } from './nemesis.ts'
@@ -934,7 +935,7 @@ export function startWave(g: Game) {
   if (spellOpen(s, 'meteor')) say(g, 'first_spell')
 }
 export const canCallWave = (g: Game) =>
-  !g.decision && !g.save.raid && (!g.save.trip || g.save.trip.left > (g.fighting ? 1 : 0)) && !g.queue.length && !g.enemies.some((e) => e.type === 'boss') && g.enemies.length < 60 && g.save.towers.length > 0
+  !g.decision && !g.save.raid && (!g.save.trip || g.save.trip.left > (g.fighting ? 1 : 0)) && (!g.save.relay || !g.fighting || g.save.wave < g.save.relay.until) && !g.queue.length && !g.enemies.some((e) => e.type === 'boss') && g.enemies.length < 60 && g.save.towers.length > 0
 export const callBonus = (g: Game) =>
   Math.ceil(waveGold(g.save.wave) * 0.25 * (g.fighting ? 1 : g.timer / WAVE_PAUSE) * getMods(g).gold)
 /** Player-requested wave: pays for the time skipped. */
@@ -957,6 +958,7 @@ function advanceWave(g: Game) {
   g.fighting = false
   g.timer = WAVE_PAUSE
   if (g.save.trip && !--g.save.trip.left) stopCleared(g)
+  if (s.relay && s.wave > s.relay.until) g.over = true
   checkDecisions(g)
 }
 // --- Expeditions ---
@@ -1184,7 +1186,7 @@ function bountyAt(s: Save, e: Enemy, m: Mods) {
 export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist = 0, road: number | Road = 0) {
   const def = ENEMIES[type]
   const { omen } = g.save
-  let hp = enemyHp(wave, sealOf(g.save, 'calm')) * def.hp * (omen?.hp ?? 1) * (g.save.trip ? tripHp(g.save.trip.level, wave) : g.save.daily && !isSiege(g.save) ? DAILY_RAMP ** (wave - DAILY_START) : 1)
+  let hp = enemyHp(wave, sealOf(g.save, 'calm')) * def.hp * (omen?.hp ?? 1) * (g.save.trip ? tripHp(g.save.trip.level, wave) : g.save.relay ? RELAY_RAMP ** Math.max(0, wave - LEG) : g.save.daily && !isSiege(g.save) ? DAILY_RAMP ** (wave - DAILY_START) : 1)
   if (g.save.raid) hp = g.save.raid.hp * def.hp * (type === 'boss' ? RAID_BOSS_HP : 1)
   gold *= omen?.gold ?? 1
   const armored = type !== 'boss' && scaled(g.save, wave)

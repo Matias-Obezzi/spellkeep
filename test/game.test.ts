@@ -14,6 +14,7 @@ import { LESSON_IDS, comingUp, currentLesson, isOpen } from '../src/game/guide.t
 import { newSiege, siegePrize, siegeRules, weekOf } from '../src/game/siege.ts'
 import { duelCode, duelOf, markText, newDuel, parseDuel } from '../src/game/duel.ts'
 import { ROUND_POINTS, attack, costOf, forHire, newRaid, parseRaid, raidCode, usePower } from '../src/game/raid.ts'
+import { LEG, cleanName, firstRelay, newRelay, parseRelay, relayCode } from '../src/game/relay.ts'
 import { FLOORS, STOPS, newTrip, stopOf, touches, tripMap, tripPrize, waysOn } from '../src/game/trip.ts'
 import * as sim from '../src/game/sim.ts'
 import { SKINS } from '../src/game/skins.ts'
@@ -868,6 +869,38 @@ test('a defense travels in a link and the horde is measured against it', () => {
   attack(g)
   for (let i = 0; i < 200 && !g.over; i++) run(g, 1)
   assert.ok(g.over && g.save.lives <= 0)
+})
+
+test('a relay goes on from one player to the next exactly as it was left', () => {
+  const first = firstRelay(seeded())
+  const g = sim.createGame(newRelay(first, newSave()), seeded())
+  const s = g.save
+  assert.deepEqual([s.wave, s.relay!.until, s.relay!.legs], [1, LEG, []])
+  s.gold = 1e9
+  for (const [i, type] of (['archer', 'cannon', 'mage'] as const).entries()) sim.build(g, fieldOf(s).slots[i], type)
+  sim.upgrade(g, s.towers[0].slot, 14)
+  sim.chooseBranch(g, s.towers[0].slot, 1)
+  sim.buyGuild(g, 'forge')
+  s.cards.deck = ['twins', 'hermit']
+  s.gold = 123456
+  Object.assign(s, { wave: LEG, runMaxWave: LEG - 1, lives: 9 })
+  // The last wave of the leg can not be hurried past.
+  g.fighting = true
+  assert.ok(!sim.canCallWave(g))
+  g.enemies.length = g.queue.length = 0
+  run(g, 0.2)
+  assert.ok(g.over && s.wave === LEG + 1)
+  const code = relayCode(s, 'Ána ♥.-_x')
+  const next = newRelay(decodeURIComponent(encodeURIComponent(code)), newSave())
+  assert.deepEqual([next.wave, next.lives, next.guild, next.cards.deck, next.map, next.daily, next.relay!.until], [LEG + 1, s.lives, s.guild, s.cards.deck, s.map, s.daily, LEG * 2])
+  assert.ok(Math.abs(next.gold - s.gold) / s.gold < 1e-3)
+  assert.deepEqual(next.towers.map(({ spent: _, ...t }) => t), s.towers.map(({ spent: _, ...t }) => t))
+  assert.deepEqual(next.relay!.legs.map((l) => [l.name, l.waves]), [['Ána x', LEG]])
+  // Halfway through, it is saved and comes back. The career keeps the link.
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(next))).relay, next.relay)
+  assert.deepEqual(parseSave({ version: 1, baton: { in: code, out: 'x' }, nick: '<b>Ana</b>' }).baton, { in: code, out: null })
+  assert.equal(cleanName('<b>Ana</b> de los Andes'), 'bAnab de l')
+  for (const bad of ['', first + '-', code.replace(/^\w+/, 'W W'), code.replace('Ána x', '<img>'), code.replace(/\.(\d)\./, '.9.')]) assert.equal(parseRelay(bad), null, bad)
 })
 
 test('on the open field towers are walls: the way goes around them, can not be closed, and those walking turn', () => {

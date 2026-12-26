@@ -124,11 +124,11 @@ export function TopTowers({ dmg }: { dmg: Partial<Record<TowerId, number>> }) {
     </>
   )
 }
-export function ShareButton({ text, dare, label = dare ? 'Retar a un amigo' : 'Compartir' }: { text: string; dare?: string; label?: string }) {
+export function ShareButton({ text, dare, label = dare ? 'Retar a un amigo' : 'Compartir', primary }: { text: string; dare?: string; label?: string; primary?: boolean }) {
   const [note, setNote] = useState('')
   return (
     <>
-      <button className="btn-line w-full" onClick={async () => setNote(await share(text, dare))}>{label}</button>
+      <button className={primary ? 'btn-gold min-h-14 w-full text-xl' : 'btn-line w-full'} onClick={async () => setNote(await share(text, dare))}>{label}</button>
       <p role="status" className="min-h-6 text-center font-bold">{note}</p>
     </>
   )
