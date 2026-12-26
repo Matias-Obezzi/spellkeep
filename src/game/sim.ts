@@ -1,5 +1,5 @@
 import {
-  ASTRAL, AUTO_NODES, AUTO_WAVE_AT, BRAM_MEND, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GRAFT_LEVEL, GUILD, H, HEROES, HERO_AURA, HERO_IDS, HERO_SPEED, MARA_RATE, METEOR_RADIUS, METEOR_SHARE, MASTERY_DMG, POWER_EVERY, POWER_WINDUP, RELICS, SEAL, SLOTS, SPELLS, SPELL_IDS, TOMAS_GOLD, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel, spentOn,
+  ASTRAL, AUTO_NODES, AUTO_WAVE_AT, BRAM_MEND, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GRAFT_LEVEL, GUILD, H, HEROES, HERO_AURA, HERO_IDS, HERO_SPEED, MARA_RATE, METEOR_RADIUS, METEOR_SHARE, MASTERY_DMG, POWER_EVERY, POWER_WINDUP, RELICS, SEAL, SHARD_PRICE, SLOTS, SPELLS, SPELL_IDS, TOMAS_GOLD, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel, spentOn,
   nodeCost, pointAt, waveGold, waveGroups, type Attack, type AstralId, type ChallengeId, type Element, type EnemyId, type GuildId, type HeroId, type MapId,
   type ModKey, type PowerId, type SealId, type SpellId, type TowerId,
 } from './content.ts'
@@ -687,6 +687,8 @@ function titanTurn(g: Game, e: Enemy, dt: number) {
 }
 
 // --- Run lifecycle ---
+/** Seconds without a new wave record that mean the run gave all it had. */
+const STALL = 180
 function clearField(g: Game) {
   g.enemies = []
   g.shots = []
@@ -746,7 +748,7 @@ export const sealReady = (s: Save) => !s.daily && s.endingsUnlocked.length > 0
 /** Shards for everything astral that would be lost. */
 export function sealGain(s: Save) {
   const lost = s.seal.memory ? ASTRAL.filter((n) => !AUTO_NODES.includes(n.id)) : ASTRAL
-  return sealReady(s) ? Math.floor(Math.sqrt((s.fragments + spentOn(lost, s.astral)) / 40)) : 0
+  return sealReady(s) ? Math.floor(Math.sqrt((s.fragments + spentOn(lost, s.astral)) / SHARD_PRICE)) : 0
 }
 /** The second prestige: gives up fragments and the astral tree, on top of the run. */
 export function breakSeal(g: Game) {
@@ -837,7 +839,7 @@ function waveCleared(g: Game) {
   // Waves called early are cleared together, so one clear can cross more than one mark.
   if (s.challenge !== 'bare') s.cards.pending += Math.max(0, Math.floor(s.wave / CARD_EVERY) - Math.floor(s.runMaxWave / CARD_EVERY))
   if (s.cards.pending) say(g, 'first_card')
-  s.runMaxWave = Math.max(s.runMaxWave, s.wave)
+  if (s.wave > s.runMaxWave) Object.assign(s, { runMaxWave: s.wave }), (s.run.bestAt = s.run.time)
   // The first one introduces herself.
   for (const id of HERO_IDS.slice(1)) if (s.maxWaveEver < HEROES[id].unlockWave && s.wave >= HEROES[id].unlockWave) toast(g, `${HEROES[id].name} puede bajar a pelear. Elige quién va en Gremio.`)
   s.maxWaveEver = Math.max(s.maxWaveEver, s.wave)
@@ -1455,6 +1457,10 @@ export function step(g: Game, dt: number) {
   if (g.autoIn <= 0) {
     g.autoIn = 0.4
     checkGoals(g)
+    if (!s.run.told && s.run.time - s.run.bestAt > STALL && prestigeGain(g)) {
+      s.run.told = true
+      toast(g, `Hace rato que no avanzas: buen momento para ascender. +${prestigeGain(g)} fragmentos`)
+    }
     const saving = s.auto.build && autoBuild(g, m)
     if (!saving && s.auto.guild && s.astral.steward) autoGuild(g)
     if (!saving && s.auto.upgrade && s.astral.architect) autoUpgrade(g, m)

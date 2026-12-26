@@ -78,11 +78,13 @@ export function glow(c: Ctx, color: string, x: number, y: number, r: number, alp
     g.fillRect(0, 0, 64, 64)
     glows.set(color, s)
   }
-  c.save()
+  // By hand: this runs hundreds of times per frame and save() copies the whole state.
+  const [mode, before] = [c.globalCompositeOperation, c.globalAlpha]
   c.globalCompositeOperation = 'lighter'
-  c.globalAlpha *= alpha
+  c.globalAlpha = before * alpha
   c.drawImage(s, x - r, y - r, r * 2, r * 2)
-  c.restore()
+  c.globalCompositeOperation = mode
+  c.globalAlpha = before
 }
 
 // --- Towers. Origin is the foot of the tower; `aim` turns the weapon. ---
@@ -550,7 +552,7 @@ export function enemyIcon(type: EnemyId, wave = 10): string {
     const k = 26 / (ENEMIES[type].radius * ENEMY_SCALE)
     c.translate(46, type === 'boss' ? 66 : 62)
     c.scale(k, k)
-    drawEnemy(c, { type, wave, hp: 1, maxHp: 1, x: 0, y: 0, lane: 0, flash: 0, slowT: 0, burnT: 0, bleedT: 0 } as Enemy, 0.4, 1)
+    enemyBody(c, { type, wave } as Enemy, 0.4, 3.6 * ENEMIES[type].speed)
     url = cv.toDataURL()
     icons.set(key, url)
   }
@@ -584,16 +586,105 @@ export function drawProjectile(c: Ctx, from: TowerId, el: Element, angle: number
   c.restore()
 }
 
+// --- Sprites: a crowded map draws copies instead of dozens of paths per figure ---
+/** Device pixels per map unit, so copies come out as sharp as the original. */
+let detail = 0
+const steps = new Map<string, HTMLCanvasElement>()
+const labels = new Map<string, HTMLCanvasElement>()
+const boards: { key: string; age: number; cv: HTMLCanvasElement }[] = []
+export function setDetail(d: number) {
+  if (d === detail) return
+  detail = d
+  steps.clear()
+  labels.clear()
+  boards.length = 0
+}
+function sprite(w: number, h: number, x: number, y: number, old?: HTMLCanvasElement) {
+  const cv = old ?? document.createElement('canvas')
+  const c = cv.getContext('2d')!
+  if (old) {
+    // Wiping is much cheaper than setting the size again, which asks for new memory.
+    c.setTransform(1, 0, 0, 1, 0, 0)
+    c.clearRect(0, 0, cv.width, cv.height)
+  } else {
+    cv.width = Math.ceil(w * detail)
+    cv.height = Math.ceil(h * detail)
+  }
+  c.setTransform(detail, 0, 0, detail, x * detail, y * detail)
+  c.lineCap = c.lineJoin = 'round'
+  return { cv, c }
+}
+/** Outlined text, painted once and copied while it lives. `pop` scales it around its base. */
+export function drawLabel(c: Ctx, text: string, x: number, y: number, color: string, size: number, pop: number) {
+  const key = `${text}|${color}|${size}`
+  let cv = labels.get(key)
+  if (!cv) {
+    // Damage numbers rarely repeat: the oldest ones make room.
+    if (labels.size > 150) labels.delete(labels.keys().next().value!)
+    const font = `${size}px 'Lilita One', sans-serif`
+    c.font = font
+    const w = c.measureText(text).width + size
+    const s = sprite(w, size * 1.8, w / 2, size * 1.25)
+    s.c.font = font
+    s.c.textAlign = 'center'
+    s.c.lineWidth = Math.max(2.5, size / 5)
+    s.c.strokeStyle = '#0b1330dd'
+    s.c.strokeText(text, 0, 0)
+    s.c.fillStyle = color
+    s.c.fillText(text, 0, 0)
+    labels.set(key, (cv = s.cv))
+  }
+  const [w, h] = [(cv.width / detail) * pop, (cv.height / detail) * pop]
+  c.drawImage(cv, x - w / 2, y - size * 1.25 * pop, w, h)
+}
+const [TW, TUP, TDOWN] = [56 * TOWER_SCALE, 100 * TOWER_SCALE, 28 * TOWER_SCALE]
+/** A tower at its plot, painted again only one frame out of three. */
+export function drawBoardTower(c: Ctx, slot: number, ...tower: Parameters<typeof drawTower> extends [Ctx, ...infer T] ? T : never) {
+  const key = `${worn}|${tower[0]}|${tower[1]}|${tower[2]}`
+  const old = boards[slot]
+  if (old?.key === key && old.age < 2) old.age++
+  else {
+    const s = sprite(TW * 2, TUP + TDOWN, TW, TUP, old?.cv)
+    s.c.scale(TOWER_SCALE, TOWER_SCALE)
+    drawTower(s.c, ...tower)
+    // The first time each one starts at a different age, so they don't all repaint on the same frame.
+    boards[slot] = { key, age: old ? 0 : slot % 3, cv: s.cv }
+  }
+  c.drawImage(boards[slot].cv, -TW, -TUP, TW * 2, TUP + TDOWN)
+}
+const STEPS = 12
+
 // --- Enemies ---
+const sizeOf = (e: Enemy) => ENEMIES[e.type].radius * ENEMY_SCALE * (e.parts ? 1.55 : 1)
 export function drawEnemy(c: Ctx, e: Enemy, t: number, facing: number) {
-  const def = ENEMIES[e.type]
-  const r = def.radius * ENEMY_SCALE * (e.parts ? 1.55 : 1)
-  const phase = t * (e.parts ? 4 : 9) * def.speed + e.lane
-  const bob = Math.abs(Math.sin(phase)) * r * 0.18
+  const r = sizeOf(e)
+  const phase = t * (e.parts ? 4 : 9) * ENEMIES[e.type].speed + e.lane
   c.save()
   c.translate(e.x, e.y)
-  disc(c, '#0005', 0, r * 0.75, r * 0.95, r * 0.35)
   c.scale(facing, 1)
+  if (e.type === 'boss' || !detail) enemyBody(c, e, t, phase)
+  else {
+    // Everyone of a kind shares the frames of its walk.
+    const step = Math.floor((phase / (Math.PI * 2)) * STEPS) % STEPS
+    const key = `${e.type}${step}${e.shield > 0}`
+    let cv = steps.get(key)
+    if (!cv) {
+      const s = sprite(r * 5.4, r * 4.8, r * 2.7, r * 3.3)
+      enemyBody(s.c, e, t, (step / STEPS) * Math.PI * 2)
+      steps.set(key, (cv = s.cv))
+    }
+    c.drawImage(cv, -r * 2.7, -r * 3.3, r * 5.4, r * 4.8)
+  }
+  if (e.flash > 0) disc(c, '#ffffff66', 0, -r * 0.4, r * 1.05)
+  c.restore()
+  drawStatus(c, e, t, r)
+}
+/** Standing at the origin, facing right. Only bosses may use `t`: the rest repeats with `phase`. */
+function enemyBody(c: Ctx, e: Enemy, t: number, phase: number) {
+  const def = ENEMIES[e.type]
+  const r = sizeOf(e)
+  const bob = Math.abs(Math.sin(phase)) * r * 0.18
+  disc(c, '#0005', 0, r * 0.75, r * 0.95, r * 0.35)
   c.translate(0, -bob)
   const legs = (color: string) => {
     const s = Math.sin(phase) * r * 0.35
@@ -639,13 +730,13 @@ export function drawEnemy(c: Ctx, e: Enemy, t: number, facing: number) {
     case 'pod':
     case 'mite':
       for (let i = 0; i < 3; i++) line(c, '#8f2d55', r * 0.16, (i - 1) * r * 0.6, 0, (i - 1) * r * 0.75 + Math.sin(phase + i * 2) * 3, r * 0.8 + bob)
-      disc(c, def.color, 0, -r * 0.2, r, r * 0.85 + Math.sin(t * 5 + e.lane) * r * 0.06)
+      disc(c, def.color, 0, -r * 0.2, r, r * 0.85 + Math.sin(phase) * r * 0.06)
       disc(c, '#ffd0de', -r * 0.3, -r * 0.55, r * 0.3, r * 0.18)
       if (e.type === 'pod') for (const [x, y] of [[-0.4, -0.1], [0.25, -0.45], [0.35, 0.15]]) disc(c, '#8f2d55', x * r, y * r, r * 0.2)
       else disc(c, '#3b0f22', r * 0.4, -r * 0.25, r * 0.2)
       break
     case 'bat': {
-      const flap = Math.sin(t * 16 + e.lane) * r * 0.9
+      const flap = Math.sin(phase) * r * 0.9
       const y = -r * 1.5
       for (const s of [-1, 1]) poly(c, '#8a78ea', 0, y, s * r * 1.1, y - r * 0.5 - flap, s * r * 2, y - flap * 0.6, s * r * 1.3, y + r * 0.3, s * r * 0.7, y + r * 0.1)
       disc(c, def.color, 0, y, r * 0.7, r * 0.8)
@@ -667,8 +758,9 @@ export function drawEnemy(c: Ctx, e: Enemy, t: number, facing: number) {
       c.fillStyle = '#6b1477'
       c.beginPath()
       for (let i = 0; i < n * 2; i++) {
-        const a = (i * Math.PI) / n + t * 1.5
-        const d = i % 2 ? r * 0.75 : r * (1.25 + 0.15 * Math.sin(t * 10 + i))
+        // One spike further per cycle, so the loop doesn't show.
+        const a = (i * Math.PI) / n + phase / n
+        const d = i % 2 ? r * 0.75 : r * (1.25 + 0.15 * Math.sin(phase + i))
         c.lineTo(Math.cos(a) * d, Math.sin(a) * d - r * 0.2)
       }
       c.fill()
@@ -744,7 +836,7 @@ export function drawEnemy(c: Ctx, e: Enemy, t: number, facing: number) {
       } else if (e.type === 'shaman') {
         line(c, '#a5622f', 2.6, r * 0.7, r * 0.7, r * 0.8, -r * 1.3)
         disc(c, '#8dffb0', r * 0.8, -r * 1.5, r * 0.28)
-        glow(c, '#5dff9a', r * 0.8, -r * 1.5, r * (1.1 + 0.2 * Math.sin(t * 6)), 0.9)
+        glow(c, '#5dff9a', r * 0.8, -r * 1.5, r * (1.1 + 0.2 * Math.sin(phase)), 0.9)
       } else line(c, '#e8ecf8', 2, r * 0.55, 0, r * 1.2, -r * 0.7)
       if (e.shield > 0 || (e.type === 'aegis' && e.shield === undefined)) {
         box(c, '#ffe08a', r * 0.35, -r * 1.05, r * 0.7, r * 1.75, r * 0.3)
@@ -753,8 +845,8 @@ export function drawEnemy(c: Ctx, e: Enemy, t: number, facing: number) {
       }
     }
   }
-  if (e.flash > 0) disc(c, '#ffffff66', 0, -r * 0.3, r * 1.05)
-  c.restore()
+}
+function drawStatus(c: Ctx, e: Enemy, t: number, r: number) {
   if (e.frozen > 0) {
     disc(c, '#d8f6ff99', e.x, e.y - r * 0.3, r * 1.25)
     poly(c, '#ffffffcc', e.x - r * 0.9, e.y + r * 0.6, e.x - r * 0.6, e.y - r * 1.2, e.x - r * 0.25, e.y + r * 0.7)

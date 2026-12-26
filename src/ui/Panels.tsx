@@ -4,7 +4,7 @@ import { enemyIcon, skinPreview, towerIcon } from '../game/art.ts'
 import { setAudioPrefs } from '../game/audio.ts'
 import { formation, playHand, rowOf, rowSize, rowTypes } from '../game/cards.ts'
 import {
-  ASTRAL, SEAL, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, CHALLENGE_IDS, FIELDS, FUSE_LEVEL, GUILD, H, HEROES, HERO_IDS, MAPS, MAP_IDS, MASTERY_DMG, MASTERY_MAX, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, TOWER_IDS, W, actOf, fieldOf, masteryLevel, masteryXp, nodeCost,
+  ASTRAL, SEAL, SHARD_PRICE, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, CHALLENGE_IDS, FIELDS, FUSE_LEVEL, GUILD, H, HEROES, HERO_IDS, MAPS, MAP_IDS, MASTERY_DMG, MASTERY_MAX, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, TOWER_IDS, W, actOf, fieldOf, masteryLevel, masteryXp, nodeCost,
   type Attack, type ChallengeId, type Field, type Node, type TowerId,
 } from '../game/content.ts'
 import { fmt, fmtTime } from '../game/format.ts'
@@ -848,7 +848,7 @@ function Seal({ ask }: Pick<PanelProps, 'ask'>) {
     <>
       <p className="text-soft">Ya viste un final. Ahora puedes romper el Sello: empiezas sin fragmentos ni árbol astral, a cambio de esquirlas que cambian las reglas y nunca se pierden.</p>
       <p className="my-2 text-lg">
-        {gain ? <>Romperlo ahora da <strong>{fmt(gain)} {gain > 1 ? 'esquirlas' : 'esquirla'}</strong>.</> : 'Junta o gasta 40 fragmentos para ganar la primera esquirla.'}
+        {gain ? <>Romperlo ahora da <strong>{fmt(gain)} {gain > 1 ? 'esquirlas' : 'esquirla'}</strong>.</> : `Junta o gasta ${SHARD_PRICE} fragmentos para ganar la primera esquirla.`}
         <span className="block text-base text-soft">Cuentan los fragmentos que tienes y los que gastaste en el árbol.</span>
       </p>
       <button

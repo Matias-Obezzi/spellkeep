@@ -386,6 +386,8 @@ export const SEAL: Node<SealId>[] = [
   { id: 'graft', name: 'Injerto', desc: 'Las torres de nivel 50 suman lo mejor de su otra especialización', per: 0, cost: 6, growth: 1, max: 1 },
   { id: 'calm', name: 'Grieta en calma', desc: 'Pasada la oleada 50, los enemigos se endurecen más despacio', per: 0.01, cost: 4, growth: 2, max: 3 },
 ]
+/** Fragments behind the first shard; more shards cost the square of it. */
+export const SHARD_PRICE = 25
 /** What `memory` keeps. */
 export const AUTO_NODES: AstralId[] = ['gleaner', 'architect', 'blueprint', 'steward']
 export const GRAFT_LEVEL = 50

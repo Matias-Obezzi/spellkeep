@@ -1,4 +1,4 @@
-import { EL_COLOR, TOWER_SCALE, drawEnemy, drawHero, drawProjectile, drawScene, drawTower, glow, wear, type Scene } from './art.ts'
+import { EL_COLOR, TOWER_SCALE, drawBoardTower, drawEnemy, drawHero, drawLabel, drawProjectile, drawScene, drawTower, glow, setDetail, wear, type Scene } from './art.ts'
 import { FIELDS, H, HEROES, HERO_AURA, METEOR_RADIUS, POWER_WINDUP, SLOTS, W, actOf, fieldOf, pointAt, type Field, type HeroId, type SpellId, type TowerId } from './content.ts'
 import { rowOf } from './cards.ts'
 import { EMBER_RADIUS } from './gear.ts'
@@ -259,6 +259,7 @@ export class Renderer {
     const s = g.save
     wear(s.skins.towers)
     const { cam, dpr } = this
+    setDetail(cam.k * dpr)
     const m = getMods(g)
     const hurt = s.lives < maxLives(m) * 0.5
     const field = fieldOf(s)
@@ -328,8 +329,12 @@ export class Renderer {
         draw: () => {
           c.save()
           c.translate(x, y)
-          c.scale(TOWER_SCALE, TOWER_SCALE)
-          drawTower(c, tw.type, tw.level, tw.branch, g.aim[tw.slot], t + tw.slot, this.kick[tw.slot])
+          const look = [tw.type, tw.level, tw.branch, g.aim[tw.slot], t + tw.slot, this.kick[tw.slot]] as const
+          if (s.towers.length > 12) drawBoardTower(c, tw.slot, ...look)
+          else {
+            c.scale(TOWER_SCALE, TOWER_SCALE)
+            drawTower(c, ...look)
+          }
           c.restore()
         },
       })
@@ -594,20 +599,13 @@ export class Renderer {
       // Crits pop oversized, then settle with a damped bounce.
       const pop = f.crit ? 1 + Math.exp(-age * 9) * Math.cos(age * 24) * 0.9 : 1
       c.globalAlpha = Math.min(1, f.life * 3)
-      this.text(f.text, f.x, f.y - age * 34, f.color, f.size * pop)
+      this.text(f.text, f.x, f.y - age * 34, f.color, f.size, pop)
     }
     c.globalAlpha = 1
   }
 
-  private text(text: string, x: number, y: number, color: string, size: number) {
-    const c = this.ctx
-    size *= Math.max(1, Math.min(1.7, this.unit)) // stays readable on a phone
-    c.font = `${size}px 'Lilita One', sans-serif`
-    c.textAlign = 'center'
-    c.lineWidth = Math.max(2.5, size / 5)
-    c.strokeStyle = '#0b1330dd'
-    c.strokeText(text, x, y)
-    c.fillStyle = color
-    c.fillText(text, x, y)
+  private text(text: string, x: number, y: number, color: string, size: number, pop = 1) {
+    // Bigger on a phone, so it stays readable.
+    drawLabel(this.ctx, text, x, y, color, size * Math.max(1, Math.min(1.7, this.unit)), pop)
   }
 }

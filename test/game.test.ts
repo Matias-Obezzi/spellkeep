@@ -579,6 +579,19 @@ test('the daily run is the same for everybody, ignores the career, and ends with
   assert.equal(parseSave({ version: 1, daily: '../x', dailies: { date: 4 } }).daily, null)
 })
 
+test('a run that stops making progress says it is time to ascend, once', () => {
+  const g = game()
+  const s = g.save
+  Object.assign(s, { runMaxWave: 60, wave: 61 })
+  const heard = () => g.toasts.filter((t) => t.text.includes('ascender')).length
+  s.run.time = 100
+  run(g, 1)
+  assert.equal(heard(), 0)
+  s.run.time = 300
+  run(g, 5)
+  assert.equal(heard(), 1)
+})
+
 test('breaking the Seal trades the astral tree for rules that stay', () => {
   const g = ascended({ might: 6, architect: 1 })
   const s = g.save

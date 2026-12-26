@@ -38,7 +38,7 @@ npm install
 npm run dev       # servidor local
 npm test          # motor, narrativa y guardado
 npm run build     # typecheck + build estático en dist/
-npm run balance   # un bot juega varias ascensiones e imprime el ritmo (acepta cantidad y mapa: npm run balance 2 gates; el reto del día: npm run balance daily 2026-12-25; el asedio: npm run balance siege 2026-W52)
+npm run balance   # un bot juega varias ascensiones e imprime el ritmo (acepta cantidad y mapa: npm run balance 2 gates; el reto del día: npm run balance daily 2026-12-25; el asedio: npm run balance siege 2026-W52; romper el Sello: npm run balance seal; con SEED=n cambia la suerte)
 ```
 
 Usa Vite, React, TypeScript y Tailwind CSS. El motor (`src/game/sim.ts`) no depende del DOM ni de React: por eso los tests y el bot de balance corren en Node.

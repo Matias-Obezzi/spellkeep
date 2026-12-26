@@ -44,10 +44,13 @@ export interface Run {
   draws: number
   /** Record of the map when the run started. */
   best: number
+  /** Time of the last wave record, and whether the player heard that this run is going nowhere. */
+  bestAt: number
+  told: boolean
   /** Sieges only: see siegePrize. */
   score: number
 }
-export const newRun = (best = 0): Run => ({ dmg: {}, kills: 0, bosses: 0, breaches: 0, time: 0, draws: 0, best, score: 0 })
+export const newRun = (best = 0): Run => ({ dmg: {}, kills: 0, bosses: 0, breaches: 0, time: 0, draws: 0, best, score: 0, bestAt: 0, told: false })
 export interface Save {
   version: number
   /** Date of the daily run this is, or week of the siege, or null for the career. */
@@ -321,7 +324,7 @@ export function parseSave(data: unknown): Save {
     auto: sameKeys(s.auto, d.auto),
     run: {
       dmg: towerNums(run.dmg),
-      kills: int(run.kills, 0), bosses: int(run.bosses, 0), breaches: int(run.breaches, 0), time: num(run.time, 0), draws: int(run.draws, 0), best: int(run.best, int(s.maxWaveEver, 0), 0, 4000), score: int(run.score, 0, 0, 9999),
+      kills: int(run.kills, 0), bosses: int(run.bosses, 0), breaches: int(run.breaches, 0), time: num(run.time, 0), draws: int(run.draws, 0), best: int(run.best, int(s.maxWaveEver, 0), 0, 4000), score: int(run.score, 0, 0, 9999), bestAt: num(run.bestAt, 0), told: run.told === true,
     },
     stats: sameKeys(s.stats, d.stats),
     goldRate: num(s.goldRate, 0),

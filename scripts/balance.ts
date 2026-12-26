@@ -1,18 +1,21 @@
-// Headless greedy player: prints the pace of a career. Usage: npm run balance [prestiges] [map], or: npm run balance daily [date], or: npm run balance siege [week]
+// Headless greedy player: prints the pace of a career. Usage: npm run balance [prestiges] [map], or: npm run balance daily [date], or: npm run balance siege [week], or: npm run balance seal [breaks].
+// SEED=n changes the luck.
 import { CARDS, deckSize, rowOf, type CardId } from '../src/game/cards.ts'
-import { ASTRAL, GUILD, MAP_IDS, SHOP_IDS, TOWERS, fieldOf, nodeCost, type TowerId } from '../src/game/content.ts'
+import { ASTRAL, GUILD, SEAL, MAP_IDS, SHOP_IDS, TOWERS, fieldOf, nodeCost, type TowerId } from '../src/game/content.ts'
 import { newDaily } from '../src/game/daily.ts'
 import { newSiege, siegePrize } from '../src/game/siege.ts'
+import { narrative } from '../src/data/narrative.ts'
 import * as sim from '../src/game/sim.ts'
 import { newSave, type Tower } from '../src/game/state.ts'
 
-let seed = 7
+let seed = Number(process.env.SEED ?? 7)
 const rng = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32
 const daily = process.argv[2] === 'daily' ? (process.argv[3] ?? '2026-12-25') : null
 const week = process.argv[2] === 'siege' ? (process.argv[3] ?? '2026-W52') : null
 const g = sim.createGame(week ? newSiege(week, newSave()) : daily ? newDaily(daily, newSave()) : undefined, rng)
 const s = g.save
-const target = daily || week ? 1 : Number(process.argv[2] ?? 3)
+const breaks = process.argv[2] === 'seal' ? Number(process.argv[3] ?? 2) : 0
+const target = daily || week ? 1 : breaks ? Infinity : Number(process.argv[2] ?? 3)
 if (!daily && !week) s.map = MAP_IDS.find((id) => id === process.argv[3]) ?? s.map
 
 const dps = (a: ReturnType<typeof sim.towerStats>) =>
@@ -92,7 +95,9 @@ let next = 0
 let runStart = 0
 let best = 0
 let bestAt = 0
-while (!g.over && s.prestige < target && t < 3600 * 40) {
+/** When ascending would have paid the most fragments per minute: what a patient player does. */
+let ripe = { wave: 0, gain: 0, min: 1 }
+while (!g.over && s.prestige < target && (!breaks || s.breaks < breaks) && t < 3600 * 40) {
   if (g.decision) sim.decide(g, g.decision.options[0].id)
   sim.step(g, 1 / 20)
   g.fx.length = 0
@@ -115,6 +120,8 @@ while (!g.over && s.prestige < target && t < 3600 * 40) {
   if (s.runMaxWave > best) {
     best = s.runMaxWave
     bestAt = t
+    const now = { wave: best, gain: sim.prestigeGain(g), min: (t - runStart) / 60 }
+    if (now.gain / now.min > ripe.gain / ripe.min) ripe = now
     if (best % 5 === 0) {
       const towers = Object.entries(Object.groupBy(s.towers, (x) => x.type))
         .map(([k, v]) => `${TOWERS[k as TowerId].name}×${v!.length}(${Math.max(...v!.map((x) => x.level))})`)
@@ -123,10 +130,22 @@ while (!g.over && s.prestige < target && t < 3600 * 40) {
   }
   const gain = sim.prestigeGain(g)
   if (gain && t - bestAt > 360) {
-    console.log(`== asciende desde ${s.runMaxWave} con ${gain} fragmentos tras ${((t - runStart) / 60).toFixed(0)} min a x1`)
+    console.log(`== asciende desde ${s.runMaxWave} con ${gain} fragmentos tras ${((t - runStart) / 60).toFixed(0)} min a x1; lo mejor era en la ${ripe.wave}, ${ripe.gain} a los ${ripe.min.toFixed(0)} min`)
+    ripe = { wave: 0, gain: 0, min: 1 }
     sim.prestige(g)
     const wanted = ASTRAL.filter((n) => ['might', 'fortune', 'haste', 'legacy', 'deck', 'estate'].includes(n.id))
-    for (let k = 0; k < 80; k++) sim.buyAstral(g, wanted[k % wanted.length].id)
+    const spend = () => { for (let k = 0; k < 200; k++) sim.buyAstral(g, wanted[k % wanted.length].id) }
+    spend()
+    if (breaks) {
+      // Its decisions may not lead to an ending; a player would have seen one by the second ascension.
+      if (s.prestige >= 2 && !s.endingsUnlocked.length) s.endingsUnlocked.push(narrative.endings[0].id)
+      if (sim.sealGain(s) >= 3 * (s.breaks + 1)) {
+        console.log(`## rompe el Sello por ${sim.sealGain(s)} esquirlas a las ${(t / 3600).toFixed(1)} h simuladas, ${s.prestige} ascensiones`)
+        sim.breakSeal(g)
+        for (const { id } of [...SEAL].sort((a, b) => a.cost - b.cost)) sim.buySeal(g, id)
+        console.log(`   compra ${JSON.stringify(s.seal)}, quedan ${s.shards}`)
+      }
+    }
     runStart = bestAt = t
     best = 0
   }
