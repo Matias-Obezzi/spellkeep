@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import { endingReady, narrative } from '../src/data/narrative.ts'
 import { CARDS, CARD_IDS, EVOLVED, activeCards, deckSize, drawOffer, formation, rowOf, type CardId } from '../src/game/cards.ts'
-import { ENEMIES, FIELDS, FUSION_IDS, HERO_IDS, MASTERY_DMG, MASTERY_MAX, RELICS, SLOTS, masteryLevel, masteryXp, pointAt, TOWERS, TOWER_IDS, fieldOf, waveGroups } from '../src/game/content.ts'
+import { ENEMIES, FIELDS, FUSION_IDS, HERO_IDS, MAP_IDS, MASTERY_DMG, MASTERY_MAX, RELICS, SLOTS, masteryLevel, masteryXp, pointAt, TOWERS, TOWER_IDS, fieldOf, waveGroups } from '../src/game/content.ts'
 import { DAILY_START, dailyPrize, newDaily } from '../src/game/daily.ts'
 import { EVENT_IDS } from '../src/game/events.ts'
 import { fmt } from '../src/game/format.ts'
@@ -12,6 +12,7 @@ import { beastOf, partsOf } from '../src/game/bestiary.ts'
 import { LESSON_IDS, comingUp, currentLesson, isOpen } from '../src/game/guide.ts'
 import { newSiege, siegePrize, siegeRules, weekOf } from '../src/game/siege.ts'
 import { duelCode, duelOf, markText, newDuel, parseDuel } from '../src/game/duel.ts'
+import { ROUND_POINTS, attack, costOf, forHire, newRaid, parseRaid, raidCode, usePower } from '../src/game/raid.ts'
 import { FLOORS, STOPS, newTrip, stopOf, touches, tripMap, tripPrize, waysOn } from '../src/game/trip.ts'
 import * as sim from '../src/game/sim.ts'
 import { SKINS } from '../src/game/skins.ts'
@@ -825,6 +826,46 @@ test('each map has its own rule', () => {
   const { maxHp } = g.enemies[0]
   run(g, 1)
   assert.ok(Math.abs(g.enemies[0].hp / maxHp - 0.8) < 0.01)
+})
+
+test('a defense travels in a link and the horde is measured against it', () => {
+  const mine = newSave()
+  Object.assign(mine, { map: 'gates', astral: { estate: 1 } })
+  mine.cards.deck = [CARD_IDS[0], CARD_IDS[3], 'phoenix']
+  mine.towers = fieldOf(mine).slots.slice(0, 12).map((slot, i) => ({ type: (['archer', 'cannon', 'mage'] as const)[i % 3], slot, level: 10 + i, branch: i % 2 ? 1 : null, spent: 9 }))
+  const code = raidCode(mine)
+  const theirs = parseRaid(code)!
+  assert.deepEqual(theirs.towers.map(({ type, slot, level, branch }) => [type, slot, level, branch]), mine.towers.map(({ type, slot, level, branch }) => [type, slot, level, branch]))
+  assert.deepEqual([theirs.map, theirs.astral.estate, theirs.cards.deck], ['gates', 1, [CARD_IDS[0], CARD_IDS[3]]])
+  assert.equal(parseSave({ version: 1, foe: code }).foe, code)
+  for (const bad of ['', null, code + '!', code.slice(0, -1), '190..000010', '100..zzzzz2', '100..<b>', `${code}${code.slice(-6)}`]) assert.equal(parseRaid(bad), null, String(bad))
+  // The place in these lists is the meaning of old links: add at the end, never in between.
+  assert.deepEqual(MAP_IDS.slice(0, 4), ['valley', 'cliffs', 'cross', 'gates'])
+  assert.deepEqual([TOWER_IDS.indexOf('beacon'), CARD_IDS.indexOf('phoenix')], [23, 43])
+
+  const g = sim.createGame(newRaid(code), seeded())
+  assert.deepEqual(newRaid(code).raid, g.save.raid)
+  assert.equal(sim.callWave(g), false)
+  assert.equal(attack(g), false)
+  const [first] = forHire(code)
+  g.save.raid!.army = Array.from({ length: 9 }, () => ({ type: first, road: 0 }))
+  assert.equal(attack(g), false, 'more than the purse holds')
+  g.save.raid!.army.length = 2
+  assert.ok(attack(g))
+  assert.equal(usePower(g, 'ward'), false, 'nobody out yet')
+  run(g, 1)
+  assert.ok(usePower(g, 'ward') && !usePower(g, 'ward'))
+  while (g.save.raid!.round === 1 && !g.over) run(g, 1)
+  const { points, round, used, reach } = g.save.raid!
+  assert.deepEqual([round, used, points], [2, [], ROUND_POINTS[0] - costOf([{ type: first, road: 0 }, { type: first, road: 0 }]) + ROUND_POINTS[1]])
+  assert.ok(reach > 0.1 && g.save.gold >= 0 && !g.golden.length)
+  // A wall that can't stand anything falls, and that ends it.
+  g.save.lives = 1
+  g.save.raid!.hp = 1e12
+  g.save.raid!.army = [{ type: first, road: 0 }]
+  attack(g)
+  for (let i = 0; i < 200 && !g.over; i++) run(g, 1)
+  assert.ok(g.over && g.save.lives <= 0)
 })
 
 test('a kind of tower gets better with use, for good, but not in a daily run', () => {

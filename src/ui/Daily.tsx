@@ -8,6 +8,7 @@ import { GEAR_PHASE, PARTS, PART_IDS, isSiege, phaseOf, scoreText, siegePrize, s
 import { Icon } from './Icon.tsx'
 import { duelCode, duelOf, markText } from '../game/duel.ts'
 import { DuelOverModal } from './Duel.tsx'
+import { RaidOverModal } from './Raid.tsx'
 import { TripOverModal, TripPanel } from './Trip.tsx'
 import { Figures, Modal, ShareButton, TopTowers } from './Modals.tsx'
 
@@ -106,7 +107,7 @@ function DailyPanel() {
 }
 
 export function SideOverModal() {
-  return game.save.rival !== null ? <DuelOverModal /> : game.save.trip ? <TripOverModal /> : isSiege(game.save) ? <SiegeOverModal /> : <DailyOverModal />
+  return game.save.raid ? <RaidOverModal /> : game.save.rival !== null ? <DuelOverModal /> : game.save.trip ? <TripOverModal /> : isSiege(game.save) ? <SiegeOverModal /> : <DailyOverModal />
 }
 function SiegeOverModal() {
   const { daily, run } = game.save
@@ -142,7 +143,7 @@ function DailyOverModal() {
       <TopTowers dmg={run.dmg} />
       <button className="btn-gold mt-5 min-h-14 w-full text-xl" onClick={act(leaveSide)}>Volver a mi partida</button>
       <button className="btn mt-2 mb-2 w-full" onClick={act(() => restartSide())}>Intentar otra vez</button>
-      <ShareButton text={`Reto del ${dayName(daily!)} en Spellkeep: resistí hasta la oleada ${wave}. ${MAPS[map].name}, ${rule}. ¿Llegas más lejos?`} dare={duelCode(duelOf(game.save))} />
+      <ShareButton text={`Reto del ${dayName(daily!)} en Spellkeep: resistí hasta la oleada ${wave}. ${MAPS[map].name}, ${rule}. ¿Llegas más lejos?`} dare={`reto=${duelCode(duelOf(game.save))}`} />
     </Modal>
   )
 }

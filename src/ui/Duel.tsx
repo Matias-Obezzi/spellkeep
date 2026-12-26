@@ -16,7 +16,7 @@ const What = ({ duel }: { duel: Duel }) =>
 /** Someone opened a friend's link. */
 export function DaredModal() {
   const duel = duelIn(game.save)!
-  const later = act(() => (ui.dared = false))
+  const later = act(() => (ui.dared = null))
   return (
     <Modal title="Te retaron" onCancel={later}>
       <p className="text-lg leading-snug"><What duel={duel} /></p>
@@ -24,7 +24,7 @@ export function DaredModal() {
       <p className="leading-snug text-soft">Juegas con el mismo mapa y las mismas cartas. No cambia nada de tu partida ni da premios: es por el honor.</p>
       <button autoFocus className="btn-gold mt-5 min-h-14 w-full text-xl" onClick={act(() => {
         unlockAudio()
-        ui.dared = false
+        ui.dared = null
         enterDuel()
       })}>Aceptar</button>
       <button className="btn-line mt-2 w-full" onClick={later}>Ahora no</button>
@@ -60,7 +60,7 @@ export function DuelOverModal() {
       <TopTowers dmg={game.save.run.dmg} />
       <button className="btn-gold mt-5 min-h-14 w-full text-xl" onClick={act(() => restartSide())}>{won ? 'Mejorar mi marca' : 'Intentar otra vez'}</button>
       <button className="btn mt-2 mb-2 w-full" onClick={act(leaveSide)}>Ir a mi partida</button>
-      <ShareButton text={won ? 'Superé tu marca en Spellkeep. ¿La recuperas?' : 'Jugué tu reto en Spellkeep. Esta es mi marca, a ver quién la pasa.'} dare={duelCode(duelOf(game.save))} />
+      <ShareButton text={won ? 'Superé tu marca en Spellkeep. ¿La recuperas?' : 'Jugué tu reto en Spellkeep. Esta es mi marca, a ver quién la pasa.'} dare={`reto=${duelCode(duelOf(game.save))}`} />
     </Modal>
   )
 }

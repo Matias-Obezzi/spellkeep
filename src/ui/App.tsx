@@ -5,7 +5,7 @@ import { setAudioPrefs, unlockAudio } from '../game/audio.ts'
 import { CARD_IDS } from '../game/cards.ts'
 import { NIGHT, isNight, ASTRAL, SEAL, ENEMIES, GUILD, HEROES, TOWERS, TOWER_IDS, actOf, bossName, bossPower, fieldOf, nodeCost, SLOTS, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
-import { act, enterDaily, enterTrip, game, hasProgress, leaveSide, noView, play, refresh, startLoop, ui, useGame } from '../game/loop.ts'
+import { act, enterDaily, enterTrip, game, hasProgress, leaveSide, noView, play, refresh, restartSide, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
 import * as sim from '../game/sim.ts'
 import { isReady } from '../game/goals.ts'
@@ -14,6 +14,7 @@ import { PARTS, PART_HP, PART_IDS, PHASE_STEP, isSiege, phaseOf, powerWave, sieg
 import { SKIN_IDS } from '../game/skins.ts'
 import { DEBUG, type Tower } from '../game/state.ts'
 import { DaredModal } from './Duel.tsx'
+import { AttackButton, InvadeModal, RaidPanel, RaidPowers } from './Raid.tsx'
 import { TripMapModal } from './Trip.tsx'
 import { SideOverModal, SidePanel } from './Daily.tsx'
 import { DeckButton, DeckPanel, OfferModal } from './Cards.tsx'
@@ -32,6 +33,7 @@ const PANELS = {
   stats: { title: 'Tu partida', Panel: StatsPanel },
   deck: { title: 'Mazo', Panel: DeckPanel },
   daily: { title: 'Reto del día', Panel: SidePanel },
+  raid: { title: 'Tu horda', Panel: RaidPanel },
 }
 type Tab = keyof typeof PANELS
 
@@ -101,7 +103,7 @@ export function App() {
     refresh()
   }
   const leave = () => setAsk({
-    title: '¿Volver a tu partida?', body: s.rival !== null ? 'El reto queda guardado como está. Lo sigues desde Crónica.' : s.trip ? 'La expedición queda guardada como está y puedes seguirla cuando quieras.' : siege ? 'El asedio queda guardado en esta fase y puedes seguirlo hasta el domingo. No gasta otro intento.' : 'El reto queda guardado como está y puedes seguirlo hasta que termine el día.', yes: 'Volver',
+    title: '¿Volver a tu partida?', body: s.raid ? 'La invasión no se guarda. Puedes empezarla de nuevo desde Crónica.' : s.rival !== null ? 'El reto queda guardado como está. Lo sigues desde Crónica.' : s.trip ? 'La expedición queda guardada como está y puedes seguirla cuando quieras.' : siege ? 'El asedio queda guardado en esta fase y puedes seguirlo hasta el domingo. No gasta otro intento.' : 'El reto queda guardado como está y puedes seguirlo hasta que termine el día.', yes: 'Volver',
     onYes: () => {
       close()
       leaveSide()
@@ -144,6 +146,8 @@ export function App() {
   }, [])
 
   const pickSlot = (slot: number | null) => {
+    // Someone else's towers are only to look at.
+    if (s.raid) return void act(() => (ui.view = { ...noView(), selected: view.selected === slot ? null : slot }))()
     if (slot !== null && view.placing && !sim.towerAt(s, slot)) {
       sim.build(game, slot, view.placing)
       if (s.gold < sim.buildCost(s, view.placing, sim.getMods(game))) close()
@@ -172,10 +176,12 @@ export function App() {
   const bossTitle = boss && (siege ? `${siegeRules(s.daily!).titan.name.split(',')[0]}, fase ${phaseOf(boss.wave)}` : bossName(boss.wave))
   const buffs = ([['dmg', 'Daño ×2'], ['gold', 'Oro ×2'], ['haste', 'Frenesí']] as const).filter(([k]) => game.buffs[k] > 0)
   // Each kind of run has its own panels: going in or out of the daily one closes whatever was open.
-  const [run, setRun] = useState(s.daily)
-  if (run !== s.daily) {
-    setRun(s.daily)
-    setTab(null)
+  const now = s.raid ? `raid ${s.raid.round}` : s.daily
+  const [run, setRun] = useState(now)
+  if (run !== now) {
+    setRun(now)
+    // Every round of a raid starts by hiring.
+    setTab(s.raid ? 'raid' : null)
   }
   const open = tab !== null && !view.placing
   const hint = view.casting === 'hero' ? `Toca a dónde va ${HEROES[sim.squad(s)[view.who] ?? s.hero].name}` : view.casting ? `${SPELLS[view.casting].name}: toca ${SPELLS[view.casting].aim}` : view.placing && `Toca un solar para ${TOWERS[view.placing].name}`
@@ -236,7 +242,7 @@ export function App() {
               const at = view.selected === null ? (dir > 0 ? -1 : 0) : slots.indexOf(view.selected)
               const slot = slots[(at + dir + slots.length) % slots.length]
               view.selected = slot
-              if (!view.placing) setTab('build')
+              if (!view.placing && !s.raid) setTab('build')
               refresh()
             } else if (e.key === 'Enter' && view.casting) {
               const { x, y } = game.enemies[0] ?? game.heroes[view.who]
@@ -251,7 +257,7 @@ export function App() {
           className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-1.5 p-2 max-[350px]:gap-1 pt-[max(0.5rem,env(safe-area-inset-top))] *:pointer-events-auto wide:pl-24"
         >
           <h1 className="sr-only">Spellkeep</h1>
-          <Stat icon="coin" label="Oro" value={fmt(s.gold)} className="text-gold" />
+          {s.raid ? <Stat icon="skull" label="Puntos de horda" value={String(s.raid.points)} className="text-gold" /> : <Stat icon="coin" label="Oro" value={fmt(s.gold)} className="text-gold" />}
           <Stat icon="wall" label="Muralla" value={`${s.lives}/${lives}`} className={s.lives < lives / 2 ? 'text-wall' : ''} />
           {(s.fragments > 0 || s.prestige > 0) && <Stat icon="shard" label="Fragmentos" value={fmt(s.fragments)} className="text-shard" />}
           <span className="flex-1" />
@@ -311,18 +317,18 @@ export function App() {
                 {lesson.text}
                 <button aria-label="Entendido" className="grid size-11 shrink-0 place-items-center" onClick={act(() => learn(s, ui.lesson!))}><Icon name="close" className="size-3.5" /></button>
               </p>
-            ) : boss?.parts ? <Parts parts={boss.parts} max={boss.maxHp * PART_HP} /> : <Scouts />}
+            ) : s.raid ? null : boss?.parts ? <Parts parts={boss.parts} max={boss.maxHp * PART_HP} /> : <Scouts />}
             <span className="flex-1" />
-            {!view.placing && <Spells lit={lesson?.at === 'spell'} onCast={castSpell} />}
+            {s.raid ? <RaidPowers /> : !view.placing && <Spells lit={lesson?.at === 'spell'} onCast={castSpell} />}
             {/* With two heroes it stays while aiming: pressing it again is for the other one. */}
             {(!hint || (view.casting === 'hero' && sim.squad(s).length > 1)) && <HeroButton lit={lesson?.at === 'hero'} onSend={() => castSpell('hero')} />}
             {!hint && (
               <>
-                <DeckButton onClick={() => {
+                {!s.raid && <DeckButton onClick={() => {
                   clearView()
                   setTab(tab === 'deck' ? null : 'deck')
                   refresh()
-                }} />
+                }} />}
                 <button className="key min-h-11 min-w-12 bg-card px-2 text-lg" aria-label={`Velocidad ×${s.speed}. Cambiar`} onClick={setSpeed((s.speed % sim.topSpeed(s)) + 1)}>
                   ×{s.speed}
                 </button>
@@ -364,10 +370,25 @@ export function App() {
             className="pointer-events-auto relative px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] wide:fixed wide:inset-y-0 wide:left-0 wide:grid wide:w-22 wide:p-2 wide:pl-[max(0.5rem,env(safe-area-inset-left))]"
           >
             <div className="grid grid-cols-[1fr_1fr_5.5rem_1fr_1fr] items-end rounded-3xl border border-edge bg-panel bg-linear-to-b from-white/12 to-transparent px-1 pb-1 shadow-[0_8px_24px_#0007] wide:flex wide:flex-col wide:items-stretch wide:justify-center wide:gap-1 wide:p-1">
+            {s.raid ? (
+              <>
+                {dockItem({ id: 'raid', icon: 'skull', label: 'Horda' })}
+                {dockTab({ icon: 'drop', label: 'Vaciar', news: false, on: false, lit: false, wait: 0, onClick: act(() => !game.fighting && (s.raid!.army = [])) })}
+                <AttackButton onHire={() => setTab('raid')} />
+                {dockTab({ icon: 'repeat', label: 'Reiniciar', news: false, on: false, lit: false, wait: 0, onClick: act(() => {
+                  restartSide()
+                  setTab('raid')
+                }) })}
+                {dockTab({ icon: 'close', label: 'Salir', news: false, on: false, lit: false, wait: 0, onClick: leave })}
+              </>
+            ) : (
+              <>
             {dockItem({ id: 'build', icon: 'build', label: 'Construir' })}
             {dockItem({ id: 'guild', icon: 'guild', label: 'Gremio', news: canBuy(GUILD, s.guild, s.gold) })}
             <WaveButton />
-            {s.daily ? (
+              </>
+            )}
+            {s.raid ? null : s.daily ? (
               <>
                 {dockItem({ id: 'daily', icon: siege ? 'skull' : 'flag', label: s.trip ? 'Viaje' : siege ? 'Asedio' : 'Reto' })}
                 {dockTab({ icon: 'close', label: 'Salir', news: false, on: false, lit: false, wait: 0, onClick: leave })}
@@ -393,7 +414,8 @@ export function App() {
 
       {DEBUG && ui.playing && <DebugPanel />}
       {!ui.playing && <Title />}
-      {!ui.playing && ui.dared && <DaredModal />}
+      {!ui.playing && ui.dared === 'duel' && <DaredModal />}
+      {!ui.playing && ui.dared === 'raid' && <InvadeModal />}
       {ui.playing && game.summary && <SummaryModal />}
       {ui.playing && game.decision && !game.summary && <DecisionModal key={game.decision.id} />}
       {ui.picking && !game.decision && !game.ending && !ui.offline && <OfferModal />}

@@ -8,6 +8,7 @@ import { GEAR, GEAR_IDS, GEAR_MAX, type GearId, type GearSlot } from './gear.ts'
 import { LESSON_IDS, type LessonId } from './guide.ts'
 import { MAX_LEVEL, isTripSeed, parseTrip, type Trip } from './trip.ts'
 import { duelCode, parseDuel } from './duel.ts'
+import { parseRaid, type Raid } from './raid.ts'
 import { narrative, type Doctrine } from '../data/narrative.ts'
 
 /** ?debug=1 uses its own slot, so testing never touches a real career. */
@@ -69,6 +70,10 @@ export interface Save {
   rival: number | null
   /** The career's last challenge received, as it came in the link. */
   duel: string | null
+  /** The attack going on, when this is someone's defense. It is never written down. */
+  raid: Raid | null
+  /** The career's last defense received, as it came in the link. */
+  foe: string | null
   gold: number
   fragments: number
   wave: number
@@ -152,6 +157,8 @@ export const newSave = (): Save => ({
   trips: { level: 1, wins: 0, open: false },
   rival: null,
   duel: null,
+  raid: null,
+  foe: null,
   dailies: { date: '', best: 0, days: 0 },
   sieges: { week: '', used: 0, best: 0, open: false },
   gold: START_GOLD,
@@ -286,6 +293,8 @@ export function parseSave(data: unknown): Save {
     dailies: { date: isDate(dailies.date) ? dailies.date : '', best: int(dailies.best, 0, 0, 4000), days: int(dailies.days, 0) },
     rival: typeof s.rival === 'number' ? int(s.rival, 0) : null,
     duel: duel && duelCode(duel),
+    raid: null,
+    foe: parseRaid(s.foe) && (s.foe as string),
     gold: num(s.gold, d.gold),
     fragments: int(s.fragments, 0, 0, Number.MAX_SAFE_INTEGER),
     wave: int(s.wave, 1, 1, 4000),

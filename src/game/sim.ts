@@ -15,6 +15,7 @@ import { HORN_EVERY, PARTS, PART_GOLD, PART_HP, PART_IDS, PHASE_STEP, SHIELDED, 
 import { BEASTS, WEAK_DMG, beastOf, lookOf, lore, partsOf, type BeastId } from './bestiary.ts'
 import { ELITE, STARTS, STOPS, stopOf, tripHp, waysOn } from './trip.ts'
 import { debuts } from './guide.ts'
+import { RAID_BOSS_HP, endRound } from './raid.ts'
 import { BELL_EVERY, EMBER_RADIUS, GEAR, gainGear, worn } from './gear.ts'
 import { BASE_LIVES, START_GOLD, newRun, newSave, type Planned, type Run, type Save, type Tower } from './state.ts'
 
@@ -244,7 +245,7 @@ const sealOf = (s: Save, id: SealId) => (s.seal[id] ?? 0) * SEAL.find((n) => n.i
 const chosenEffects = (s: Save): Effects[] =>
   narrative.decisions.flatMap((d) => d.options.filter((o) => s.decisions[d.id] === o.id).map((o) => o.effects))
 
-export const maxLives = (m: Mods) => (m.save.challenge === 'paper' ? 5 : Math.max(5, BASE_LIVES + m.lives))
+export const maxLives = (m: Mods) => (m.save.raid ? BASE_LIVES : m.save.challenge === 'paper' ? 5 : Math.max(5, BASE_LIVES + m.lives))
 
 // --- Towers ---
 export const unlockedWave = (s: Save) => Math.max(s.wave, s.maxWaveEver + 1)
@@ -632,7 +633,7 @@ export function conclude(g: Game, endingId: string) {
 export const spellPower = (s: Save) => 1 + astral(s, 'runes')
 export const spellOpen = (s: Save, id: SpellId) => unlockedWave(s) >= SPELLS[id].unlockWave
 export const spellCooldown = (s: Save, id: SpellId) => SPELLS[id].cooldown * (1 - astral(s, 'channel')) * 0.6 ** activeCards(s.cards.deck).filter((x) => x === 'runes').length
-export const canCast = (g: Game, id: SpellId) => spellOpen(g.save, id) && g.save.challenge !== 'mute' && !g.spellIn[id] && g.enemies.length > 0 && !g.decision && !g.ending
+export const canCast = (g: Game, id: SpellId) => !g.save.raid && spellOpen(g.save, id) && g.save.challenge !== 'mute' && !g.spellIn[id] && g.enemies.length > 0 && !g.decision && !g.ending
 /** Row of the tower closest to a point, or -1 without towers. */
 export function rowNear(s: Save, x: number, y: number) {
   const far = (t: Tower) => Math.hypot(SLOTS[t.slot][0] - x, SLOTS[t.slot][1] - y)
@@ -841,7 +842,7 @@ export function startWave(g: Game) {
   if (spellOpen(s, 'meteor')) say(g, 'first_spell')
 }
 export const canCallWave = (g: Game) =>
-  !g.decision && (!g.save.trip || g.save.trip.left > (g.fighting ? 1 : 0)) && !g.queue.length && !g.enemies.some((e) => e.type === 'boss') && g.enemies.length < 60 && g.save.towers.length > 0
+  !g.decision && !g.save.raid && (!g.save.trip || g.save.trip.left > (g.fighting ? 1 : 0)) && !g.queue.length && !g.enemies.some((e) => e.type === 'boss') && g.enemies.length < 60 && g.save.towers.length > 0
 export const callBonus = (g: Game) =>
   Math.ceil(waveGold(g.save.wave) * 0.25 * (g.fighting ? 1 : g.timer / WAVE_PAUSE) * getMods(g).gold)
 /** Player-requested wave: pays for the time skipped. */
@@ -1065,6 +1066,7 @@ export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist =
   const def = ENEMIES[type]
   const { omen } = g.save
   let hp = enemyHp(wave, sealOf(g.save, 'calm')) * def.hp * (omen?.hp ?? 1) * (g.save.trip ? tripHp(g.save.trip.level, wave) : g.save.daily && !isSiege(g.save) ? DAILY_RAMP ** (wave - DAILY_START) : 1)
+  if (g.save.raid) hp = g.save.raid.hp * def.hp * (type === 'boss' ? RAID_BOSS_HP : 1)
   gold *= omen?.gold ?? 1
   const field = fieldOf(g.save)
   dist = Math.max(field.roads[road].from, dist)
@@ -1492,7 +1494,10 @@ export function step(g: Game, dt: number) {
   })
   g.enemies = g.enemies.filter((e) => e.hp > 0)
 
-  if (g.fighting && !g.queue.length && !g.enemies.length) waveCleared(g)
+  if (s.raid) s.raid.reach = Math.max(s.raid.reach, Math.min(1, (g.enemies[0]?.dist ?? 0) / field.len))
+  if (g.fighting && !g.queue.length && !g.enemies.length) s.raid ? endRound(g) : waveCleared(g)
+  // The rest is what a defender does between waves.
+  if (s.raid) return
   if (g.decision) return
   if (!g.fighting && s.towers.length && (!s.trip || s.trip.left)) {
     g.timer -= dt
