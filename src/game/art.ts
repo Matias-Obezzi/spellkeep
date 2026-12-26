@@ -1,5 +1,6 @@
 // Procedural drawings shared by the battlefield and the UI icons. The only state is the skin in use.
 import type { Trophy } from './nemesis.ts'
+import { AMMOS, current, designCode, type Design } from './forge.ts'
 import { ENEMIES, FLOOD, bossIndex, pointAt, FIELDS, H, SLOTS, W, type Element, type EnemyId, type Field, type HeroId, type Point, type TowerId } from './content.ts'
 import type { Enemy, Hero } from './sim.ts'
 import { SKINS, type Land, type SkinId } from './skins.ts'
@@ -502,6 +503,9 @@ export function drawTower(c: Ctx, type: TowerId, level: number, branch: 0 | 1 | 
       glow(c, '#ffe45c', 0, -44, 20 + kick * 14 + Math.sin(t * 17) * 3, 0.8)
       break
     }
+    case 'custom':
+      drawForged(c, current, aim, t, kick)
+      break
     case 'beacon':
       stoneBase(c, 16, 34, ['#7a63c0', '#b7a3f0', '#f1eaff'])
       box(c, '#ffcf4a', -11, -52, 22, 4, 1)
@@ -526,9 +530,127 @@ export function drawTower(c: Ctx, type: TowerId, level: number, branch: 0 | 1 | 
   for (let i = 0; i < pips; i++) disc(c, '#ffd76a', (i - (pips - 1) / 2) * 6, 12, 2)
 }
 
+/** The player's own tower: the base gives the shape, the ammo the color and the core what goes on top. */
+function drawForged(c: Ctx, d: Design, aim: number, t: number, kick: number) {
+  const color = EL_COLOR[AMMOS[d.ammo].set.element]
+  const back = -kick * 5
+  const glass = (x: number, y: number, r: number) => {
+    disc(c, '#1c2238', x, y, r + 1.6)
+    disc(c, color, x, y, r)
+    disc(c, '#ffffffb0', x - r * 0.3, y - r * 0.35, r * 0.35)
+  }
+  stoneBase(c, 16, 12, ['#4a5578', '#7f8cb5', '#b4c0e0'])
+  box(c, '#f0b340', -16, -14, 32, 4, 2)
+  let top = -34
+  switch (d.base) {
+    case 'lathe':
+      disc(c, '#5b6689', 0, -21, 11, 9)
+      turned(c, -22, aim, () => {
+        box(c, '#2c3350', -8 + back, -5, 32, 10, 4)
+        box(c, color, 4 + back, -5, 4, 10)
+        box(c, color, 13 + back, -5, 4, 10)
+        box(c, '#f0b340', 21 + back, -7, 5, 14, 2)
+      })
+      break
+    case 'tube':
+      poly(c, '#2c3350', -11, -12, -8, -36 + kick * 5, 8, -36 + kick * 5, 11, -12)
+      box(c, color, -10, -22, 20, 4, 1)
+      disc(c, '#f0b340', 0, -36 + kick * 5, 10, 4)
+      disc(c, '#12172b', 0, -36 + kick * 5, 7, 2.6)
+      top = -46
+      break
+    case 'fan':
+      disc(c, '#5b6689', 0, -20, 11, 9)
+      for (const turn of [-0.45, 0.45, 0]) turned(c, -22, aim + turn, () => {
+        box(c, '#2c3350', back, -3, 21, 6, 2)
+        box(c, color, 17 + back, -4, 5, 8, 1)
+      })
+      break
+    case 'coil':
+      box(c, '#2c3350', -3, -44, 6, 34, 2)
+      for (let i = 0; i < 4; i++) {
+        c.strokeStyle = i % 2 ? '#f0b340' : color
+        c.lineWidth = 3.4
+        c.beginPath()
+        c.ellipse(0, -16 - i * 7, 11 - i * 1.6, 3.6, 0, 0, TAU)
+        c.stroke()
+      }
+      glass(0, -46, 5 + kick * 2)
+      top = -56
+      break
+    case 'lens':
+      box(c, '#2c3350', -9, -20, 18, 8, 2)
+      c.strokeStyle = '#f0b340'
+      c.lineWidth = 3.4
+      c.beginPath()
+      c.arc(0, -32, 11, 0, TAU)
+      c.stroke()
+      glass(0, -32, 8.5)
+      top = -48
+      break
+    case 'bell':
+      box(c, '#2c3350', -15, -38, 3.5, 28)
+      box(c, '#2c3350', 11.5, -38, 3.5, 28)
+      box(c, '#f0b340', -17, -41, 34, 4.5, 2)
+      c.save()
+      c.translate(0, -37)
+      c.rotate(Math.sin(t * 5) * 0.12 + kick * 0.35)
+      poly(c, color, -4, 0, 4, 0, 7, 11, 11, 17, -11, 17, -7, 11)
+      disc(c, '#1c2238', 0, 18, 3)
+      c.restore()
+      top = -45
+      break
+  }
+  glow(c, color, 0, -28, 22 + kick * 14, 0.45)
+  c.save()
+  c.translate(0, top + Math.sin(t * 2) * 1.2)
+  switch (d.core) {
+    case 'anvil':
+      poly(c, '#dfe5f5', -8, -5, 9, -5, 5, 0, 3, 5, -3, 5, -4, 0)
+      break
+    case 'spring':
+      line(c, '#dfe5f5', 2.4, -5, 5, 5, 2, -5, -1, 5, -4, -5, -7)
+      break
+    case 'eagle':
+      disc(c, '#ffffff', 0, 0, 8, 5)
+      disc(c, '#1c2238', 0, 0, 3.4)
+      disc(c, color, 0, 0, 1.6)
+      break
+    case 'mirror':
+      poly(c, '#eaf6ff', -6, 0, 0, -8, 6, 0, 0, 8)
+      poly(c, color, 0, -8, 6, 0, 0, 8)
+      break
+    case 'ram':
+      poly(c, '#dfe5f5', -7, -5, 1, -5, 8, 0, 1, 5, -7, 5, -2, 0)
+      break
+    case 'purse':
+      disc(c, '#ffd23f', 0, 0, 6.5)
+      disc(c, '#c98a14', 0, 0, 3.4)
+      disc(c, '#ffe98a', -2, -2, 1.8)
+      break
+    case 'drum':
+      box(c, '#c0392b', -7, -5, 14, 10, 2)
+      disc(c, '#fff1d8', 0, -5, 7, 2.6)
+      line(c, '#ffd23f', 1.4, -7, -2, -2, 4, 2, -2, 7, 4)
+      break
+  }
+  c.restore()
+}
+/** A tower that may not be the one in use, for the workshop. */
+export function designIcon(d: Design): string {
+  const cv = document.createElement('canvas')
+  cv.width = cv.height = 256
+  const c = cv.getContext('2d')!
+  c.translate(128, 200)
+  c.scale(2.9, 2.9)
+  disc(c, '#0004', 0, 7, 22, 8)
+  drawForged(c, d, -0.5, 0.6, 0)
+  return cv.toDataURL()
+}
+
 const icons = new Map<string, string>()
 export function towerIcon(type: TowerId, branch: 0 | 1 | null = null): string {
-  const key = `${worn}/${type}${branch}`
+  const key = `${worn}/${type}${branch}${type === 'custom' ? designCode(current) : ''}`
   let url = icons.get(key)
   if (!url) {
     const cv = document.createElement('canvas')

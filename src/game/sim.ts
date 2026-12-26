@@ -15,6 +15,7 @@ import { HORN_EVERY, PARTS, PART_GOLD, PART_HP, PART_IDS, PHASE_STEP, SHIELDED, 
 import { BEASTS, WEAK_DMG, beastOf, lookOf, lore, partsOf, type BeastId } from './bestiary.ts'
 import { ELITE, STARTS, STOPS, stopOf, tripHp, waysOn } from './trip.ts'
 import { debuts } from './guide.ts'
+import { wield } from './forge.ts'
 import { RELAY_RAMP, LEG } from './relay.ts'
 import { RAID_BOSS_HP, endRound } from './raid.ts'
 import { BELL_EVERY, EMBER_RADIUS, GEAR, gainGear, worn } from './gear.ts'
@@ -201,6 +202,7 @@ function standing(s: Save, back: number): Hero {
   return { x, y, tx: x, ty: y, face: -1, walking: false, cool: 0, mendIn: BRAM_MEND, emberIn: 0, bellIn: 0 }
 }
 export function createGame(save: Save = newSave(), rng: () => number = Math.random): Game {
+  wield(save.forge.design)
   const g: Game = {
     save, enemies: [], shots: [], queue: [], goldPerHp: 0, clock: 0, fighting: false, hurt: false, timer: WAVE_PAUSE,
     cooldown: SLOTS.map(() => 0), aim: SLOTS.map(() => 0), buffs: { dmg: 0, gold: 0, haste: 0 }, golden: [],
@@ -274,7 +276,7 @@ export const maxLives = (m: Mods) => (m.save.raid ? BASE_LIVES : m.save.challeng
 
 // --- Towers ---
 export const unlockedWave = (s: Save) => Math.max(s.wave, s.maxWaveEver + 1)
-export const isUnlocked = (s: Save, type: TowerId) => !TOWERS[type].fusion && unlockedWave(s) >= TOWERS[type].unlockWave
+export const isUnlocked = (s: Save, type: TowerId) => !TOWERS[type].fusion && (type !== 'custom' || !!s.forge.design) && unlockedWave(s) >= TOWERS[type].unlockWave
 export const towerAt = (s: Save, slot: number) => s.towers.find((t) => t.slot === slot)
 
 export const buildCost = (s: Save, type: TowerId, m: Mods) =>
@@ -854,6 +856,7 @@ export function prestige(g: Game, next: ChallengeId | null = null, map: MapId = 
   g.save.map = map
   g.save.master = master
   announcingEndings(g, () => g.save.prestige++)
+  if (g.save.rebirths === 0) toast(g, 'Se abrió el Taller: arma tu propia torre en Astral.')
   rebirth(g)
   resetRun(g, astral(g.save, 'vanguard'))
   emit(g, { k: 'prestige' })

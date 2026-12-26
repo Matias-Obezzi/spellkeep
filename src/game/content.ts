@@ -57,7 +57,7 @@ export type TowerId =
   | 'archer' | 'palisade' | 'ballista' | 'catapult' | 'cannon' | 'greekfire'
   | 'mortar' | 'mage' | 'obelisk' | 'storm' | 'meteor' | 'prism'
   | 'banner' | 'mint' | 'alembic' | 'bellows'
-  | 'watch' | 'mines' | 'flame' | 'caustic' | 'colossus' | 'glacier' | 'typhoon' | 'beacon'
+  | 'watch' | 'mines' | 'flame' | 'caustic' | 'colossus' | 'glacier' | 'typhoon' | 'beacon' | 'custom'
 
 const atk = (a: Partial<Attack> & Pick<Attack, 'kind' | 'element' | 'dmg' | 'rate' | 'range'>): Attack => ({
   splash: 0, targets: 1, jumps: 0, pierce: 0, slow: 0, bleed: 0, burn: 0, crit: 0.05, corrode: 0, push: 0, rally: 0, bounty: 0, ...a,
@@ -225,10 +225,12 @@ export const TOWERS: Record<TowerId, TowerDef> = {
     name: 'Faro del Sello', desc: 'La luz que mantenía cerrada la fractura.', tier: 7, unlockWave: 1, cost: 60000, fusion: ['obelisk', 'prism'], branches: [],
     attack: atk({ kind: 'beam', element: 'arcane', dmg: 3400, rate: 3, range: 260, targets: 5, crit: 0.2 }),
   },
+  // The player's own: forge.ts writes its name, its description and its attack.
+  custom: { name: 'Mi torre', desc: '', tier: 4, unlockWave: 18, cost: 1500, branches: [], attack: atk({ kind: 'shot', element: 'phys', dmg: 480, rate: 0.9, range: 180 }) },
 }
 export const TOWER_IDS = Object.keys(TOWERS) as TowerId[]
 /** What the shop sells, in the order it unlocks. */
-export const SHOP_IDS = TOWER_IDS.filter((id) => !TOWERS[id].fusion).sort((a, b) => TOWERS[a].unlockWave - TOWERS[b].unlockWave)
+export const SHOP_IDS = TOWER_IDS.filter((id) => !TOWERS[id].fusion && id !== 'custom').sort((a, b) => TOWERS[a].unlockWave - TOWERS[b].unlockWave)
 export const FUSION_IDS = TOWER_IDS.filter((id) => TOWERS[id].fusion)
 /** Mastery: each kind of tower gets better for good the more it is used. */
 export const MASTERY_MAX = 10

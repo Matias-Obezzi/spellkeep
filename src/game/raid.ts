@@ -1,6 +1,7 @@
 import { CARD_IDS, deckSize, type CardId } from './cards.ts'
 import { ENEMIES, MAP_IDS, TOWERS, TOWER_IDS, fieldOf, type EnemyId } from './content.ts'
 import { seeded } from './daily.ts'
+import { designCode, parseDesign } from './forge.ts'
 import { createGame, rowNear, step, type Game } from './sim.ts'
 import { BASE_LIVES, newSave, type Save, type Tower } from './state.ts'
 
@@ -64,18 +65,20 @@ const MAX_LEVEL = 36 ** 2 - 1
 export const canSend = (s: Save) => s.towers.length >= 5
 export const raidCode = (s: Save) =>
   `1${MAP_IDS.indexOf(s.map)}${s.astral.estate ?? 0}.${s.cards.deck.filter((id) => id !== 'phoenix').map((id) => b36(CARD_IDS.indexOf(id), 2)).join('')}.` +
-  s.towers.map((t) => b36(TOWER_IDS.indexOf(t.type), 1) + b36(t.slot, 2) + b36(Math.min(MAX_LEVEL, t.level), 2) + (t.branch ?? 2)).join('')
+  s.towers.map((t) => b36(TOWER_IDS.indexOf(t.type), 1) + b36(t.slot, 2) + b36(Math.min(MAX_LEVEL, t.level), 2) + (t.branch ?? 2)).join('') +
+  (s.forge.design && s.towers.some((t) => t.type === 'custom') ? `.${designCode(s.forge.design)}` : '')
 /** The defense in a link, on a save of its own, or null if there is anything wrong with it. */
 export function parseRaid(code: unknown): Save | null {
-  const [, map, estate, cards, towers] = (typeof code === 'string' && /^1(\d)([0-3])\.((?:[\da-z]{2}){0,20})\.((?:[\da-z]{5}[012]){1,60})$/.exec(code)) || []
+  const [, map, estate, cards, towers, made] = (typeof code === 'string' && /^1(\d)([0-3])\.((?:[\da-z]{2}){0,20})\.((?:[\da-z]{5}[012]){1,60})(?:\.(\d{3}))?$/.exec(code)) || []
   if (!towers || !MAP_IDS[+map]) return null
   const s: Save = { ...newSave(), map: MAP_IDS[+map], astral: { estate: +estate, deck: 20 }, gold: 0, daily: 'raid', wave: 25, lives: BASE_LIVES, runBossMax: 9999, eventAt: 9999 }
+  s.forge.design = made ? parseDesign(made) : null
   const { slots } = fieldOf(s)
   const deck = new Set((cards.match(/../g) ?? []).map((c): CardId | undefined => CARD_IDS[parseInt(c, 36)]).filter((id) => id !== undefined))
   s.cards.deck = [...deck].slice(0, deckSize(s))
   for (const t of towers.match(/.{6}/g)!) {
     const tower: Tower = { type: TOWER_IDS[parseInt(t[0], 36)], slot: parseInt(t.slice(1, 3), 36), level: Math.max(1, parseInt(t.slice(3, 5), 36)), branch: t[5] === '2' ? null : (+t[5] as 0 | 1), spent: 0 }
-    if (!tower.type || !slots.includes(tower.slot) || s.towers.some((x) => x.slot === tower.slot)) return null
+    if (!tower.type || (tower.type === 'custom' && !s.forge.design) || !slots.includes(tower.slot) || s.towers.some((x) => x.slot === tower.slot)) return null
     if (tower.branch !== null && !TOWERS[tower.type].branches[tower.branch]) tower.branch = null
     s.towers.push(tower)
   }

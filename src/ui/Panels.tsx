@@ -22,6 +22,8 @@ import { exportSave, importSave, newSave, type Planned, type Tower } from '../ga
 import { TINT } from './Cards.tsx'
 import { Recipes } from './Cards.tsx'
 import { DuelCard } from './Duel.tsx'
+import { Workshop } from './Forge.tsx'
+import { forgeOpen } from '../game/forge.ts'
 import { RelayCard } from './Relay.tsx'
 import { RaidCard } from './Raid.tsx'
 import { TripCard } from './Trip.tsx'
@@ -61,10 +63,10 @@ function Tabs<T extends string>({ views, view, set }: { views: Record<T, string>
   )
 }
 
-const KIND: Record<Attack['kind'], string> = { shot: 'Proyectil', lob: 'Área', beam: 'Haz', chain: 'Cadena', aura: 'Aura' }
+export const KIND: Record<Attack['kind'], string> = { shot: 'Proyectil', lob: 'Área', beam: 'Haz', chain: 'Cadena', aura: 'Aura' }
 export const ELEMENT: Record<Attack['element'], string> = { phys: 'físico', fire: 'fuego', ice: 'hielo', bolt: 'rayo', arcane: 'arcano', acid: 'ácido' }
 export const AGAINST: typeof ELEMENT = { phys: 'lo físico', fire: 'el fuego', ice: 'el hielo', bolt: 'el rayo', arcane: 'lo arcano', acid: 'el ácido' }
-function traits(a: Attack) {
+export function traits(a: Attack) {
   const pct = (v: number) => `${Math.round(v * 100)}%`
   return [
     a.element === 'arcane' ? 'ignora armadura' : a.pierce && `perfora ${pct(a.pierce)}`,
@@ -106,7 +108,7 @@ function Shop({ close }: PanelProps) {
   const card = 'tall:w-40 tall:shrink-0 tall:snap-start flex tall:flex-col items-center gap-x-3 p-2 text-center wide:text-left'
   return (
     <ul className="no-bar gap-2 tall:-mx-4 tall:flex tall:snap-x tall:scroll-px-4 tall:overflow-x-auto tall:px-4 tall:pb-1 wide:grid">
-      {SHOP_IDS.filter((id) => sim.isUnlocked(s, id)).map((id) => {
+      {(['custom', ...SHOP_IDS] as const).filter((id) => sim.isUnlocked(s, id)).map((id) => {
         const cost = sim.buildCost(s, id, m)
         const hand = wouldMake(id)
         return (
@@ -945,15 +947,16 @@ function Seal({ ask }: Pick<PanelProps, 'ask'>) {
 
 export function PrestigePanel({ ask }: PanelProps) {
   const s = game.save
-  const [view, setView] = useState<keyof typeof ASTRAL_VIEWS | 'seal'>('tree')
+  const [view, setView] = useState<keyof typeof ASTRAL_VIEWS | 'seal' | 'forge'>('tree')
   const [leaving, setLeaving] = useState(false)
   const gain = sim.prestigeGain(game)
   const autoWave = s.maxWaveEver >= AUTO_WAVE_AT
   const nextSkin = SKIN_IDS[s.rebirths + 1]
   return (
     <>
-      <Tabs views={sim.sealReady(s) ? { ...ASTRAL_VIEWS, seal: 'Sello' } : ASTRAL_VIEWS as Record<typeof view, string>} view={view} set={setView} />
+      <Tabs views={{ ...ASTRAL_VIEWS, ...(forgeOpen(s) && { forge: 'Taller' }), ...(sim.sealReady(s) && { seal: 'Sello' }) } as Record<typeof view, string>} view={view} set={setView} />
       {view === 'seal' && <Seal ask={ask} />}
+      {view === 'forge' && <Workshop />}
       {view === 'skins' && <Skins />}
       {view === 'tree' && (
         <>

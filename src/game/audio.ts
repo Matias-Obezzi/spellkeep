@@ -1,5 +1,5 @@
 import type { Line, VoiceProfile } from '../data/narrative.ts'
-import type { TowerId } from './content.ts'
+import { TOWERS, type AttackKind, type TowerId } from './content.ts'
 import { startMusic, type Mood } from './music.ts'
 import type { Fx } from './sim.ts'
 import type { AudioPrefs } from './state.ts'
@@ -85,6 +85,8 @@ function noise(dur: number, vol: number, freq: number, type: BiquadFilterType = 
 const chord = (notes: number[], gap: number, dur: number, vol: number, type?: OscillatorType) =>
   notes.forEach((n, i) => tone(n, n, dur, vol, type, i * gap))
 
+/** Whose sound the player's own tower borrows. */
+const KIN: Record<AttackKind, TowerId> = { shot: 'ballista', lob: 'mortar', chain: 'storm', beam: 'obelisk', aura: 'bellows' }
 const SHOTS: Record<TowerId, () => void> = {
   archer: () => noise(0.06, 0.16, 3200, 'bandpass'),
   palisade: () => noise(0.05, 0.05, 900),
@@ -110,6 +112,7 @@ const SHOTS: Record<TowerId, () => void> = {
   glacier: () => (tone(1400, 700, 0.14, 0.09, 'sine'), noise(0.08, 0.14, 4200, 'highpass')),
   typhoon: () => (noise(0.16, 0.2, 4600, 'highpass'), tone(1100, 220, 0.16, 0.07, 'square')),
   beacon: () => tone(740, 1480, 0.12, 0.05, 'sawtooth'),
+  custom: () => SHOTS[KIN[TOWERS.custom.attack.kind]](),
 }
 const last = new Map<string, number>()
 /** At most one sound of each kind per `gap` seconds, however many things happen at once. */

@@ -9,6 +9,7 @@ import { GEAR, GEAR_IDS, GEAR_MAX, type GearId, type GearSlot } from './gear.ts'
 import { LESSON_IDS, type LessonId } from './guide.ts'
 import { MAX_LEVEL, isTripSeed, parseTrip, type Trip } from './trip.ts'
 import { duelCode, parseDuel } from './duel.ts'
+import { AMMO_IDS, BASE_IDS, CORE_IDS, FREE, PIECE_IDS, type Forge, type PieceId } from './forge.ts'
 import { parseRaid, type Raid } from './raid.ts'
 import { cleanName, isRelaySeed, parseRelay, type Relay } from './relay.ts'
 import { narrative, type Doctrine } from '../data/narrative.ts'
@@ -82,6 +83,8 @@ export interface Save {
   relay: Relay | null
   /** The career's relays: the one waiting to be played, or halfway, and the last one to pass on. */
   baton: { in: string | null; out: string | null }
+  /** Pieces bought for the workshop, and the tower made with them. */
+  forge: Forge
   /** How the player signs what they send. */
   nick: string
   gold: number
@@ -178,6 +181,7 @@ export const newSave = (): Save => ({
   relay: null,
   baton: { in: null, out: null },
   nick: '',
+  forge: { owned: [], design: null },
   dailies: { date: '', best: 0, days: 0 },
   sieges: { week: '', used: 0, best: 0, open: false },
   gold: START_GOLD,
@@ -311,6 +315,11 @@ export function parseSave(data: unknown): Save {
   const gear = levels(s.gear, GEAR_IDS.map((id) => ({ id, max: GEAR_MAX })))
   const wearing = (slot: GearSlot) => GEAR_IDS.find((id) => gear[id] && GEAR[id].slot === slot && id === obj(s.wearing)[slot]) ?? null
   const baton = (k: 'in' | 'out') => (parseRelay(obj(s.baton)[k]) ? (obj(s.baton)[k] as string) : null)
+  const owned = (strs(obj(s.forge).owned, PIECE_IDS) as PieceId[]).filter((id) => !FREE.includes(id))
+  const drawn = obj(obj(s.forge).design)
+  const has = <T extends PieceId>(ids: T[], v: unknown) => ids.find((id) => id === v && (FREE.includes(id) || owned.includes(id)))
+  const [base, ammo, core] = [has(BASE_IDS, drawn.base), has(AMMO_IDS, drawn.ammo), has(CORE_IDS, drawn.core)]
+  const plan = base && ammo && core ? { base, ammo, core } : null
   const options = narrative.decisions.flatMap((q) => q.options)
   return {
     version: SAVE_VERSION,
@@ -325,6 +334,7 @@ export function parseSave(data: unknown): Save {
     foe: parseRaid(s.foe) && (s.foe as string),
     relay: isRelaySeed(s.daily) ? (parseRelay(obj(s.relay).code)?.relay ?? null) : null,
     baton: { in: baton('in'), out: baton('out') },
+    forge: { owned, design: plan && { ...plan, name: cleanName(String(drawn.name), 14).trim() || 'Mi torre' } },
     nick: typeof s.nick === 'string' ? cleanName(s.nick) : '',
     gold: num(s.gold, d.gold),
     fragments: int(s.fragments, 0, 0, Number.MAX_SAFE_INTEGER),

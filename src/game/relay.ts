@@ -29,7 +29,7 @@ export interface Relay {
 }
 export const isRelaySeed = (v: unknown): v is string => typeof v === 'string' && /^posta-[a-z0-9]{1,8}$/.test(v)
 /** Letters, numbers and single spaces: it travels in a link and lands on someone else's screen. */
-export const cleanName = (v: string) => [...v.replace(/[^\p{L}\p{N} ]/gu, '').replace(/ +/g, ' ').trimStart()].slice(0, MAX_NAME).join('')
+export const cleanName = (v: string, max = MAX_NAME) => [...v.replace(/[^\p{L}\p{N} ]/gu, '').replace(/ +/g, ' ').trimStart()].slice(0, max).join('')
 
 // --- The link ---
 // Everything goes by its place in these lists: new towers, cards, maps and upgrades must be added at the end of theirs.
@@ -79,7 +79,7 @@ export function parseRelay(code: unknown): Save | null {
   const { slots } = fieldOf(s)
   for (const t of towers.match(/.{10}/g) ?? []) {
     const tower: Tower = { type: TOWER_IDS[parseInt(t[0], 36)], slot: parseInt(t.slice(1, 3), 36), level: Math.max(1, parseInt(t.slice(3, 5), 36)), branch: t[5] === '2' ? null : (+t[5] as 0 | 1), spent: unpack(t.slice(6)) }
-    if (!tower.type || !slots.includes(tower.slot) || s.towers.some((x) => x.slot === tower.slot)) return null
+    if (!tower.type || tower.type === 'custom' || !slots.includes(tower.slot) || s.towers.some((x) => x.slot === tower.slot)) return null
     if (tower.branch !== null && !TOWERS[tower.type].branches[tower.branch]) tower.branch = null
     s.towers.push(tower)
   }

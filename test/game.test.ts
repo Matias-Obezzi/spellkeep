@@ -15,6 +15,7 @@ import { newSiege, siegePrize, siegeRules, weekOf } from '../src/game/siege.ts'
 import { duelCode, duelOf, markText, newDuel, parseDuel } from '../src/game/duel.ts'
 import { ROUND_POINTS, attack, costOf, forHire, newRaid, parseRaid, raidCode, usePower } from '../src/game/raid.ts'
 import { LEG, cleanName, firstRelay, newRelay, parseRelay, relayCode } from '../src/game/relay.ts'
+import { AMMO_IDS, BASE_IDS, CORE_IDS, attackOf, buyPiece, design, hasPiece, pieceCost, pieceOf, wield, type Design } from '../src/game/forge.ts'
 import { FLOORS, STOPS, newTrip, stopOf, touches, tripMap, tripPrize, waysOn } from '../src/game/trip.ts'
 import * as sim from '../src/game/sim.ts'
 import { SKINS } from '../src/game/skins.ts'
@@ -901,6 +902,40 @@ test('a relay goes on from one player to the next exactly as it was left', () =>
   assert.deepEqual(parseSave({ version: 1, baton: { in: code, out: 'x' }, nick: '<b>Ana</b>' }).baton, { in: code, out: null })
   assert.equal(cleanName('<b>Ana</b> de los Andes'), 'bAnab de l')
   for (const bad of ['', first + '-', code.replace(/^\w+/, 'W W'), code.replace('Ána x', '<img>'), code.replace(/\.(\d)\./, '.9.')]) assert.equal(parseRelay(bad), null, bad)
+})
+
+test('the workshop makes a tower of three pieces, which is built, sent and invaded like any other', () => {
+  const g = game()
+  const s = g.save
+  const mine: Design = { name: 'Rayito', base: 'coil', ammo: 'spark', core: 'mirror' }
+  Object.assign(s, { gold: 1e9, maxWaveEver: 60, fragments: 100 })
+  const [a] = fieldOf(s).slots
+  assert.ok(!sim.isUnlocked(s, 'custom') && !design(s, mine))
+  s.prestige = 1
+  // Pieces are bought first, each dearer than the last.
+  assert.ok(!design(s, mine))
+  for (const id of ['coil', 'spark', 'mirror'] as const) assert.ok(buyPiece(s, id) && hasPiece(s, id) && !buyPiece(s, id))
+  assert.deepEqual([s.fragments, pieceCost(s)], [100 - 3 - 4 - 5, 6])
+  assert.ok(design(s, mine) && sim.build(g, a, 'custom'))
+  const stats = sim.towerStats(s.towers[0], sim.getMods(g))
+  assert.deepEqual([TOWERS.custom.name, stats.kind, stats.element, stats.jumps], ['Rayito', 'chain', 'bolt', 6])
+  // One already standing does not turn into something else.
+  assert.ok(!design(s, { ...mine, base: 'lathe' }))
+  for (const i of fieldOf(s).slots.slice(2, 6)) sim.build(g, i, 'archer')
+  const code = raidCode(s)
+  wield(null)
+  assert.equal(attackOf(parseRaid(code)!.forge.design!).kind, 'chain')
+  assert.equal(parseRaid(code.slice(0, -4)), null, 'without its design the tower is unknown')
+  const back = parseSave(JSON.parse(JSON.stringify(s)))
+  assert.deepEqual(back.forge, s.forge)
+  assert.equal(parseSave({ ...JSON.parse(JSON.stringify(s)), forge: { owned: [], design: mine } }).forge.design, null, 'pieces have to be owned')
+  // Every combination does something and says what it is.
+  for (const base of BASE_IDS) for (const ammo of AMMO_IDS) for (const core of CORE_IDS) {
+    const x = attackOf({ name: '', base, ammo, core })
+    assert.ok(x.dmg > 0 && x.rate > 0 && x.range > 90 && pieceOf(core).desc)
+  }
+  assert.ok(sim.sell(g, a) && design(s, { ...mine, base: 'lathe' }) && sim.build(g, a, 'custom'))
+  wield(null)
 })
 
 test('on the open field towers are walls: the way goes around them, can not be closed, and those walking turn', () => {
