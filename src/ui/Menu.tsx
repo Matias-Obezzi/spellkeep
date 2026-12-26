@@ -1,6 +1,7 @@
 import { endingReady, narrative } from '../data/narrative.ts'
 import { BEAST_IDS } from '../game/bestiary.ts'
 import { AUTO_WAVE_AT, HEROES, actOf, canBuy } from '../game/content.ts'
+import { CROWN, canBorrow, crownOpen } from '../game/crown.ts'
 import { duelIn } from '../game/loop.ts'
 import { eventOf } from '../game/events.ts'
 import { forgeOpen } from '../game/forge.ts'
@@ -21,7 +22,7 @@ import { RaidCard } from './Raid.tsx'
 import { RelayCard } from './Relay.tsx'
 import { TripCard } from './Trip.tsx'
 
-export type Page = 'missions' | 'battles' | 'heroes' | 'town' | 'forge' | 'auto' | 'beasts' | 'progress' | 'feats' | 'story' | 'skins' | 'guide'
+export type Page = 'missions' | 'battles' | 'heroes' | 'town' | 'forge' | 'auto' | 'beasts' | 'progress' | 'feats' | 'story' | 'skins' | 'guide' | 'crown'
 
 const awaited = (s: Save) => +!!duelIn(s) + +!!s.baton.in + +!!s.foe
 const claims = (s: Save) => s.missions.filter((m) => isReady(s, m)).length
@@ -39,6 +40,7 @@ const PAGES: { id: Page; icon: IconName; name: string; /** What it says under th
   { id: 'heroes', icon: 'crown', name: 'Héroe', now: (s) => { const id = sim.heroOf(s); return id ? HEROES[id].name : 'Elige uno' }, shown: (s) => s.maxWaveEver >= HEROES.captain_mara.unlockWave },
   { id: 'town', icon: 'people', name: 'Pueblo', now: (s) => `${fmt(s.folk)} sin trabajo`, news: canHire, shown: (s) => isOpen(s, 'town') },
   { id: 'forge', icon: 'build', name: 'Taller', now: (s) => s.forge.design?.name ?? 'Arma tu torre', shown: forgeOpen },
+  { id: 'crown', icon: 'ingots', name: 'Corona', now: (s) => (s.debt ? `Cuota en la ${s.debt.at}` : canBorrow(s) ? 'Presta oro' : s.run.barred ? 'No presta más' : `Oleada ${CROWN.from}`), shown: crownOpen },
   { id: 'auto', icon: 'repeat', name: 'Automático', now: (s) => { const n = working(s); return n ? `${n} en uso` : 'Apagado' }, shown: (s) => s.maxWaveEver >= AUTO_WAVE_AT || Object.keys(s.astral).length > 0 },
   { id: 'beasts', icon: 'skull', name: 'Bestiario', now: (s) => `${BEAST_IDS.filter((id) => s.slain[id]).length} de ${BEAST_IDS.length}` },
   { id: 'progress', icon: 'up', name: 'Progreso', now: (s) => `Récord: ${s.maxWaveEver}` },

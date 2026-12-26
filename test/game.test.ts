@@ -6,6 +6,8 @@ import { endingReady, narrative } from '../src/data/narrative.ts'
 import { CARDS, CARD_IDS, EVOLVED, activeCards, deckSize, drawOffer, formation, rowOf, type CardId } from '../src/game/cards.ts'
 import { ENEMIES, FIELDS, FUSION_IDS, bossName, HERO_IDS, MAP_IDS, MASTERY_DMG, MASTERY_MAX, RELICS, SLOTS, masteryLevel, masteryXp, pointAt, TOWERS, TOWER_IDS, fieldOf, waveGroups } from '../src/game/content.ts'
 import { DAILY_START, dailyPrize, newDaily } from '../src/game/daily.ts'
+import { payment } from '../src/game/crown.ts'
+import type { EdictId } from '../src/game/edict.ts'
 import { EVENT_IDS } from '../src/game/events.ts'
 import { fmt } from '../src/game/format.ts'
 import { GEAR, GEAR_IDS, GEAR_MAX, gainGear } from '../src/game/gear.ts'
@@ -24,7 +26,7 @@ import { TOWN, people, townOf } from '../src/game/town.ts'
 import { FLOORS, STOPS, newTrip, stopOf, touches, tripMap, tripPrize, waysOn } from '../src/game/trip.ts'
 import * as sim from '../src/game/sim.ts'
 import { SKINS } from '../src/game/skins.ts'
-import { exportSave, importSave, newSave, parseSave, type Save } from '../src/game/state.ts'
+import { exportSave, importSave, newCards, newSave, parseSave, type Save } from '../src/game/state.ts'
 
 const seeded = (seed = 1) => () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32
 const game = () => sim.createGame(newSave(), seeded())
@@ -242,10 +244,158 @@ test('cards are offered every five waves, replaced when full, and lost on ascend
   sim.debugJump(g, 51)
   decideAll(g)
   assert.ok(sim.prestige(g))
-  assert.deepEqual(g.save.cards, { deck: [], offer: [], pending: 0, rerolls: 0 })
-  assert.deepEqual(parseSave({ version: 1, cards: { deck: ['drum', 'drum', '__proto__'], offer: ['drum', 'nope'], pending: -4 } }).cards, { deck: ['drum'], offer: [], pending: 0, rerolls: 0 })
+  assert.deepEqual(g.save.cards, newCards())
+  assert.deepEqual(parseSave({ version: 1, cards: { deck: ['drum', 'drum', '__proto__'], offer: ['drum', 'nope'], pending: -4 } }).cards, { ...newCards(), deck: ['drum'] })
   assert.equal(parseSave({ version: 1, runMaxWave: 23 }).cards.pending, 4, 'older saves catch up')
   assert.equal(CARD_IDS.length - EVOLVED.length, 50)
+})
+
+test('gems change how a card plays, stay in its place, and are never lost by moving things around', () => {
+  const g = game()
+  const s = g.save
+  Object.assign(s, { gold: 1e9, maxWaveEver: 60 })
+  sim.build(g, 2, 'archer')
+  s.cards.deck = ['drum', 'hermit']
+  s.cards.loose = ['ruby', 'diamond', 'onyx', 'emerald', 'amber']
+  const power = () => { const m = sim.getMods(g); return sim.towerStats(s.towers[0], m).dmg / sim.towerStats(s.towers[0], { ...m, cards: [] }).dmg }
+  assert.equal(+power().toFixed(3), 4.5)
+  assert.ok(sim.setGem(g, 'hermit', 'ruby'))
+  assert.equal(+power().toFixed(3), 13.5, 'x3 twice')
+  assert.ok(sim.setGem(g, 'drum', 'diamond'))
+  assert.equal(+power().toFixed(3), 18.9)
+  const size = deckSize(s)
+  assert.ok(sim.setGem(g, 'drum', 'onyx'))
+  assert.equal(deckSize(s), size + 1)
+  assert.deepEqual(s.cards.loose.toSorted(), ['amber', 'diamond', 'emerald'])
+  s.cards.deck = ['drum', 'hermit', 'string', 'quarry', 'gate', 'twins']
+  assert.ok(!sim.setGem(g, 'drum', 'amber'), 'the deck would not fit')
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).cards, s.cards)
+  // Another card in the place of one keeps its gem, and so do evolving and forging.
+  Object.assign(s.cards, { offer: ['clover'], pending: 1 })
+  assert.ok(sim.takeCard(g, 'clover', 'drum'))
+  assert.equal(s.cards.gems.clover, 'onyx')
+  assert.ok(s.cards.deck.length <= deckSize(s))
+  sim.dropCard(g, 'hermit')
+  assert.ok(s.cards.loose.includes('ruby') && !s.cards.gems.hermit)
+  const lives = s.lives
+  sim.setGem(g, 'string', 'emerald')
+  assert.deepEqual([s.lives, sim.maxLives(sim.getMods(g))], [lives + 6, lives + 6])
+  const gold = sim.getMods(g).gold
+  sim.setGem(g, 'gate', 'amber')
+  assert.equal(+(sim.getMods(g).gold / gold).toFixed(3), 1.25)
+  // Bosses drop them, once each.
+  s.cards.loose = []
+  for (const wave of [10, 10, 20]) {
+    g.enemies = []
+    sim.spawn(g, 'boss', wave, 0, 300)
+    sim.hit(g, g.enemies[0], { ...TOWERS.archer.attack, dmg: 1e12 }, sim.getMods(g))
+  }
+  assert.equal(s.cards.loose.length, 2)
+})
+
+test('a formation can be studied instead of taking a card', () => {
+  const g = game()
+  const s = g.save
+  Object.assign(s, { gold: 1e9, maxWaveEver: 60 })
+  sim.build(g, 2, 'archer')
+  sim.build(g, 3, 'archer')
+  s.cards.pending = 2
+  sim.openOffer(g)
+  assert.equal(new Set(s.cards.manuals).size, 2)
+  s.cards.manuals = ['pair', 'prism']
+  assert.ok(!sim.study(g, 'full'), 'only what is on the table')
+  const before = sim.getMods(g).rows[1].power
+  assert.ok(sim.study(g, 'pair'))
+  assert.equal(+(sim.getMods(g).rows[1].power - before).toFixed(3), 0.2)
+  assert.deepEqual([s.cards.pending, s.cards.offer, s.cards.manuals], [1, [], []])
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).cards, s.cards)
+})
+
+test('from wave 30 each boss brings a rule, known five waves before, that only holds on its wave', () => {
+  const g = game()
+  const s = g.save
+  Object.assign(s, { gold: 1e9, maxWaveEver: 60, seenDialogues: Object.keys(narrative.dialogues) })
+  for (const [slot, type] of [[2, 'cannon'], [3, 'cannon'], [8, 'mage'], [9, 'archer'], [10, 'greekfire'], [11, 'alembic']] as const) sim.build(g, slot, type)
+  s.cards.deck = ['drum', 'clover']
+  const clear = (wave: number) => {
+    Object.assign(s, { wave, runMaxWave: wave - 1 })
+    Object.assign(g, { fighting: true, queue: [], enemies: [] })
+    sim.step(g, 0.01)
+    decideAll(g)
+  }
+  clear(14)
+  assert.equal(s.edict, null)
+  clear(24)
+  assert.equal(s.edict!.at, 30)
+  const first = s.edict
+  Object.assign(s, { wave: 22 })
+  clear(24)
+  assert.equal(s.edict, first, 'being thrown back does not change it')
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).edict, s.edict)
+  const now = (id: EdictId, wave: number) => {
+    Object.assign(s, { edict: { id, at: 30 }, wave })
+    return sim.getMods(g)
+  }
+  const [row, cards] = [(m: sim.Mods, i: number) => m.rows[i].power, (m: sim.Mods) => sim.towerStats(s.towers[0], m).dmg]
+  assert.ok(row(now('low', 29), 1) > 1 && row(now('low', 30), 1) === 1 && row(now('low', 30), 2) > 1)
+  assert.ok(row(now('top', 30), 2) === 1 && row(now('top', 30), 1) > 1)
+  assert.ok(cards(now('first', 30)) < cards(now('first', 29)))
+  assert.ok(sim.towerStats(s.towers[0], now('fog', 30)).range < sim.towerStats(s.towers[0], now('fog', 29)).range)
+  assert.equal(sim.towerStats(s.towers[0], now('dull', 30)).crit, 0)
+  sim.spawn(g, 'raider', 30, 0, 300)
+  now('silence', 30)
+  assert.ok(!sim.canCast(g, 'meteor'))
+  now('silence', 29)
+  assert.ok(sim.canCast(g, 'meteor'))
+  const walk = (wave: number) => { now('swift', wave); g.enemies = []; sim.spawn(g, 'raider', 30, 0, 300); s.towers = []; sim.step(g, 0.01); return g.enemies[0].dist - 300 }
+  assert.ok(Math.abs(walk(30) / walk(29) - 1.25) < 1e-6)
+  now('fog', 30)
+  s.cards.loose = []
+  sim.spawn(g, 'boss', 30, 0, 300)
+  sim.hit(g, g.enemies.at(-1)!, { ...TOWERS.archer.attack, dmg: 1e15 }, sim.getMods(g))
+  assert.equal(s.cards.loose.length, 2, 'one more gem for beating it')
+  clear(30)
+  assert.equal(s.edict, null)
+})
+
+test('the Crown lends, collects every three waves, and takes the best card from whoever can not pay', () => {
+  const g = game()
+  const s = g.save
+  Object.assign(s, { wave: 14, maxWaveEver: 60, runMaxWave: 13, eventAt: 999, seenDialogues: Object.keys(narrative.dialogues) })
+  const clear = (wave: number) => {
+    Object.assign(s, { wave, runMaxWave: wave - 1 })
+    Object.assign(g, { fighting: true, queue: [], enemies: [] })
+    sim.step(g, 0.01)
+    decideAll(g)
+  }
+  s.decisions = Object.fromEntries(narrative.decisions.map((d) => [d.id, d.options[0].id]))
+  assert.ok(!sim.borrow(g, 'gold'), 'not that early')
+  s.wave = 16
+  const had = s.gold
+  assert.ok(sim.borrow(g, 'gold') && !sim.borrow(g, 'gold'))
+  const lent = s.gold - had
+  let paid = 0
+  for (const wave of [17, 18, 19, 22, 25, 28]) {
+    const due = payment(s, sim.getMods(g))
+    const { debt } = s
+    s.gold = 1e9
+    clear(wave)
+    if (wave >= debt!.at) (paid += due), assert.equal(Math.round(1e9 - s.gold), due)
+    else assert.equal(s.gold, 1e9)
+  }
+  assert.ok(s.debt === null && paid > lent, 'it is a loan, not a gift')
+  // A card, and the one that can not pay.
+  s.wave = 30
+  assert.ok(sim.borrow(g, 'card'))
+  assert.ok(s.cards.offer.every((id) => CARDS[id].rarity === 'legend'))
+  sim.takeCard(g, s.cards.offer[0])
+  s.cards.deck.unshift('drum')
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).debt, s.debt)
+  s.gold = 0
+  clear(33)
+  assert.deepEqual([s.debt, s.cards.deck], [null, ['drum']])
+  assert.ok(!sim.borrow(g, 'gold'), 'no credit left')
+  assert.equal(parseSave(JSON.parse(JSON.stringify(s))).run.barred, true)
 })
 
 test('cards that act outside the tower numbers', () => {
@@ -260,7 +410,7 @@ test('cards that act outside the tower numbers', () => {
     const m = sim.getMods(g)
     assert.ok(sim.towerStats(s.towers[0], m).dmg > 0 && sim.maxLives(m) >= 5, id)
   }
-  s.cards = { deck: [], offer: ['mason'], pending: 1, rerolls: 0 }
+  s.cards = { ...newCards(), offer: ['mason'], pending: 1 }
   sim.takeCard(g, 'mason')
   assert.equal(s.lives, 30)
   s.cards.deck = ['pact', 'runes']
@@ -587,7 +737,7 @@ test('visitors come, wait, leave, and every deal keeps the run sane', () => {
     for (let i = 0; i < 3; i++) {
       s.maxWaveEver = 60
       s.towers.length = 1
-      Object.assign(s, { gold: 1e6, lives: 15, omen: null, event: { id, left: 1 }, cards: { deck: ['drum'], offer: [], pending: 0, rerolls: 0 } })
+      Object.assign(s, { gold: 1e6, lives: 15, omen: null, event: { id, left: 1 }, cards: { ...newCards(), deck: ['drum'] } })
       const deal = sim.deals(g)[i]
       if (!deal) continue
       assert.ok(deal.ok && sim.takeDeal(g, i), `${id} ${i}`)
@@ -929,6 +1079,7 @@ test('a relay goes on from one player to the next exactly as it was left', () =>
   sim.chooseBranch(g, s.towers[0].slot, 1)
   sim.buyGuild(g, 'forge')
   s.cards.deck = ['twins', 'hermit']
+  Object.assign(s.cards, { gems: { hermit: 'ruby' }, hands: { pair: 2, prism: 1 }, loose: ['onyx', 'amber'] })
   s.gold = 123456
   Object.assign(s, { wave: LEG, runMaxWave: LEG - 1, lives: 9 })
   // The last wave of the leg can not be hurried past.
@@ -940,6 +1091,7 @@ test('a relay goes on from one player to the next exactly as it was left', () =>
   const code = relayCode(s, 'Ána ♥.-_x')
   const next = newRelay(decodeURIComponent(encodeURIComponent(code)), newSave())
   assert.deepEqual([next.wave, next.lives, next.guild, next.cards.deck, next.map, next.daily, next.relay!.until], [LEG + 1, s.lives, s.guild, s.cards.deck, s.map, s.daily, LEG * 2])
+  assert.deepEqual([next.cards.gems, next.cards.hands, next.cards.loose], [s.cards.gems, s.cards.hands, s.cards.loose])
   assert.ok(Math.abs(next.gold - s.gold) / s.gold < 1e-3)
   assert.deepEqual(next.towers.map(({ spent: _, ...t }) => t), s.towers.map(({ spent: _, ...t }) => t))
   assert.deepEqual(next.relay!.legs.map((l) => [l.name, l.waves]), [['Ána x', LEG]])

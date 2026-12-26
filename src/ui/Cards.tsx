@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { enemyIcon, towerIcon } from '../game/art.ts'
-import { CARDS, CARD_IDS, EVOLVED, FORMATIONS, FULL_ROW, RARITY, activeCards, cardUnlocked, deckSize, evolutionOf, type CardId, type Rarity } from '../game/cards.ts'
+import { CARDS, CARD_IDS, EVOLVED, FORMATIONS, FULL_ROW, GEMS, GEM_IDS, HAND_IDS, RARITY, activeCards, cardUnlocked, deckSize, evolutionOf, formations, type CardId, type GemId, type Rarity } from '../game/cards.ts'
 import { FUSE_LEVEL, FUSION_IDS, SPELLS, SPELL_IDS, TOWERS, type TowerId } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
 import { act, career, closeCards, game, openCards } from '../game/loop.ts'
@@ -27,6 +27,10 @@ function Face({ id, className }: { id: CardId; className: string }) {
   return <Icon name={face as IconName} className={`${className} p-[12%] text-white drop-shadow-[0_3px_3px_#0005]`} />
 }
 
+const Gem = ({ id, className = 'size-5' }: { id: GemId; className?: string }) => (
+  <span role="img" aria-label={GEMS[id].name} style={{ color: GEMS[id].color }} className="inline-grid drop-shadow-[0_0_2px_#fff]"><Icon name="gem" className={className} /></span>
+)
+
 /** A card face, or an empty space of the deck. */
 function Mini({ id, on = false, onClick }: { id?: CardId; on?: boolean; onClick?: () => void }) {
   if (!id) return <div className="grid aspect-3/4 place-items-center rounded-xl border-2 border-dashed border-rule text-rule"><Icon name="cards" className="size-6" /></div>
@@ -35,9 +39,10 @@ function Mini({ id, on = false, onClick }: { id?: CardId; on?: boolean; onClick?
       aria-pressed={on}
       aria-label={CARDS[id].name}
       onClick={onClick}
-      className={`grid aspect-3/4 w-full place-items-center rounded-xl bg-linear-160 shadow-[inset_0_1px_0_#ffffff80,0_4px_10px_-2px_#0007] transition-transform ${TINT[CARDS[id].rarity]} ${on ? '-translate-y-2 ring-3 ring-white' : ''}`}
+      className={`relative grid aspect-3/4 w-full place-items-center rounded-xl bg-linear-160 shadow-[inset_0_1px_0_#ffffff80,0_4px_10px_-2px_#0007] transition-transform ${TINT[CARDS[id].rarity]} ${on ? '-translate-y-2 ring-3 ring-white' : ''}`}
     >
       <Face id={id} className="w-4/5" />
+      {game.save.cards.gems[id] && <span className="absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full bg-line"><Gem id={game.save.cards.gems[id]} className="size-4" /></span>}
     </button>
   )
 }
@@ -103,6 +108,23 @@ export function OfferModal() {
       <button className="btn-gold mt-5 min-h-14 text-xl" disabled={!id || (full && !out)} onClick={done(() => sim.takeCard(game, id!, full ? out : undefined))}>
         {id ? `Tomar ${CARDS[id].name}` : 'Toca una carta'}
       </button>
+      {c.manuals.length > 0 && (
+        <>
+          <p className="mt-4 mb-2 font-bold">O estudia una formación en vez de tomar carta</p>
+          <div className="grid grid-cols-2 gap-2">
+            {c.manuals.map((x) => {
+              const { name, hint, power, up } = FORMATIONS[x]
+              const [level, rows] = [c.hands[x] ?? 0, formations(game.save).filter((r) => r.id === x).length]
+              return (
+                <button key={x} className="key bg-card px-2 py-2 text-left leading-tight" onClick={done(() => sim.study(game, x))}>
+                  <span className="block text-base">{name}: <span className="text-gold">{times(power + up * level)} → {times(power + up * (level + 1))}</span></span>
+                  <span className="text-sm font-medium text-soft">{hint}. {rows ? `La tienes en ${rows} ${rows > 1 ? 'filas' : 'fila'}` : 'No la tienes armada'}</span>
+                </button>
+              )
+            })}
+          </div>
+        </>
+      )}
       <div className="mt-2 grid grid-cols-2 gap-2">
         <button className="btn-line px-2 leading-tight" disabled={game.save.gold < reroll} onClick={act(() => sim.rerollOffer(game))}>
           Cambiar todas <Cost value={fmt(reroll)} className="text-gold" />
@@ -118,13 +140,14 @@ export function OfferModal() {
 
 /** The little fan next to the speed key. */
 export function DeckButton({ onClick }: { onClick: () => void }) {
-  const { deck, pending } = game.save.cards
+  const { deck, pending, loose } = game.save.cards
   if (!deck.length && !pending) return null
+  const news = pending || (deck.length ? loose.length : 0)
   const fan = deck.slice(-3)
   return (
     <button
       onClick={pending ? act(openCards) : onClick}
-      aria-label={pending ? `Elegir carta. Pendientes: ${pending}` : `Mazo, ${deck.length} de ${deckSize(game.save)} cartas`}
+      aria-label={pending ? `Elegir carta. Pendientes: ${pending}` : `Mazo, ${deck.length} de ${deckSize(game.save)} cartas${news ? `. Engastes sin poner: ${news}` : ''}`}
       className={`relative h-11 w-13 shrink-0 ${pending ? 'animate-beckon' : ''}`}
     >
       {(fan.length ? fan : [undefined]).map((id, i, all) => (
@@ -136,7 +159,7 @@ export function DeckButton({ onClick }: { onClick: () => void }) {
           {id ? <Face id={id} className="w-full" /> : <Icon name="cards" />}
         </span>
       ))}
-      {pending > 0 && <span className="absolute -top-2 -right-1 grid size-6 place-items-center rounded-full bg-accent text-sm font-extrabold text-on-accent">{pending}</span>}
+      {news > 0 && <span className={`absolute -top-2 -right-1 grid size-6 place-items-center rounded-full text-sm font-extrabold ${pending ? 'bg-accent text-on-accent' : 'bg-gold text-ember'}`}>{pending || <Icon name="gem" className="size-4" />}</span>}
     </button>
   )
 }
@@ -179,7 +202,7 @@ function Recipes() {
 
 export function DeckPanel({ go }: PanelProps) {
   const s = game.save
-  const { deck, pending } = s.cards
+  const { deck, pending, gems, loose } = s.cards
   const [picked, setPicked] = useState<CardId | null>(null)
   const id = picked && deck.includes(picked) ? picked : deck[0]
   const at = deck.indexOf(id)
@@ -193,6 +216,7 @@ export function DeckPanel({ go }: PanelProps) {
           <p className="text-lg font-extrabold">{CARDS[id].name} <span className="text-sm text-soft">{RARITY[CARDS[id].rarity].name}</span></p>
           <p className="text-soft">{CARDS[id].desc}{copied && (copied === id ? '. Ahora no copia nada' : `. Ahora juega ${CARDS[copied].name}`)}</p>
           {evolutionOf(id) && <p className="mt-1 text-sm font-bold text-gold">{recipeText(evolutionOf(id)!)}</p>}
+          {gems[id] && <p className="mt-1 flex items-center gap-1.5 text-sm"><Gem id={gems[id]} /><span><strong>{GEMS[gems[id]].name}.</strong> {GEMS[gems[id]].desc}</span></p>}
           <div className="mt-3 grid grid-cols-[1fr_1fr_1fr] gap-2">
             <button className="btn-line px-1" disabled={at === 0} onClick={act(() => sim.moveCard(game, id, -1))}>← Mover</button>
             <button className="btn-line px-1" disabled={at === deck.length - 1} onClick={act(() => sim.moveCard(game, id, 1))}>Mover →</button>
@@ -201,6 +225,24 @@ export function DeckPanel({ go }: PanelProps) {
         </div>
       ) : (
         <p className="mt-3 text-soft">Cada 5 oleadas eliges una carta. Cambian las reglas de tus torres hasta que asciendas.</p>
+      )}
+      {loose.length > 0 && (
+        <>
+          <Title>Engastes sin poner</Title>
+          <ul className="grid gap-2">
+            {GEM_IDS.filter((x) => loose.includes(x)).map((x) => {
+              const n = loose.filter((y) => y === x).length
+              return (
+                <li key={x} className="tile flex items-center gap-3 p-2 pl-3 leading-tight">
+                  <Gem id={x} className="size-7" />
+                  <span className="min-w-0 flex-1"><span className="block font-extrabold">{GEMS[x].name}{n > 1 && ` ×${n}`}</span><span className="text-sm text-soft">{GEMS[x].desc}</span></span>
+                  <button className="btn px-4" disabled={!id || !sim.canSet(s, id, x)} aria-label={id && `Poner ${GEMS[x].name} en ${CARDS[id].name}`} onClick={act(() => sim.setGem(game, id, x))}>Poner</button>
+                </li>
+              )
+            })}
+          </ul>
+          <p className="mt-2 text-sm text-soft">{id ? `Va en ${CARDS[id].name}. ` : ''}Toca otra carta para cambiar. Si ya tiene uno, lo recuperas.</p>
+        </>
       )}
       <p className="mt-3 text-sm text-soft">Juegan de izquierda a derecha: primero las que suman, después las que multiplican.</p>
       <button className="btn-line mt-3 w-full" onClick={() => go('guide')}>Ver todas las cartas y recetas</button>
@@ -237,12 +279,12 @@ export function GuidePanel() {
       )}
       {view === 'towers' && <>
       <Title>Formaciones</Title>
-      <p className="mb-2 text-soft">Cada fila de torres puntúa como una mano. Con la fila completa suma {FULL_ROW} más.</p>
+      <p className="mb-2 text-soft">Cada fila de torres puntúa como una mano. Con la fila completa suma {FULL_ROW} más. Los manuales, que aparecen al elegir carta, las suben hasta que asciendas.</p>
       <ul className="grid grid-cols-2 gap-2">
-        {Object.values(FORMATIONS).map((f) => (
+        {HAND_IDS.map((x) => ({ ...FORMATIONS[x], more: sim.studied(s, x) })).map((f) => (
           <li key={f.name} className="tile flex items-center gap-2 px-3 py-2 leading-tight">
             <span className="min-w-0 flex-1"><span className="block font-extrabold">{f.name}</span><span className="text-sm text-soft">{f.hint}</span></span>
-            <span className="font-display text-lg text-gold">{times(f.power)}</span>
+            <span className="font-display text-lg text-gold">{times(f.power + f.more)}</span>
           </li>
         ))}
       </ul>
@@ -266,7 +308,13 @@ export function GuidePanel() {
         })}
       </ul>
       </>}
-      {view === 'cards' && (
+      {view === 'cards' && <>
+      <Title>Engastes</Title>
+      <p className="mb-2 text-soft">Cada jefe suelta uno. Se ponen en una carta desde el mazo y duran hasta que asciendas.</p>
+      <ul className="grid grid-cols-2 gap-2">
+        {GEM_IDS.map((x) => <li key={x} className="tile flex items-center gap-2 px-2 py-2 leading-tight"><Gem id={x} className="size-6" /><span className="min-w-0"><span className="block font-extrabold">{GEMS[x].name}</span><span className="text-sm text-soft">{GEMS[x].desc}</span></span></li>)}
+      </ul>
+      <Title>Cartas</Title>
       <ul className="grid gap-2">
         {CARD_IDS.filter((x) => !CARDS[x].from).map((x) => {
           const open = cardUnlocked(s, x)
@@ -280,7 +328,7 @@ export function GuidePanel() {
           )
         })}
       </ul>
-      )}
+      </>}
     </>
   )
 }

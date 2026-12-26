@@ -1,6 +1,6 @@
 import { SCARS, type Nemesis, type Trophy } from './nemesis.ts'
 import { ASTRAL, BOSS_POWERS, ELEMENTS, MASTER_IDS, SEAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, HERO_IDS, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, TOWER_IDS, fieldOf, type AstralId, type ChallengeId, type GuildId, type Element, type HeroId, type MapId, type MasterId, type RelicId, type SealId, type TowerId } from './content.ts'
-import { CARD_EVERY, CARD_IDS, EVOLVED, deckSize, type CardId } from './cards.ts'
+import { CARD_EVERY, CARD_IDS, EVOLVED, GEM_IDS, HAND_IDS, MAX_HAND, deckSize, type CardId, type GemId, type HandId } from './cards.ts'
 import { FEAT_IDS, MISSION_IDS, MISSION_SLOTS, type FeatId, type MissionId } from './goals.ts'
 import { EVENT_IDS, EVENT_WAIT, type EventId } from './events.ts'
 import { SKIN_IDS, type SkinId } from './skins.ts'
@@ -11,6 +11,8 @@ import { MAX_LEVEL, isTripSeed, parseTrip, type Trip } from './trip.ts'
 import { duelCode, parseDuel } from './duel.ts'
 import { AMMO_IDS, BASE_IDS, CORE_IDS, FREE, PIECE_IDS, type Forge, type PieceId } from './forge.ts'
 import { TOWN, type TownId } from './town.ts'
+import { EDICT_IDS, type EdictId } from './edict.ts'
+import { CROWN, type Debt } from './crown.ts'
 import { isMapSeed } from './daily.ts'
 import { MAX_SKETCHES, parseSketch } from './sketch.ts'
 import { parseRaid, type Raid } from './raid.ts'
@@ -62,8 +64,10 @@ export interface Run {
   score: number
   /** Damage by element since the last boss: what the horde learns from. */
   el: Partial<Record<Element, number>>
+  /** The Crown won't lend again. */
+  barred: boolean
 }
-export const newRun = (best = 0): Run => ({ dmg: {}, kills: 0, bosses: 0, breaches: 0, time: 0, draws: 0, best, score: 0, bestAt: 0, told: false, el: {} })
+export const newRun = (best = 0): Run => ({ dmg: {}, kills: 0, bosses: 0, breaches: 0, time: 0, draws: 0, best, score: 0, bestAt: 0, told: false, el: {}, barred: false })
 export interface Save {
   version: number
   /** Date of the daily run this is, or week of the siege, or seed of the expedition, or null for the career. */
@@ -116,7 +120,18 @@ export interface Save {
   /** Experience of each kind of tower. Permanent. */
   mastery: Partial<Record<TowerId, number>>
   /** Lost on Ascension. `pending` choices wait until the player opens them; `offer` is the current one. */
-  cards: { deck: CardId[]; offer: CardId[]; pending: number; rerolls: number }
+  cards: {
+    deck: CardId[]
+    offer: CardId[]
+    pending: number
+    rerolls: number
+    /** Gems by the card that wears them, and the ones waiting for a card. */
+    gems: Partial<Record<CardId, GemId>>
+    loose: GemId[]
+    /** Manuals studied of each formation, and the ones on the table next to the offer. */
+    hands: Partial<Record<HandId, number>>
+    manuals: HandId[]
+  }
   /** Who is at the gate and for how many more waves; the wave that brings the next one, and who came last. */
   event: { id: EventId; left: number } | null
   eventAt: number
@@ -129,6 +144,11 @@ export interface Save {
   master: MasterId | null
   /** Armor the horde wears against one element, from a wave on. */
   scales: { element: Element; at: number } | null
+  /** The rule of the next boss, and the wave it comes on; and the last one there was. */
+  edict: { id: EdictId; at: number } | null
+  lastEdict: EdictId | null
+  /** What is owed to the Crown. */
+  debt: Debt | null
   /** Recipes made at least once. */
   fused: TowerId[]
   /** Cards seen evolving at least once. */
@@ -183,6 +203,7 @@ export interface Save {
   lastSeen: number
 }
 
+export const newCards = (): Save['cards'] => ({ deck: [], offer: [], pending: 0, rerolls: 0, gems: {}, loose: [], hands: {}, manuals: [] })
 export const newSave = (): Save => ({
   version: SAVE_VERSION,
   daily: null,
@@ -215,13 +236,16 @@ export const newSave = (): Save => ({
   astral: {},
   relics: {},
   mastery: {},
-  cards: { deck: [], offer: [], pending: 0, rerolls: 0 },
+  cards: newCards(),
   event: null,
   // The first visitor ever comes when the opening quiets down.
   eventAt: 11,
   lastEvent: null,
   omen: null,
   scales: null,
+  edict: null,
+  lastEdict: null,
+  debt: null,
   master: null,
   nemesis: null,
   trophies: [],
@@ -319,7 +343,10 @@ export function parseSave(data: unknown): Save {
   const skin = (v: unknown): SkinId => (SKIN_IDS.slice(0, rebirths + 1).find((id) => id === v) ?? 'classic')
   const dec = obj(s.decisions)
   const cards = obj(s.cards)
-  const deck = (strs(cards.deck, CARD_IDS) as CardId[]).slice(0, deckSize({ astral }))
+  const held = strs(cards.deck, CARD_IDS) as CardId[]
+  const gem = (v: unknown) => GEM_IDS.find((id) => id === v)
+  const gemsOf = (ids: CardId[]) => Object.fromEntries(ids.flatMap((id) => { const g = gem(obj(cards.gems)[id]); return g ? [[id, g]] : [] })) as Save['cards']['gems']
+  const deck = held.slice(0, deckSize({ astral, cards: { ...newCards(), deck: held, gems: gemsOf(held) } }))
   const missions = list(s.missions).map(obj)
   const run = obj(s.run)
   const dailies = obj(s.dailies)
@@ -334,6 +361,7 @@ export function parseSave(data: unknown): Save {
   const foe = obj(s.nemesis)
   const trophy = (v: unknown): Trophy => ({ wave: int(obj(v).wave, 10, 10, 4000), scar: int(obj(v).scar, 0, 0, SCARS.length - 1) })
   const element = (v: unknown) => ELEMENTS.find((x) => x === v)
+  const edict = (v: unknown) => EDICT_IDS.find((id) => id === v)
   const eventId = (v: unknown) => EVENT_IDS.find((id) => id === v) ?? null
   const visitor = eventId(event.id)
   const gear = levels(s.gear, GEAR_IDS.map((id) => ({ id, max: GEAR_MAX })))
@@ -384,6 +412,10 @@ export function parseSave(data: unknown): Save {
       // Runs from before the deck existed get the cards they would have earned.
       pending: int(cards.pending, s.cards ? 0 : Math.min(10, Math.floor(int(s.runMaxWave, 0, 0, 4000) / CARD_EVERY)), 0, 999),
       rerolls: int(cards.rerolls, 0, 0, 99),
+      gems: gemsOf(deck),
+      loose: list(cards.loose).flatMap((v) => gem(v) ?? []).slice(0, 40),
+      hands: levels(cards.hands, HAND_IDS.map((id) => ({ id, max: MAX_HAND }))),
+      manuals: strs(cards.manuals, HAND_IDS) as HandId[],
     },
     event: visitor && { id: visitor, left: int(event.left, 1, 1, EVENT_WAIT) },
     eventAt: int(s.eventAt, int(s.wave, 1, 1, 4000) + 2, 0, 4100),
@@ -396,6 +428,9 @@ export function parseSave(data: unknown): Save {
     trophies: list(s.trophies).slice(0, 200).map(trophy),
     master: MASTER_IDS.find((id) => id === s.master) ?? null,
     scales: element(scales.element) ? { element: element(scales.element)!, at: int(scales.at, 1, 1, 4100) } : null,
+    edict: edict(obj(s.edict).id) ? { id: edict(obj(s.edict).id)!, at: int(obj(s.edict).at, 1, 1, 4100) } : null,
+    lastEdict: edict(s.lastEdict) ?? null,
+    debt: s.debt ? { at: int(obj(s.debt).at, 1, 1, 4100), paid: int(obj(s.debt).paid, 0, 0, CROWN.payments.length - 1) } : null,
     fused: strs(s.fused, FUSION_IDS) as TowerId[],
     recipes: strs(s.recipes, EVOLVED) as CardId[],
     plans: d.plans.map((_, i) => planned(list(s.plans)[i])),
@@ -435,7 +470,7 @@ export function parseSave(data: unknown): Save {
     auto: sameKeys(s.auto, d.auto),
     run: {
       dmg: towerNums(run.dmg),
-      kills: int(run.kills, 0), bosses: int(run.bosses, 0), breaches: int(run.breaches, 0), time: num(run.time, 0), draws: int(run.draws, 0), best: int(run.best, int(s.maxWaveEver, 0), 0, 4000), score: int(run.score, 0, 0, 9999), bestAt: num(run.bestAt, 0), told: run.told === true, el: Object.fromEntries(ELEMENTS.map((x) => [x, num(obj(run.el)[x], 0)]).filter(([, n]) => n)),
+      kills: int(run.kills, 0), bosses: int(run.bosses, 0), breaches: int(run.breaches, 0), time: num(run.time, 0), draws: int(run.draws, 0), best: int(run.best, int(s.maxWaveEver, 0), 0, 4000), score: int(run.score, 0, 0, 9999), bestAt: num(run.bestAt, 0), told: run.told === true, barred: run.barred === true, el: Object.fromEntries(ELEMENTS.map((x) => [x, num(obj(run.el)[x], 0)]).filter(([, n]) => n)),
     },
     stats: sameKeys(s.stats, d.stats),
     goldRate: num(s.goldRate, 0),

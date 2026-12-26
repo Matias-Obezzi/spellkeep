@@ -1,6 +1,6 @@
 // Headless greedy player: prints the pace of a career. Usage: npm run balance [prestiges] [map], or: npm run balance daily [date], or: npm run balance siege [week], or: npm run balance seal [breaks], or: npm run balance trip [level], or: npm run balance relay, or: npm run balance sketch <map code>.
 // SEED=n changes the luck.
-import { CARDS, deckSize, rowOf, type CardId } from '../src/game/cards.ts'
+import { CARDS, deckSize, rowOf, type CardId, type HandId } from '../src/game/cards.ts'
 import { ASTRAL, GUILD, SEAL, MAP_IDS, SHOP_IDS, SLOTS, TOWERS, fieldOf, nodeCost, seals, MASTERS, MASTER_IDS, withWall, type TowerId } from '../src/game/content.ts'
 import { newDaily, newDrawn } from '../src/game/daily.ts'
 import { newTrip, stopOf, tripMap, tripPrize, waysOn, type StopId } from '../src/game/trip.ts'
@@ -95,9 +95,35 @@ function cards() {
         if (v > best.v) best = { v, id, out }
       }
     c.deck = real
-    if (best.id) sim.takeCard(g, best.id, best.out)
+    // PLAIN=1 plays without gems or manuals, to see how much they are worth.
+    const hand = process.env.PLAIN ? null : c.manuals.reduce<HandId | null>((top, id) => {
+      const had = c.hands
+      c.hands = { ...had, [id]: (had[id] ?? 0) + 1 }
+      const v = strength()
+      c.hands = had
+      return v > best.v ? ((best.v = v), id) : top
+    }, null)
+    if (hand) sim.study(g, hand)
+    else if (best.id) sim.takeCard(g, best.id, best.out)
     else if (c.deck.length < deckSize(s)) sim.takeCard(g, c.offer[0])
     else sim.skipOffer(g)
+  }
+}
+
+/** Puts each gem on the card where it does the most; the ones that do not change the attack go on the last card free. */
+function gems() {
+  const c = s.cards
+  if (process.env.PLAIN) return
+  for (const gem of [...c.loose]) {
+    const free = c.deck.filter((id) => !c.gems[id])
+    if (!free.length) return
+    const had = c.gems
+    const worth = free.map((id) => {
+      c.gems = { ...had, [id]: gem }
+      return strength()
+    })
+    c.gems = had
+    sim.setGem(g, free[worth.lastIndexOf(Math.max(...worth))], gem)
   }
 }
 
@@ -124,6 +150,7 @@ while (!g.over && s.prestige < target && (!breaks || s.breaks < breaks) && t < 3
   if (t < next) continue
   next = t + 3 // a player shops every few seconds, not every frame
   cards()
+  gems()
   shop()
   if (s.trip) {
     const wants: StopId[] = s.lives < 10 ? ['shop', 'visit', 'fight', 'elite'] : ['elite', 'fight', 'visit', 'shop']

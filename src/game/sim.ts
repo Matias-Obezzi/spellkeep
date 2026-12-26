@@ -4,7 +4,7 @@ import {
   type ModKey, type PowerId, type Road, type SealId, type SpellId, type TowerId,
 } from './content.ts'
 import {
-  CARD_EVERY, activeCards, deckSize, evolutionOf, CARDS, drawOffer, formation, formations, playHand, rowOf, rowSize, rowTypes, type CardId, type Formation, type Rule,
+  CARD_EVERY, FORMATIONS, GEMS, MAX_HAND, activeCards, deckSize, evolutionOf, CARDS, drawGem, drawManuals, drawOffer, gemsOn, passGem, playedCards, formation, formations, playHand, rowOf, rowSize, rowTypes, type CardId, type Formation, type GemId, type HandId, type Rule,
 } from './cards.ts'
 import { endingReady, narrative, type Decision, type DoctrineKey, type Effects, type Line } from '../data/narrative.ts'
 import { FEATS, MISSION_SLOTS, dealMission, isReady, missionOf, newFeats, type MissionId } from './goals.ts'
@@ -22,7 +22,9 @@ import { RELAY_RAMP, LEG } from './relay.ts'
 import { RAID_BOSS_HP, endRound } from './raid.ts'
 import { BELL_EVERY, EMBER_RADIUS, GEAR, gainGear, worn } from './gear.ts'
 import { SCARS, grudge, isDue, nemesisLife, nemesisName, powersOf, shelf, trophyName, type Nemesis } from './nemesis.ts'
-import { BASE_LIVES, START_GOLD, newRun, newSave, type Planned, type Run, type Save, type Tower } from './state.ts'
+import { CROWN, RANK, canBorrow, payment, reserved, type Loan } from './crown.ts'
+import { EDICT, edictOf, nextEdict, ruling } from './edict.ts'
+import { BASE_LIVES, START_GOLD, newCards, newRun, newSave, type Planned, type Run, type Save, type Tower } from './state.ts'
 
 export interface Enemy {
   type: EnemyId
@@ -239,8 +241,16 @@ export function getMods(g: Pick<Game, 'save' | 'buffs'> & Partial<Pick<Game, 'fu
   const geometry = 1 + astral(s, 'geometry')
   const m: Mods = {
     dmg: 1, rate: 1, range: 1, gold: 1, boss: 1, fragments: 1, status: 1, crit: 0, critDmg: 0, lives: 0, offline: 0, startGold: 0, discount: 0,
-    save: s, cards: activeCards(s.cards.deck), rows: formations(s).map((r) => ({ ...r, power: 1 + (r.power - 1) * geometry })), rules: {}, rally: {},
+    save: s, cards: activeCards(s.cards.deck), rows: formations(s).map((r) => ({ ...r, power: 1 + (r.power - 1) * geometry + studied(s, r.id) })), rules: {}, rally: {},
   }
+  const edict = ruling(s)
+  if (edict === 'low') m.rows = m.rows.map((r) => (r.id === 'pair' || r.id === 'twoPair' || r.id === 'three' ? { id: null, name: '', power: 1 } : r))
+  if (edict === 'top') {
+    const top = Math.max(...m.rows.map((r) => r.power))
+    const at = m.rows.findIndex((r) => r.power === top)
+    m.rows = m.rows.map((r, i) => (i === at ? { id: null, name: '', power: 1 } : r))
+  }
+  if (edict === 'fog') m.range *= EDICT.range
   const add = (mod: ModKey, v: number) => {
     if (MULT_KEYS.includes(mod)) m[mod] *= 1 + v
     else m[mod] += v
@@ -268,7 +278,9 @@ export function getMods(g: Pick<Game, 'save' | 'buffs'> & Partial<Pick<Game, 'fu
   if (g.buffs.dmg > 0) m.dmg *= 2
   if (g.buffs.gold > 0) m.gold *= 2
   if (g.buffs.haste > 0) m.rate *= 1.5
-  for (const id of m.cards) CARDS[id].mods?.(m)
+  m.gold *= 1.25 ** gemsOn(s, 'amber')
+  for (const id of playedCards(s)) CARDS[id].mods?.(m)
+  m.lives += 6 * gemsOn(s, 'emerald')
   for (const t of s.towers) {
     const { rally } = baseAttack(t, s)
     if (rally) m.rally[rowOf(t.slot)] = Math.max(m.rally[rowOf(t.slot)] ?? 0, rally + 0.25 * (m.rules.bard ?? 0))
@@ -276,6 +288,8 @@ export function getMods(g: Pick<Game, 'save' | 'buffs'> & Partial<Pick<Game, 'fu
   if (g.fury && g.fury.left > 0) m.rally[g.fury.row] = 2 * (1 + (m.rally[g.fury.row] ?? 0)) - 1
   return m
 }
+/** What the manuals of this run add to a formation. */
+export const studied = (s: Save, id: HandId | null) => (id ? (s.cards.hands[id] ?? 0) * FORMATIONS[id].up : 0)
 /** Total an astral upgrade gives, for those that don't act through a modifier. */
 const astral = (s: Save, id: AstralId) => (s.astral[id] ?? 0) * ASTRAL.find((n) => n.id === id)!.per
 const sealOf = (s: Save, id: SealId) => (s.seal[id] ?? 0) * SEAL.find((n) => n.id === id)!.per
@@ -319,7 +333,7 @@ export function towerStats(t: Tower, m: Mods): Attack {
   a.dmg *= (b?.mult?.dmg ?? 1) * levelFactor(t.level) * m.dmg * (1 + MASTERY_DMG * masteryLevel(m.save.mastery[t.type]))
   a.rate *= (b?.mult?.rate ?? 1) * m.rate * (1 + (m.rally[rowOf(t.slot)] ?? 0))
   a.range *= (b?.mult?.range ?? 1) * m.range
-  a.crit = Math.min(1, a.crit + m.crit)
+  a.crit = ruling(m.save) === 'dull' ? 0 : Math.min(1, a.crit + m.crit)
   if (m.save.master === 'gunner') a.splash *= 1.3
   a.dmg *= playHand(a, t, m) * (m.save.challenge === 'fire' && a.element !== 'fire' ? 0.5 : 1)
   return a
@@ -429,7 +443,8 @@ function autoBuild(g: Game, m: Mods) {
   const next = missing[0]
   if (!next) return false
   const refund = next.old ? sellValue(next.old) : 0
-  if (s.gold + refund >= next.cost) {
+  const spare = s.gold - reserved(s, m)
+  if (spare + refund >= next.cost) {
     s.towers = s.towers.filter((t) => t !== next.old)
     s.gold += refund - next.cost
     place(g, next.slot, next.type, next.cost)
@@ -438,8 +453,8 @@ function autoBuild(g: Game, m: Mods) {
   // Archers hold the empty plots while they are cheap next to what is coming.
   const free = missing.find((p) => !p.old)
   const cost = buildCost(s, STAND_IN, m)
-  if (free && cost * 3 < next.cost && pay(g, cost)) place(g, free.slot, STAND_IN, cost, true)
-  return next.cost - refund <= s.gold + s.goldRate * 45
+  if (free && cost * 3 < next.cost && cost <= spare && pay(g, cost)) place(g, free.slot, STAND_IN, cost, true)
+  return next.cost - refund <= spare + s.goldRate * 45
 }
 /** Rough damage per second against a crowd: how the game compares towers. */
 export const punch = (a: Attack) =>
@@ -511,12 +526,12 @@ function adapt(g: Game) {
     buildFx(g, t.slot)
   }
 }
-function autoGuild(g: Game) {
+function autoGuild(g: Game, m: Mods) {
   const s = g.save
   const next = GUILD.filter((n) => (s.guild[n.id] ?? 0) < n.max && (!n.needs || (s.guild[n.needs[0]] ?? 0) >= n.needs[1]))
     .map((n) => ({ id: n.id, cost: nodeCost(n, s.guild[n.id] ?? 0) }))
     .sort((a, b) => a.cost - b.cost)[0]
-  if (next && next.cost <= s.gold * 0.4) buyGuild(g, next.id)
+  if (next && next.cost <= (s.gold - reserved(s, m)) * 0.4) buyGuild(g, next.id)
 }
 
 /** What fusing or mutating gives back of the gold already spent. */
@@ -579,25 +594,62 @@ const deal = (g: Game) => (g.save.cards.offer = drawOffer(g.save, luck(g, `cards
 export function openOffer(g: Game) {
   const c = g.save.cards
   if (c.pending && !c.offer.length) deal(g)
+  if (c.offer.length && !c.manuals.length) c.manuals = drawManuals(luck(g, `manuals ${g.save.run.draws}`))
   if (c.offer.some((id) => CARDS[id].rarity === 'curse')) say(g, 'first_curse')
   return c.offer.length > 0
 }
 function closeOffer(g: Game) {
-  Object.assign(g.save.cards, { offer: [], rerolls: 0, pending: Math.max(0, g.save.cards.pending - 1) })
+  Object.assign(g.save.cards, { offer: [], manuals: [], rerolls: 0, pending: Math.max(0, g.save.cards.pending - 1) })
 }
 /** Takes an offered card into a free space, or in place of `out` when the deck is full. */
 export function takeCard(g: Game, id: CardId, out?: CardId) {
   const c = g.save.cards
   const at = out ? c.deck.indexOf(out) : c.deck.length
   if (!c.offer.includes(id) || at < 0 || at >= deckSize(g.save) || (out && g.save.challenge === 'keep')) return false
-  const before = maxLives(getMods(g))
-  c.deck[at] = id
+  mending(g, () => {
+    c.deck[at] = id
+    if (out) passGem(g.save, out, id)
+  })
   g.save.stats.cards++
   closeOffer(g)
-  const max = maxLives(getMods(g))
-  g.save.lives = Math.min(g.save.lives + Math.max(0, max - before), max)
   emit(g, { k: 'golden' })
   return true
+}
+/** Whatever makes the wall taller fills the part it adds. */
+function mending(g: Game, change: () => void) {
+  const before = maxLives(getMods(g))
+  change()
+  const max = maxLives(getMods(g))
+  g.save.lives = Math.min(g.save.lives + Math.max(0, max - before), max)
+}
+/** Studies a formation instead of taking a card. */
+export function study(g: Game, id: HandId) {
+  const c = g.save.cards
+  if (!c.manuals.includes(id) || (c.hands[id] ?? 0) >= MAX_HAND) return false
+  c.hands[id] = (c.hands[id] ?? 0) + 1
+  closeOffer(g)
+  emit(g, { k: 'golden' })
+  return true
+}
+/** Whether that card can take that gem: without its onyx, the deck may not fit. */
+export const canSet = (s: Save, id: CardId, gem: GemId) => s.cards.loose.includes(gem) && s.cards.gems[id] !== gem && (s.cards.gems[id] !== 'onyx' || s.cards.deck.length < deckSize(s))
+/** Puts a loose gem on a card. The one it had is loose again. */
+export function setGem(g: Game, id: CardId, gem: GemId) {
+  const { deck, gems, loose } = g.save.cards
+  if (!deck.includes(id) || !canSet(g.save, id, gem)) return false
+  mending(g, () => {
+    loose.splice(loose.indexOf(gem), 1)
+    if (gems[id]) loose.push(gems[id])
+    gems[id] = gem
+  })
+  emit(g, { k: 'golden' })
+  return true
+}
+function foundGem(g: Game, what: string) {
+  if (g.save.challenge === 'bare') return
+  const gem = drawGem(luck(g, `gem ${what}`))
+  g.save.cards.loose.push(gem)
+  toast(g, `Engaste: ${GEMS[gem].name}. ${GEMS[gem].desc}. Ponlo en una carta de tu mazo`)
 }
 export const rerollCost = (s: Save) => Math.ceil(waveGold(s.wave) * 0.6 * 2 ** s.cards.rerolls)
 export function rerollOffer(g: Game) {
@@ -625,9 +677,10 @@ function evolve(g: Game) {
     const { tower, level } = CARDS[to].from!
     const t = towers.find((x) => x.type === tower && x.level >= level)
     if (!t) continue
-    const before = maxLives(getMods(g))
-    deck[i] = to
-    g.save.lives += Math.max(0, maxLives(getMods(g)) - before)
+    mending(g, () => {
+      deck[i] = to
+      passGem(g.save, id, to)
+    })
     if (!recipes.includes(to)) recipes.push(to)
     emit(g, { k: 'fuse', from: t.slot, slot: t.slot, name: CARDS[to].name })
     toast(g, `${CARDS[id].name} evolucionó: ${CARDS[to].name}. ${CARDS[to].desc}`)
@@ -635,7 +688,10 @@ function evolve(g: Game) {
   }
 }
 function removeCard(g: Game, id: CardId) {
-  g.save.cards.deck = g.save.cards.deck.filter((x) => x !== id)
+  const { cards } = g.save
+  cards.deck = cards.deck.filter((x) => x !== id)
+  if (cards.gems[id]) cards.loose.push(cards.gems[id])
+  delete cards.gems[id]
 }
 /** Swaps a card with its neighbour: the deck plays left to right. */
 export function moveCard(g: Game, id: CardId, by: 1 | -1) {
@@ -752,8 +808,8 @@ export function conclude(g: Game, endingId: string) {
 // --- Spells ---
 export const spellPower = (s: Save) => 1 + astral(s, 'runes')
 export const spellOpen = (s: Save, id: SpellId) => { const { master, unlockWave } = SPELLS[id]; return master ? s.master === master : unlockedWave(s) >= unlockWave }
-export const spellCooldown = (s: Save, id: SpellId) => SPELLS[id].cooldown * (1 - astral(s, 'channel')) * 0.6 ** activeCards(s.cards.deck).filter((x) => x === 'runes').length
-export const canCast = (g: Game, id: SpellId) => !g.save.raid && spellOpen(g.save, id) && g.save.challenge !== 'mute' && !g.spellIn[id] && g.enemies.length > 0 && (id !== 'raise' || g.fallen.length > 0) && !g.decision && !g.ending
+export const spellCooldown = (s: Save, id: SpellId) => SPELLS[id].cooldown * (1 - astral(s, 'channel')) * 0.6 ** playedCards(s).filter((x) => x === 'runes').length * 0.85 ** gemsOn(s, 'sapphire')
+export const canCast = (g: Game, id: SpellId) => !g.save.raid && ruling(g.save) !== 'silence' && spellOpen(g.save, id) && g.save.challenge !== 'mute' && !g.spellIn[id] && g.enemies.length > 0 && (id !== 'raise' || g.fallen.length > 0) && !g.decision && !g.ending
 /** Row of the tower closest to a point, or -1 without towers. */
 export function rowNear(s: Save, x: number, y: number) {
   const far = (t: Tower) => Math.hypot(SLOTS[t.slot][0] - x, SLOTS[t.slot][1] - y)
@@ -908,7 +964,7 @@ function resetRun(g: Game, skip = 0) {
   for (const c of [...g.golden]) if (c.kind === 'chest') collectGolden(g, c, false)
   g.golden = []
   clearField(g)
-  Object.assign(s, { wave: 1 + skip, runMaxWave: skip, runBossMax: 0, towers: [], guild: {}, missions: [], goldRate: 0, cards: newSave().cards, event: null, omen: null, scales: null, eventAt: skip + EVENT_EVERY[0], run: newRun(s.mapBest[s.map]) })
+  Object.assign(s, { wave: 1 + skip, runMaxWave: skip, runBossMax: 0, towers: [], guild: {}, missions: [], goldRate: 0, cards: newCards(), event: null, omen: null, scales: null, edict: null, debt: null, eventAt: skip + EVENT_EVERY[0], run: newRun(s.mapBest[s.map]) })
   g.rateAcc = 0
   const m = getMods(g)
   s.gold = START_GOLD + m.startGold
@@ -1047,6 +1103,12 @@ function advanceWave(g: Game) {
   const s = g.save
   const [night, down] = [isNight(s), brokenBridge(s)]
   s.wave += isSiege(s) ? PHASE_STEP : 1
+  const { edict } = s
+  s.edict = nextEdict(s, g.rng)
+  if (s.edict && s.edict !== edict) {
+    s.lastEdict = s.edict.id
+    toast(g, `El jefe de la oleada ${s.edict.at} trae una regla: ${edictOf(s.edict.id).text.toLowerCase()}. Tienes ${EDICT.warn} oleadas para prepararte`)
+  }
   if (isNight(s) && !night) toast(g, 'Cae la noche: las torres ven menos y el oro vale más')
   if (brokenBridge(s) >= 0 && down < 0) toast(g, 'Se cayó un puente: todos entran por el otro lado')
   g.fighting = false
@@ -1076,6 +1138,7 @@ function stopCleared(g: Game) {
   if (stop === 'boss') s.trip!.won = g.over = true
   else s.cards.pending++
   if (stop === 'elite') s.cards.offer = drawOffer(s, luck(g, `elite ${s.wave}`), ['rare', 'legend', 'curse'])
+  if (stop === 'elite') foundGem(g, `elite ${s.wave}`)
 }
 function waveCleared(g: Game) {
   const s = g.save
@@ -1101,8 +1164,44 @@ function waveCleared(g: Game) {
   for (const type of new Set(s.towers.map((t) => t.type))) practice(g, type, 3)
   if (heroOf(s)) say(g, 'first_hero')
   visits(g)
-  study(g)
+  horde(g)
+  collect(g)
   advanceWave(g)
+}
+// --- The Crown ---
+/** Lends gold, or lets the player pick a legendary card, right away. */
+export function borrow(g: Game, what: Loan) {
+  const s = g.save
+  if (!canBorrow(s) || (what === 'card' && s.challenge === 'bare')) return false
+  if (what === 'gold') earn(g, waveGold(s.wave) * CROWN.gold * getMods(g).gold)
+  else {
+    const offer = drawOffer(s, g.rng, ['legend'])
+    if (!offer.length) return false
+    Object.assign(s.cards, { pending: s.cards.pending + 1, offer, manuals: [] })
+  }
+  s.debt = { at: s.wave + CROWN.every, paid: 0 }
+  return true
+}
+export function payCrown(g: Game) {
+  const s = g.save
+  if (!s.debt || !pay(g, payment(s, getMods(g)))) return false
+  const paid = s.debt.paid + 1
+  s.debt = paid < CROWN.payments.length ? { at: s.debt.at + CROWN.every, paid } : null
+  toast(g, s.debt ? `Pagaste la cuota ${paid} de ${CROWN.payments.length} a la Corona. La próxima vence en la oleada ${s.debt.at}` : 'Deuda saldada: la Corona ya no te reclama nada.')
+  return true
+}
+/** When a payment falls due: takes the gold, or else the best card. */
+function collect(g: Game) {
+  const s = g.save
+  if (!s.debt || s.wave < s.debt.at || payCrown(g)) return
+  s.debt = null
+  s.run.barred = true
+  const { deck } = s.cards
+  const best = RANK.flatMap((r) => deck.filter((id) => CARDS[id].rarity === r))[0]
+  if (best) removeCard(g, best)
+  else s.lives = Math.max(1, s.lives - CROWN.wall)
+  s.lives = Math.min(s.lives, maxLives(getMods(g)))
+  toast(g, `No alcanzó el oro para la cuota. La Corona se llevó ${best ? CARDS[best].name : `${CROWN.wall} de muralla`} y no te presta más hasta que asciendas`)
 }
 /** Whether the horde wears its armor on this wave. */
 export const scaled = ({ scales }: Save, wave: number) => !!scales && wave >= scales.at && wave < scales.at + LEARN.waves
@@ -1113,7 +1212,7 @@ export function habits(s: Save): [Element, number][] {
   return all.map(([el, v]): [Element, number] => [el, v / total]).sort((a, b) => b[1] - a[1])
 }
 /** After each boss the horde looks at what killed it. Only in the career, and not when the rule is to use one element. */
-function study(g: Game) {
+function horde(g: Game) {
   const s = g.save
   if (s.scales && s.wave >= s.scales.at + LEARN.waves - 1) s.scales = null
   if (s.daily || s.challenge === 'fire' || s.wave < LEARN.from || s.wave % 10) return
@@ -1390,6 +1489,9 @@ function kill(g: Game, e: Enemy, m: Mods) {
   s.run.bosses++
   if (e.wave > s.runBossMax) {
     s.runBossMax = e.wave
+    foundGem(g, `boss ${e.wave}`)
+    // The rule was worth something.
+    if (ruling(s) && s.edict!.at === e.wave) foundGem(g, `edict ${e.wave}`)
     g.golden.push({ kind: 'chest', x: Math.min(W - 40, Math.max(40, e.x)), y: e.y, vx: 0, vy: 0, ttl: 20 })
   }
 }
@@ -1425,7 +1527,7 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false, by?: T
   if (m.rules.execute && e.hp < e.maxHp * 0.3) dmg *= 1 + 1.5 * m.rules.execute
   if (m.rules.chill && (e.slowT > 0 || e.frozen > 0)) dmg *= 1 + 0.4 * m.rules.chill
   if (a.element !== 'arcane') dmg *= 1 - e.armor * (1 - a.pierce)
-  const crit = g.rng() < a.crit + (e.bleedT > 0 ? 0.1 : 0)
+  const crit = g.rng() < a.crit + (e.bleedT > 0 ? 0.1 : 0) && ruling(g.save) !== 'dull'
   if (crit) {
     dmg *= 2 + m.critDmg
     g.save.stats.crits++
@@ -1480,7 +1582,7 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false, by?: T
 }
 const inRange = (e: Enemy, x: number, y: number, r: number) => e.hp > 0 && e.dist > 0 && (e.x - x) ** 2 + (e.y - y) ** 2 <= r * r
 const enemySpeed = (e: Enemy, m: Mods) =>
-  SPEED * 1.25 ** (m.rules.rush ?? 0) * (isFlooded(fieldOf(m.save), e.dist) ? FLOOD_SLOW : 1) * (m.save.challenge === 'march' ? 1.3 : 1) * (e.windup > 0 || e.stun > 0 ? 0 : e.dash > 0 ? 4 : 1) * (e.parts ? (e.parts.legs > 0 ? 0.75 : 0.42) : 1) * ENEMIES[e.type].speed * (e.frozen > 0 ? (e.type === 'boss' ? 0.3 : 0) : e.slowT > 0 ? 1 - e.slow : 1) * (e.type === 'boss' && e.hp < e.maxHp * 0.3 ? 1.5 : 1)
+  SPEED * 1.25 ** (m.rules.rush ?? 0) * (ruling(m.save) === 'swift' ? EDICT.speed : 1) * (isFlooded(fieldOf(m.save), e.dist) ? FLOOD_SLOW : 1) * (m.save.challenge === 'march' ? 1.3 : 1) * (e.windup > 0 || e.stun > 0 ? 0 : e.dash > 0 ? 4 : 1) * (e.parts ? (e.parts.legs > 0 ? 0.75 : 0.42) : 1) * ENEMIES[e.type].speed * (e.frozen > 0 ? (e.type === 'boss' ? 0.3 : 0) : e.slowT > 0 ? 1 - e.slow : 1) * (e.type === 'boss' && e.hp < e.maxHp * 0.3 ? 1.5 : 1)
 
 // --- Hero ---
 export const heroOpen = (s: Save, id: HeroId) => s.maxWaveEver >= HEROES[id].unlockWave
@@ -1639,7 +1741,7 @@ function fire(g: Game, t: Tower, a: Attack, m: Mods) {
 function autoUpgrade(g: Game, m: Mods) {
   const s = g.save
   let best: Tower | null = null
-  let cost = s.gold * 0.5
+  let cost = (s.gold - reserved(s, m)) * 0.5
   // Gold goes to the towers the horde isn't ready for, if there are any.
   const foe = scaled(s, s.wave) ? s.scales!.element : null
   const fit = s.towers.filter((t) => baseAttack(t, s).element !== foe)
@@ -1817,7 +1919,7 @@ export function step(g: Game, dt: number) {
     }
     adapt(g)
     const saving = s.auto.build && autoBuild(g, m)
-    if (!saving && s.auto.guild && s.astral.steward) autoGuild(g)
+    if (!saving && s.auto.guild && s.astral.steward) autoGuild(g, m)
     if (!saving && s.auto.upgrade && s.astral.architect) autoUpgrade(g, m)
   }
   g.rateIn -= dt

@@ -96,7 +96,7 @@ function Shop({ close }: PanelProps) {
     if (row === null) return null
     const types = rowTypes(s, row)
     const after = formation([...types, id], rowSize(s, row))
-    return after.power > formation(types, rowSize(s, row)).power ? after : null
+    return after.power > formation(types, rowSize(s, row)).power ? { ...after, power: +(after.power + sim.studied(s, after.id)).toFixed(2) } : null
   }
   if (selected !== null && seals(s, selected)) return <p className="tile p-3 leading-snug">{sim.SEALED}</p>
   const card = 'tall:w-40 tall:shrink-0 tall:snap-start flex tall:flex-col items-center gap-x-3 p-2 text-center wide:text-left'

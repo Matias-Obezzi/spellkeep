@@ -11,7 +11,7 @@ import { START_GOLD, newSave, type Save } from './state.ts'
 export type StopId = 'fight' | 'elite' | 'shop' | 'visit' | 'boss'
 export const STOPS: Record<StopId, { name: string; desc: string; icon: 'damage' | 'skull' | 'coin' | 'eye' | 'crown'; waves: number }> = {
   fight: { name: 'Combate', desc: '3 oleadas. Da una carta', icon: 'damage', waves: 3 },
-  elite: { name: 'Élite', desc: '2 oleadas duras. Da una carta rara o mejor', icon: 'skull', waves: 2 },
+  elite: { name: 'Élite', desc: '2 oleadas duras. Da un engaste y una carta rara o mejor', icon: 'skull', waves: 2 },
   shop: { name: 'Tienda', desc: 'Cartas, ladrillos y un buen herrero', icon: 'coin', waves: 0 },
   visit: { name: 'Encuentro', desc: 'Alguien en el camino, con un trato', icon: 'eye', waves: 0 },
   boss: { name: 'Jefe', desc: 'La última puerta', icon: 'crown', waves: 1 },

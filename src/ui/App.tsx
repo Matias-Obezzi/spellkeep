@@ -11,6 +11,8 @@ import * as sim from '../game/sim.ts'
 import { OPENS, isOpen, learn, lessonOf, type Part } from '../game/guide.ts'
 import { isDue, nemesisName } from '../game/nemesis.ts'
 import { PARTS, PART_HP, PART_IDS, PHASE_STEP, isSiege, phaseOf, siegeRules, type PartId } from '../game/siege.ts'
+import { payment } from '../game/crown.ts'
+import { edictOf, ruling } from '../game/edict.ts'
 import { SKIN_IDS } from '../game/skins.ts'
 import { DEBUG, type Tower } from '../game/state.ts'
 import { DaredModal } from './Duel.tsx'
@@ -29,6 +31,7 @@ import { HeroButton, Spells } from './Spells.tsx'
 import { MenuPanel, BattlesPanel, menuNews, type Page } from './Menu.tsx'
 import { AGAINST, AutoPanel, BestiaryPanel, BuildPanel, FeatsPanel, GuildPanel, HeroPanel, MissionsPanel, PrestigePanel, ProgressPanel, SettingsPanel, SkinsPanel, StoryPanel, type PanelProps } from './Panels.tsx'
 import { Workshop } from './Forge.tsx'
+import { CrownPanel } from './Crown.tsx'
 import { Town } from './Town.tsx'
 
 interface PanelDef { title: string; Panel: (p: PanelProps) => ReactNode; /** Reached from the menu, and goes back to it. */ inMenu?: true }
@@ -49,6 +52,7 @@ const PANELS: Record<Tab, PanelDef> = {
   feats: { title: 'Logros', Panel: FeatsPanel, inMenu: true },
   story: { title: 'Historia', Panel: StoryPanel, inMenu: true },
   skins: { title: 'Aspecto', Panel: SkinsPanel, inMenu: true },
+  crown: { title: 'La Corona', Panel: CrownPanel, inMenu: true },
   guide: { title: 'Guía', Panel: GuidePanel, inMenu: true },
   settings: { title: 'Ajustes', Panel: SettingsPanel },
   deck: { title: 'Mazo', Panel: DeckPanel },
@@ -308,6 +312,8 @@ export function App() {
           )}
           {s.omen && <p className="pill min-h-8 bg-[#8a2352] text-base text-white">Enemigos +{Math.round((s.omen.hp - 1) * 100)}% de vida: {s.omen.left} {s.omen.left > 1 ? 'oleadas' : 'oleada'}</p>}
           {s.scales && !s.raid && <p className={`pill min-h-8 text-base ${sim.scaled(s, s.wave) ? 'bg-[#8a2352] text-white' : ''}`}>{sim.scaled(s, s.wave) ? `Armadura contra ${AGAINST[s.scales.element]}: −${Math.round((1 - LEARN.dmg) * 100)}%` : `Desde la ${s.scales.at}: armadura contra ${AGAINST[s.scales.element]}`}</p>}
+          {s.edict && <p className={`pill min-h-8 py-1 text-center text-base leading-tight ${ruling(s) ? 'bg-[#8a2352] text-white' : ''}`}>{ruling(s) ? edictOf(s.edict.id).text : `Jefe de la ${s.edict.at}: ${edictOf(s.edict.id).text.toLowerCase()}`}</p>}
+          {s.debt && s.wave >= s.debt.at - 1 && <p className={`pill min-h-8 text-base ${s.gold < payment(s, sim.getMods(game)) ? 'bg-[#8a2352] text-white' : ''}`}>La Corona cobra {fmt(payment(s, sim.getMods(game)))} {s.wave === s.debt.at ? 'tras esta oleada' : 'en la próxima oleada'}</p>}
           {isNight(s) && <p className="pill min-h-8 text-base">Noche: rango −{Math.round((1 - NIGHT.range) * 100)}%, oro +{Math.round((NIGHT.gold - 1) * 100)}%</p>}
           {buffs.length > 0 && (
             <p className="flex gap-2">

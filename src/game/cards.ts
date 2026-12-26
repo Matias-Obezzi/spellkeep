@@ -1,4 +1,5 @@
 import { ROW_OF, SLOTS, TOWERS, fieldOf, type Attack, type Element, type TowerId } from './content.ts'
+import { ruling } from './edict.ts'
 import type { Mods } from './sim.ts'
 import type { Save, Tower } from './state.ts'
 
@@ -12,19 +13,25 @@ export const rowOf = (slot: number) => ROW_OF[slot]
 /** Plots in a row of the current map. */
 export const rowSize = (s: Save, row: number) => fieldOf(s).rows[row]
 
+/** `up` is what each manual studied in this run adds to it. */
+export const FORMATIONS = {
+  pair: { name: 'Pareja', power: 1.15, up: 0.2, hint: '2 torres iguales' },
+  twoPair: { name: 'Doble pareja', power: 1.35, up: 0.25, hint: '2 y 2 iguales' },
+  three: { name: 'Trío', power: 1.4, up: 0.25, hint: '3 iguales' },
+  mosaic: { name: 'Mosaico', power: 1.6, up: 0.3, hint: '4 o más, todas distintas' },
+  four: { name: 'Póker', power: 1.8, up: 0.35, hint: '4 iguales' },
+  full: { name: 'Full', power: 2, up: 0.35, hint: '3 y 2 iguales' },
+  five: { name: 'Falange', power: 2.3, up: 0.4, hint: '5 o más iguales' },
+  prism: { name: 'Prisma', power: 2.6, up: 0.4, hint: '4 elementos distintos' },
+}
+export type HandId = keyof typeof FORMATIONS
+// The links of a relay go by the place in this list: new ones at the end.
+export const HAND_IDS = Object.keys(FORMATIONS) as HandId[]
+export const MAX_HAND = 35
 export interface Formation {
+  id: HandId | null
   name: string
   power: number
-}
-export const FORMATIONS = {
-  pair: { name: 'Pareja', power: 1.15, hint: '2 torres iguales' },
-  twoPair: { name: 'Doble pareja', power: 1.35, hint: '2 y 2 iguales' },
-  three: { name: 'Trío', power: 1.4, hint: '3 iguales' },
-  mosaic: { name: 'Mosaico', power: 1.6, hint: '4 o más, todas distintas' },
-  four: { name: 'Póker', power: 1.8, hint: '4 iguales' },
-  full: { name: 'Full', power: 2, hint: '3 y 2 iguales' },
-  five: { name: 'Falange', power: 2.3, hint: '5 o más iguales' },
-  prism: { name: 'Prisma', power: 2.6, hint: '4 elementos distintos' },
 }
 export const FULL_ROW = 0.25
 
@@ -33,19 +40,19 @@ export function formation(types: TowerId[], size: number): Formation {
   const counts = Object.values(Object.groupBy(types, (t) => t)).map((g) => g!.length).sort((a, b) => b - a)
   const [first = 0, second = 0] = counts
   const elements = new Set(types.map((t) => TOWERS[t].attack.element)).size
-  const F = FORMATIONS
-  const best =
-    elements >= 4 ? F.prism
-    : first >= 5 ? F.five
-    : first >= 3 && second >= 2 ? F.full
-    : first === 4 ? F.four
-    : first === 1 && types.length >= 4 ? F.mosaic
-    : first === 3 ? F.three
-    : second === 2 ? F.twoPair
-    : first === 2 ? F.pair
-    : { name: '', power: 1 }
+  const id: HandId | null =
+    elements >= 4 ? 'prism'
+    : first >= 5 ? 'five'
+    : first >= 3 && second >= 2 ? 'full'
+    : first === 4 ? 'four'
+    : first === 1 && types.length >= 4 ? 'mosaic'
+    : first === 3 ? 'three'
+    : second === 2 ? 'twoPair'
+    : first === 2 ? 'pair'
+    : null
+  const best = id ? FORMATIONS[id] : { name: '', power: 1 }
   const whole = isWhole(types, size)
-  return { name: best.name || (whole ? 'Fila llena' : ''), power: best.power + (whole ? FULL_ROW : 0) }
+  return { id, name: best.name || (whole ? 'Fila llena' : ''), power: best.power + (whole ? FULL_ROW : 0) }
 }
 const isWhole = (types: TowerId[], size: number) => types.length === size && types.length >= 3
 export const rowTypes = (s: Save, row: number) => s.towers.filter((t) => rowOf(t.slot) === row).map((t) => t.type)
@@ -53,8 +60,32 @@ export const formations = (s: Save) => fieldOf(s).rows.map((size, row) => format
 
 
 // --- Cards ---
+/** A gem goes on a card and stays in its place of the deck: whatever takes that place keeps it. */
+export const GEMS = {
+  ruby: { name: 'Rubí', desc: 'La carta juega dos veces', color: '#ff4d6d', weight: 1 },
+  onyx: { name: 'Ónix', desc: 'La carta no ocupa espacio', color: '#4a4660', weight: 2 },
+  diamond: { name: 'Diamante', desc: 'Fuerza +0.6 cuando le toca jugar', color: '#d7f3ff', weight: 3 },
+  amber: { name: 'Ámbar', desc: '+25% de oro', color: '#ffb52e', weight: 3 },
+  sapphire: { name: 'Zafiro', desc: 'Los hechizos recargan 15% más rápido', color: '#3f7dff', weight: 3 },
+  emerald: { name: 'Esmeralda', desc: '+6 de muralla', color: '#35c97a', weight: 3 },
+}
+export type GemId = keyof typeof GEMS
+// Same here: relay links go by the place in the list.
+export const GEM_IDS = Object.keys(GEMS) as GemId[]
+export function drawGem(rng: () => number): GemId {
+  let roll = rng() * GEM_IDS.reduce((n, id) => n + GEMS[id].weight, 0)
+  return GEM_IDS.find((id) => (roll -= GEMS[id].weight) < 0) ?? 'amber'
+}
+/** A gem belongs to its place in the deck. */
+export function passGem({ cards: { gems } }: Pick<Save, 'cards'>, from: CardId, to: CardId) {
+  const gem = gems[from]
+  delete gems[from]
+  if (gem) gems[to] = gem
+}
+export const gemsOn = (s: Pick<Save, 'cards'>, gem: GemId) => s.cards.deck.filter((id) => s.cards.gems[id] === gem).length
+
 const DECK_SIZE = 5
-export const deckSize = (s: Pick<Save, 'astral'>) => DECK_SIZE + (s.astral.deck ?? 0)
+export const deckSize = (s: Pick<Save, 'astral' | 'cards'>) => DECK_SIZE + (s.astral.deck ?? 0) + gemsOn(s, 'onyx')
 export const CARD_EVERY = 5
 export type Rarity = 'common' | 'rare' | 'legend' | 'curse' | 'evolved'
 export const RARITY: Record<Rarity, { name: string; weight: number }> = {
@@ -146,7 +177,7 @@ const DEFS = {
 
   pact: { name: 'Pacto de sangre', desc: 'Fuerza ×3. Cada oleada cuesta 2 de muralla', rarity: 'curse', face: 'drop', needs: boss(20), mods: rule('blood'), play: (h) => void (h.power *= 3) },
   greed: { name: 'Codicia', desc: 'Oro ×2.5. Fuerza ×0.7', rarity: 'curse', face: 'eye', needs: boss(20), mods: (m) => void (m.gold *= 2.5), play: (h) => void (h.power *= 0.7) },
-  hollow: { name: 'Orden rota', desc: 'Fuerza ×4. Las formaciones no puntúan', rarity: 'curse', face: 'mines', needs: boss(25), mods: (m) => void (m.rows = m.rows.map(() => ({ name: '', power: 1 }))), play: (h) => void (h.power *= 4) },
+  hollow: { name: 'Orden rota', desc: 'Fuerza ×4. Las formaciones no puntúan', rarity: 'curse', face: 'mines', needs: boss(25), mods: (m) => void (m.rows = m.rows.map(() => ({ id: null, name: '', power: 1 }))), play: (h) => void (h.power *= 4) },
   clock: { name: 'Reloj roto', desc: 'Cadencia ×2. Los enemigos caminan 25% más rápido', rarity: 'curse', face: 'clock', needs: boss(30), mods: rule('rush'), play: (h) => void (h.a.rate *= 2) },
 
   gale2: { name: 'Vendaval de astillas', desc: 'Arqueros, ballestas y sus fusiones: fuerza ×2.5 y un blanco más', rarity: 'evolved', face: 'archer', from: { card: 'string', tower: 'ballista', level: 30 }, play: only(['archer', 'ballista', 'watch', 'flame', 'glacier'], (h) => void ((h.power *= 2.5), h.a.targets++)) },
@@ -177,11 +208,27 @@ export function activeCards(deck: CardId[]): CardId[] {
   for (const id of deck) out.push((id === 'mirror' ? out.at(-1) : id === 'encore' ? out[0] : id) ?? id)
   return out
 }
+/** Times the card in that place plays. */
+const turnsOf = (s: Save, i: number) => (!i && ruling(s) === 'first' ? 0 : s.cards.gems[s.cards.deck[i]] === 'ruby' ? 2 : 1)
+/** The active deck with every card as many times as it plays. */
+export const playedCards = (s: Save) => activeCards(s.cards.deck).flatMap((id, i) => Array.from({ length: turnsOf(s, i) }, () => id))
 /** Plays the deck on a tower: changes its attack and returns its final power. */
 export function playHand(a: Attack, t: Tower, m: Mods): number {
   const hand: Hand = { a, t, m, power: m.rows[rowOf(t.slot)].power }
-  for (const id of m.cards) CARDS[id].play?.(hand)
+  const { cards } = m.save
+  for (const [i, id] of m.cards.entries()) {
+    const turns = turnsOf(m.save, i)
+    if (turns && cards.gems[cards.deck[i]] === 'diamond') hand.power += 0.6
+    for (let n = turns; n > 0; n--) CARDS[id].play?.(hand)
+  }
   return hand.power
+}
+
+const MANUALS = 2
+/** The formations to study instead of taking a card. */
+export function drawManuals(rng: () => number): HandId[] {
+  const pool = [...HAND_IDS]
+  return Array.from({ length: MANUALS }, () => pool.splice(Math.floor(rng() * pool.length), 1)[0])
 }
 
 /** Three different cards the player doesn't hold, or four, rarer ones less often. `only` limits them to some rarities. */

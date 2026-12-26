@@ -1,4 +1,4 @@
-import { CARDS, CARD_IDS, cardUnlocked, drawOffer, type Rarity } from './cards.ts'
+import { CARDS, CARD_IDS, cardUnlocked, drawOffer, passGem, type Rarity } from './cards.ts'
 import { waveGold } from './content.ts'
 import type { Game, Mods } from './sim.ts'
 import type { Save } from './state.ts'
@@ -145,6 +145,7 @@ export const EVENTS = {
           const { deck } = g.save.cards
           const [id] = drawOffer(g.save, rng, ['rare', ...best])
           if (!id) return 'No tenía ninguna que te faltara.'
+          passGem(g.save, deck.at(-1)!, id)
           deck[deck.length - 1] = id
           return `Ahora tienes ${CARDS[id].name}.`
         },
@@ -152,7 +153,10 @@ export const EVENTS = {
       {
         label: 'Venderle tu última carta', desc: 'Paga lo de seis oleadas',
         go: (v) => {
-          const id = v.g.save.cards.deck.pop()!
+          const { deck, gems, loose } = v.g.save.cards
+          const id = deck.pop()!
+          if (gems[id]) loose.push(gems[id])
+          delete gems[id]
           v.earn(worth(v, 6))
           return `Vendiste ${CARDS[id].name}.`
         },

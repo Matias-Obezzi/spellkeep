@@ -5,6 +5,8 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Primera hora guiada.** Gremio, Astral y el Menú se abren a medida que hacen falta, y el juego explica cada cosa una sola vez, cuando ya puedes usarla. El Menú muestra solo lo que ya puedes usar y avisa qué llega y en qué oleada.
 - **Formaciones.** Cada fila de torres puntúa como una mano: pareja, trío, full, prisma. El multiplicador se aplica a toda la fila.
 - **Mazo.** Cada 5 oleadas eliges una de tres cartas que cambian las reglas. Hay 50, caben 5 (hasta 15 con mejoras) y juegan de izquierda a derecha, así que el orden cambia el resultado. Las malditas son las más fuertes y siempre cobran algo. El mazo se pierde al ascender. Algunas cartas se desbloquean con jefes, ascensiones y finales.
+- **Engastes.** Cada jefe suelta una gema que se pone en una carta del mazo: la hace jugar dos veces, no ocupar espacio, dar oro o sumar muralla. Si cambias la carta, la gema se queda en su lugar. Duran hasta ascender.
+- **Manuales de formación.** Al elegir carta puedes estudiar una formación en su lugar: sube de nivel y rinde más en todas las filas que la tengan, hasta ascender.
 - **Evoluciones.** Once cartas se transforman en algo mucho más fuerte cuando la torre justa llega a cierto nivel. Las recetas se descubren jugando, también en retos y expediciones, y quedan anotadas en Menú, Guía.
 - **Hechizos.** Meteorito, Invierno y Furia se lanzan a mano, tienen recarga y se desbloquean en las oleadas 8, 16 y 24. Mientras apuntas, el tiempo corre más lento.
 - **Héroe.** Mara, Bram, Tomás o Lyra pelean en el campo, donde los mandes. Cada uno ayuda a su manera: apura torres, repara la muralla, junta más oro o frena enemigos. Se elige en Menú, Héroe.
@@ -13,8 +15,8 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Reto del día.** Una partida aparte, con el mapa, la regla y las cartas iguales para todos, que cambia cada día. Tu carrera no influye. Termina cuando cae la muralla, paga fragmentos según tu mejor intento y se puede compartir.
 - **Expediciones.** Desde la oleada 15: partidas de 10 a 15 minutos en las que eliges el camino en un mapa de combates, élites, tiendas y encuentros hasta un jefe. Empiezas con dos cartas y armas un mazo distinto cada vez. Ganar abre la dificultad siguiente, que paga más fragmentos.
 - **Retos por enlace.** Al terminar una expedición o un reto del día puedes mandar un enlace con el mismo mapa, las mismas cartas y tu marca para superar. No hace falta cuenta. La marca viaja en el enlace, así que estos retos no dan premios.
-- **La posta.** Una partida entre varios, por enlace. Cada uno aguanta 10 oleadas y manda la partida como quedó: torres, mazo, oro, gremio y muralla. El siguiente sigue desde ahí. Termina cuando cae la muralla, y la postal muestra cuánto aportó cada uno. No necesita cuentas ni da premios. Está en Crónica.
-- **Invasiones.** Mandas un enlace con tu defensa y tu amigo dirige a la horda: en tres rondas elige a quién envía, en qué orden y por qué entrada, y usa tres poderes. La fuerza de la horda se mide contra esa defensa, así que cualquiera puede ganar o perder. También puedes invadir la tuya. Está en Crónica.
+- **La posta.** Una partida entre varios, por enlace. Cada uno aguanta 10 oleadas y manda la partida como quedó: torres, mazo, oro, gremio y muralla. El siguiente sigue desde ahí. Termina cuando cae la muralla, y la postal muestra cuánto aportó cada uno. No necesita cuentas ni da premios. Está en Menú, Batallas.
+- **Invasiones.** Mandas un enlace con tu defensa y tu amigo dirige a la horda: en tres rondas elige a quién envía, en qué orden y por qué entrada, y usa tres poderes. La fuerza de la horda se mide contra esa defensa, así que cualquiera puede ganar o perder. También puedes invadir la tuya. Está en Menú, Batallas.
 - **Romper el Sello.** Un segundo reinicio, disponible después de ver un final: entrega los fragmentos y el árbol astral a cambio de esquirlas. Compran reglas nuevas que nunca se pierden, como dos héroes a la vez, hechizos que se repiten o elegir entre cuatro cartas.
 - **Bestiario.** Una página por enemigo y por jefe, con su historia y su debilidad: ese elemento le hace 25% más. Cada parte completada da 5% de daño permanente contra él.
 - **Asedio de la semana.** Desde la oleada 20: tres intentos por semana contra un titán que vuelve más fuerte en cada fase. Eliges si las torres apuntan al escudo, al cuerno, a las grebas o al cuerpo. Paga fragmentos según tu mejor intento.
@@ -22,9 +24,9 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Fusiones.** Dos torres de nivel 5 o más se funden en una de las 8 que no se pueden comprar, y liberan un solar. Las recetas están en Menú, Guía.
 - **Mapas propios.** Trazas el camino con el dedo, eliges dónde se construye y mandas el mapa por enlace. Se juega aparte de tu carrera, con las mismas cartas para todos, y cada mapa guarda tu récord. No da premios. Está en Menú, Batallas.
 - **El pueblo.** Cada oleada que no toca la muralla salva gente. Desde la oleada 12 decides en qué trabaja: casas, taberna, herrería, cuartel o templo. Mientras no juegas junta oro, enseña a tus torres y reza por fragmentos, hasta 8 horas. No se pierde al ascender. Está en Menú, Pueblo.
-- **Taller.** Desde la primera ascensión armas tu propia torre con tres piezas: una base (cómo dispara), una munición (el elemento) y un núcleo (qué la hace especial). Hay 252 combinaciones, le pones nombre y es tuya para siempre. Las piezas se compran con fragmentos. Está en Astral.
+- **Taller.** Desde la primera ascensión armas tu propia torre con tres piezas: una base (cómo dispara), una munición (el elemento) y un núcleo (qué la hace especial). Hay 252 combinaciones, le pones nombre y es tuya para siempre. Las piezas se compran con fragmentos. Está en Menú, Taller.
 - **Ascensión.** Reinicia la partida a cambio de fragmentos, que se gastan en 23 mejoras permanentes: agrandar la parcela hasta 44 solares, empezar varias oleadas más adelante, sumar espacios al mazo, reforzar los hechizos, potenciar las formaciones y más.
-- **Némesis.** El jefe que derriba tu muralla se queda con tu recuerdo: gana un apodo, una cicatriz y un poder de otro jefe, y vuelve más fuerte en la próxima partida. Si lo derrotas deja un trofeo con una mejora permanente. Hay veinte distintos y se ven en Crónica, en Bestias.
+- **Némesis.** El jefe que derriba tu muralla se queda con tu recuerdo: gana un apodo, una cicatriz y un poder de otro jefe, y vuelve más fuerte en la próxima partida. Si lo derrotas deja un trofeo con una mejora permanente. Hay veinte distintos y se ven en Menú, Bestiario.
 - **Repetición de la caída.** Cuando cae la muralla puedes ver los últimos 10 segundos en cámara lenta, con quienes entraron marcados en rojo, y una frase que dice por qué pasó y qué probar. En tu carrera aparece como un botón durante medio minuto; en las demás partidas, en la pantalla del final.
 - **Postal.** Al terminar una partida, un reto, un asedio o una expedición se arma una imagen con tu defensa, tu mazo y tu marca, lista para enviar por WhatsApp. En una computadora sin menú para compartir, se descarga.
 - **Maestros.** Al ascender eliges quién te acompaña toda la partida. El Artillero, el Druida o el Nigromante llegan con dos torres gratis, una ventaja siempre activa y un hechizo propio: una lluvia de obuses, zarzas que frenan el camino o levantar a los enemigos caídos para que peleen por ti.
@@ -36,7 +38,9 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Planos.** Con las mejoras Arquitecto espectral y Planos, el juego vuelve a comprar solo una defensa guardada, con sus especializaciones y fusiones. Hay hasta tres planos, y cada uno guarda una defensa por mapa. Si vendes una torre del plano, la construcción automática se pausa. Cuando la horda aprende a resistir un elemento, las torres del plano que lo usan cambian a otro y vuelven a ser las de antes cuando pasa la armadura; se puede apagar en Menú, Automático.
 - **Apariencias.** Cada reinicio desbloquea una de ocho. Las torres y el mapa se eligen por separado en Menú, Aspecto.
 - **Jefes con poderes.** Cada uno de los cinco se detiene, avisa y usa el suyo: embiste, llama crías, se protege, apaga una fila de torres o salta. Si Meteorito o Invierno lo alcanza a tiempo, lo interrumpe.
-- **La horda aprende.** Desde la oleada 20, después de cada jefe mira qué elemento hizo más daño. Si uno pasa del 55%, tres oleadas más tarde llega con armadura contra él: ese elemento pega 40% menos durante cinco oleadas, y esos enemigos pagan 30% más de oro. Crónica muestra lo que está aprendiendo.
+- **Jefes con regla.** Desde la oleada 30, cada jefe trae una regla que se anuncia cinco oleadas antes: las parejas no puntúan, la primera carta no juega, los hechizos no responden. Vencerlo deja un engaste más.
+- **La Corona.** Desde la oleada 15 presta oro o una carta legendaria y cobra cuatro cuotas cada vez más caras. Si no llegas a pagar una, se lleva tu mejor carta. Está en Menú, Corona.
+- **La horda aprende.** Desde la oleada 20, después de cada jefe mira qué elemento hizo más daño. Si uno pasa del 55%, tres oleadas más tarde llega con armadura contra él: ese elemento pega 40% menos durante cinco oleadas, y esos enemigos pagan 30% más de oro. Menú, Progreso muestra lo que está aprendiendo.
 - **Enemigos con mañas.** Curan, se dividen, esquivan, bloquean o saltan hacia adelante. El juego avisa la primera vez que aparece cada uno.
 
 **Jugar:** https://matias-obezzi.github.io/spellkeep/
@@ -52,7 +56,7 @@ npm install
 npm run dev       # servidor local
 npm test          # motor, narrativa y guardado
 npm run build     # typecheck + build estático en dist/
-npm run balance   # un bot juega varias ascensiones e imprime el ritmo (acepta cantidad y mapa: npm run balance 2 gates; el reto del día: npm run balance daily 2026-12-25; el asedio: npm run balance siege 2026-W52; romper el Sello: npm run balance seal; una expedición y su dificultad: npm run balance trip 3; una posta entera: npm run balance relay; un mapa propio: npm run balance sketch y el código que va en su enlace; con SEED=n cambia la suerte)
+npm run balance   # un bot juega varias ascensiones e imprime el ritmo (acepta cantidad y mapa: npm run balance 2 gates; el reto del día: npm run balance daily 2026-12-25; el asedio: npm run balance siege 2026-W52; romper el Sello: npm run balance seal; una expedición y su dificultad: npm run balance trip 3; una posta entera: npm run balance relay; un mapa propio: npm run balance sketch y el código que va en su enlace; con SEED=n cambia la suerte y con PLAIN=1 juega sin engastes ni manuales)
 ```
 
 Usa Vite, React, TypeScript y Tailwind CSS. El motor (`src/game/sim.ts`) no depende del DOM ni de React: por eso los tests y el bot de balance corren en Node.
@@ -60,7 +64,9 @@ Usa Vite, React, TypeScript y Tailwind CSS. El motor (`src/game/sim.ts`) no depe
 | Quiero cambiar | Archivo |
 | --- | --- |
 | Torres, enemigos, hechizos, desafíos, costos, árboles, reliquias, mapas | `src/game/content.ts` |
-| Cartas y formaciones | `src/game/cards.ts` |
+| Cartas, engastes y formaciones | `src/game/cards.ts` |
+| Reglas de los jefes | `src/game/edict.ts` |
+| Préstamos y cuotas de la Corona | `src/game/crown.ts` |
 | El pueblo y lo que hace sin ti | `src/game/town.ts` |
 | Piezas del Taller | `src/game/forge.ts` |
 | Reto del día | `src/game/daily.ts` |
