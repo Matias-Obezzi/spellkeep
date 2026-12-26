@@ -496,8 +496,11 @@ export const punch = (a: Attack) =>
 /** Gold that a tower of that level is worth, free levels included, and the level that gold buys in another kind. */
 const worthOf = (type: TowerId, level: number) => TOWERS[type].cost * (1 + (0.3 * (1.12 ** (level - 1) - 1)) / 0.12)
 const levelFor = (type: TowerId, worth: number) => 1 + Math.floor(Math.log(1 + ((worth / TOWERS[type].cost - 1) * 0.12) / 0.3) / Math.log(1.12) + 1e-6)
-/** Towers there for their row or for the gold keep their shape: damage is not what they are for. */
+/** Towers there for their row or for the gold keep their shape: damage is not what they are for. The ones that melt armor stay too. */
 const helps = (type: TowerId) => TOWERS[type].attack.rally > 0 || TOWERS[type].attack.bounty > 0
+const hitsMany = (a: Attack) => a.kind === 'aura' || a.splash > 0 || a.jumps > 0
+/** What the horde wears on average from wave 20 on. */
+const COMMON_ARMOR = 0.35
 /** Towers of the plan that use the element the horde resists become, for as long as it wears that armor, the kind
  *  that does the most with the same gold. Afterwards they go back, with whatever was spent on them meanwhile. */
 function adapt(g: Game) {
@@ -514,7 +517,14 @@ function adapt(g: Game) {
     return
   }
   const plan = activePlan(s)
-  const weak = s.towers.filter((t) => !t.was && !g.weighed.has(t.slot) && !helps(t.type) && baseAttack(t, s).element === foe && plan.some((p) => p.slot === t.slot && p.type === t.type))
+  const weak = s.towers.filter((t) => !t.was && !g.weighed.has(t.slot) && !helps(t.type) && !TOWERS[t.type].attack.corrode && baseAttack(t, s).element === foe && plan.some((p) => p.slot === t.slot && p.type === t.type))
+  if (!weak.length) return
+  const walk = fieldOf(s).roads.flatMap((_, r) => Array.from({ length: Math.floor(fieldOf(s).len / 20) }, (_, i) => pointAt(fieldOf(s), i * 20, r)))
+  /** What it does from its plot: how much of the road it covers and what common armor stops count, not only its numbers. */
+  const effect = ({ slot }: Tower, a: Attack) => {
+    const [x, y] = SLOTS[slot]
+    return punch({ ...a, range: 150 }) * walk.filter((p) => Math.hypot(p[0] - x, p[1] - y) <= a.range).length * (a.element === 'arcane' ? 1 : 1 - COMMON_ARMOR * (1 - a.pierce))
+  }
   // A few at a time: comparing every shape of every tower at once would freeze a phone.
   for (const t of weak.slice(0, 3)) {
     g.weighed.add(t.slot)
@@ -525,10 +535,11 @@ function adapt(g: Game) {
       const m = getMods(g)
       return mates.reduce((n, x) => {
         const a = towerStats(x, m)
-        return n + punch(a) * (a.element !== foe ? 1 : x === t ? loss : LEARN.dmg)
+        return n + effect(x, a) * (a.element !== foe ? 1 : x === t ? loss : LEARN.dmg)
       }, 0)
     }
     const whole = strength(1)
+    const many = hitsMany(baseAttack(t, s))
     let best = { type, branch, level, v: strength() * 1.1 }
     const worth = worthOf(type, level)
     for (const to of TOWER_IDS) {
@@ -537,7 +548,8 @@ function adapt(g: Game) {
       const branches = at >= BRANCH_LEVEL && TOWERS[to].branches.length ? ([0, 1] as const) : ([null] as const)
       for (const b of branches) {
         Object.assign(t, { type: to, branch: b, level: at })
-        const v = baseAttack(t, s).element === foe ? 0 : strength()
+        // Whoever hits the crowd is not traded for one that hits them one by one.
+        const v = baseAttack(t, s).element === foe || (many && !hitsMany(baseAttack(t, s))) ? 0 : strength()
         if (v > best.v) best = { type: to, branch: b, level: at, v }
       }
     }
