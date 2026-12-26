@@ -1,6 +1,7 @@
 // Procedural drawings shared by the battlefield and the UI icons. The only state is the skin in use.
 import type { Trophy } from './nemesis.ts'
 import { AMMOS, current, designCode, type Design } from './forge.ts'
+import type { TownId } from './town.ts'
 import { ENEMIES, FLOOD, bossIndex, pointAt, FIELDS, H, SLOTS, W, type Element, type EnemyId, type Field, type HeroId, type Point, type TowerId } from './content.ts'
 import type { Enemy, Hero } from './sim.ts'
 import { SKINS, type Land, type SkinId } from './skins.ts'
@@ -1391,4 +1392,131 @@ export function skinPreview(skin: SkinId): string {
     icons.set(key, url)
   }
   return url
+}
+
+// --- The town behind the wall ---
+export const TOWN_VIEW = [380, 230] as const
+const HOME_SPOTS: Point[] = [[34, 212], [84, 216], [134, 211], [346, 214], [126, 158], [254, 158], [58, 184], [318, 190], [16, 172], [366, 178]]
+/** Everything the player built with the people saved, and some of them going about. */
+export function drawTown(c: Ctx, { town, people, dark }: { town: Partial<Record<TownId, number>>; people: number; dark: boolean }, t: number) {
+  const [w, h] = TOWN_VIEW
+  const sky = c.createLinearGradient(0, 0, 0, 100)
+  sky.addColorStop(0, dark ? '#2b2558' : '#58b4f0')
+  sky.addColorStop(1, dark ? '#c0628a' : '#ffe2b0')
+  c.fillStyle = sky
+  c.fillRect(0, 0, w, h)
+  disc(c, dark ? '#5a3f78' : '#8fcf8a', 70, 92, 120, 34)
+  disc(c, dark ? '#4a3468' : '#79c07c', 300, 94, 130, 38)
+  // The wall and the castle, from the inside.
+  const [stone, shade, light] = dark ? ['#8d84b8', '#6a6296', '#b3abdc'] : ['#c3cbe4', '#929dc0', '#eef2ff']
+  for (const [x, top] of [[160, 34], [220, 34], [190, 14]]) {
+    box(c, stone, x - 14, top, 28, 80)
+    box(c, shade, x - 14, top, 11, 80)
+    poly(c, '#f0453a', x - 17, top, x, top - 26, x + 17, top)
+  }
+  box(c, stone, 0, 74, w, 38)
+  box(c, shade, 0, 100, w, 12)
+  for (let x = 2; x < w; x += 18) box(c, light, x, 67, 11, 9)
+  box(c, '#7a4424', 178, 84, 24, 28, 11)
+  const ground = c.createLinearGradient(0, 110, 0, h)
+  ground.addColorStop(0, dark ? '#4f5a4a' : '#7ec46a')
+  ground.addColorStop(1, dark ? '#37453b' : '#4c9c52')
+  c.fillStyle = ground
+  c.fillRect(0, 110, w, h)
+  c.strokeStyle = dark ? '#8a7360' : '#e0c088'
+  c.lineWidth = 17
+  c.beginPath()
+  c.moveTo(190, 112)
+  c.quadraticCurveTo(188, 170, 200, h + 10)
+  c.moveTo(-10, 194)
+  c.quadraticCurveTo(190, 168, w + 10, 200)
+  c.stroke()
+
+  const things: { y: number; draw: () => void }[] = []
+  const put = (id: TownId, x: number, y: number, draw: () => void) => {
+    const level = town[id] ?? 0
+    things.push({ y, draw: () => {
+      c.save()
+      c.translate(x, y)
+      if (level) {
+        c.scale(0.86 + level * 0.035, 0.86 + level * 0.035)
+        disc(c, '#0003', 0, 1, 32, 7)
+        draw()
+      } else {
+        // An empty plot, waiting.
+        c.strokeStyle = '#ffffff90'
+        c.lineWidth = 2
+        c.setLineDash([6, 5])
+        c.beginPath()
+        c.ellipse(0, -3, 27, 9, 0, 0, TAU)
+        c.stroke()
+        c.setLineDash([])
+        box(c, '#7a4424', -1.5, -20, 3, 17)
+        box(c, '#c67f42', -10, -24, 20, 10, 2)
+      }
+      c.restore()
+    } })
+  }
+  const lit = (x: number, y: number) => {
+    box(c, '#ffd76a', x, y, 6, 7, 1)
+    glow(c, '#ffd76a', x + 3, y + 3, 12, 0.5)
+  }
+  put('barracks', 62, 146, () => {
+    box(c, stone, -26, -32, 52, 32)
+    box(c, shade, -26, -32, 18, 32)
+    for (let i = 0; i < 4; i++) box(c, light, -27 + i * 14.5, -38, 9, 8)
+    box(c, '#4a2f1c', -7, -18, 14, 18, 7)
+    line(c, '#53301c', 2, 18, -36, 18, -62)
+    poly(c, '#2f8fe0', 18, -62, 38 + Math.sin(t * 3) * 2, -56, 18, -49)
+    disc(c, '#f0b340', -18, -18, 5)
+  })
+  put('temple', 190, 150, () => {
+    box(c, light, -30, -5, 60, 5)
+    for (let i = 0; i < 4; i++) box(c, i % 2 ? stone : light, -24 + i * 14, -30, 6, 25)
+    box(c, stone, -29, -36, 58, 7)
+    poly(c, '#ffe9a8', -31, -36, 0, -54, 31, -36)
+    glow(c, '#c98bff', 0, -42, 18 + Math.sin(t * 2) * 3, 0.9)
+    poly(c, '#d9a6ff', -4, -43, 0, -51, 4, -43, 0, -36)
+  })
+  put('smithy', 318, 148, () => {
+    box(c, '#8a7a6a', -26, -26, 52, 26)
+    poly(c, '#5b4a6a', -31, -25, -20, -42, 22, -42, 31, -25)
+    box(c, '#5d5048', 12, -56, 11, 24)
+    for (let i = 0; i < 3; i++) {
+      const up = (t * 0.35 + i / 3) % 1
+      c.globalAlpha = 0.5 * (1 - up)
+      disc(c, '#e8e4f0', 18 + Math.sin(up * 6 + i) * 4, -58 - up * 30, 4 + up * 6)
+      c.globalAlpha = 1
+    }
+    box(c, '#2b1a14', -20, -19, 20, 19, 3)
+    glow(c, '#ff7a2a', -10, -7, 15 + Math.sin(t * 9) * 2, 0.95)
+    poly(c, '#cfd6ea', 6, -9, 24, -9, 19, -5, 18, 0, 11, 0, 11, -5)
+  })
+  put('tavern', 254, 214, () => {
+    box(c, '#f3dcae', -30, -28, 60, 28)
+    for (const x of [-30, -11, 8, 27]) box(c, '#7a4424', x, -28, 3, 28)
+    poly(c, '#b5533a', -36, -27, -24, -48, 24, -48, 36, -27)
+    box(c, '#5e3a24', -5, -17, 11, 17, 5)
+    lit(-22, -19)
+    lit(15, -19)
+    line(c, '#53301c', 2, 30, -26, 42, -26)
+    box(c, '#f0b340', 35, -24, 12, 11, 2)
+    box(c, '#ffffff', 37, -23, 8, 3, 1)
+  })
+  for (const [x, y] of HOME_SPOTS.slice(0, town.homes ?? 0)) things.push({ y, draw: () => house(c, x, y, 0.95, false, true) })
+
+  const crowd = Math.min(26, Math.round(1.6 * Math.sqrt(people)))
+  for (let i = 0; i < crowd; i++) {
+    const y = 166 + ((i * 37) % 58)
+    const pace = 0.12 + (i % 5) * 0.03
+    const x = 190 + Math.sin(t * pace + i * 2.4) * (60 + ((i * 53) % 120))
+    const hop = Math.abs(Math.sin(t * 6 * (0.7 + pace) + i)) * 1.6
+    things.push({ y, draw: () => {
+      disc(c, '#0003', x, y, 5, 2)
+      poly(c, ['#e5533d', '#2f8fe0', '#f0b340', '#4fae6a', '#a35bd0'][i % 5], x - 4, y - hop, x - 2.5, y - 9 - hop, x + 2.5, y - 9 - hop, x + 4, y - hop)
+      disc(c, ['#f0c49a', '#c98d62', '#8d5a3a'][i % 3], x, y - 12 - hop, 3.4)
+      disc(c, ['#43261c', '#a85a2c', '#2b2430', '#d9b36a'][i % 4], x, y - 13.6 - hop, 3.3, 2)
+    } })
+  }
+  things.sort((a, b) => a.y - b.y).forEach((x) => x.draw())
 }

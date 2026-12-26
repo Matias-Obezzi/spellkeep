@@ -20,6 +20,7 @@ import { MAX_PLOTS, drawTo, isDone, parseSketch, sketchCode, sketchField, stepAt
 import { newDrawn } from '../src/game/daily.ts'
 import { explain, type Leak } from '../src/game/fall.ts'
 import { lengthOfReplay, record, takeReplay } from '../src/game/replay.ts'
+import { TOWN, people, townOf } from '../src/game/town.ts'
 import { FLOORS, STOPS, newTrip, stopOf, touches, tripMap, tripPrize, waysOn } from '../src/game/trip.ts'
 import * as sim from '../src/game/sim.ts'
 import { SKINS } from '../src/game/skins.ts'
@@ -941,6 +942,42 @@ test('the workshop makes a tower of three pieces, which is built, sent and invad
   }
   assert.ok(sim.sell(g, a) && design(s, { ...mine, base: 'lathe' }) && sim.build(g, a, 'custom'))
   wield(null)
+})
+
+test('people saved build a town that works while nobody plays', () => {
+  const g = game()
+  const s = g.save
+  s.gold = 1e9
+  for (const i of fieldOf(s).slots.slice(0, 12)) sim.build(g, i, 'archer')
+  for (const t of s.towers) t.level = 60
+  sim.callWave(g)
+  for (let t = 0; t < 600 && s.wave < 12; t += 0.05) sim.step(g, 0.05)
+  assert.ok(s.wave >= 12 && s.stats.clean === 11 && s.folk === 11 + 4, `${s.wave} ${s.stats.clean} ${s.folk}`)
+  assert.ok(!sim.buyTown(g, 'temple') && sim.buyTown(g, 'homes'))
+  assert.deepEqual([s.folk, people(s), townOf(s, 'homes')], [7, 15, 0.2], 'who works still lives there')
+  // The barracks raise the wall, and everything stays after ascending.
+  s.folk = 1e4
+  const wall = sim.maxLives(sim.getMods(g))
+  for (const { id } of TOWN) for (let i = 0; i < 12; i++) sim.buyTown(g, id)
+  assert.ok(TOWN.every(({ id, max }) => s.town[id] === max))
+  assert.equal(sim.maxLives(sim.getMods(g)), wall + 10)
+  s.runMaxWave = 60
+  const before = structuredClone(s.town)
+  assert.ok(sim.prestige(g))
+  assert.deepEqual(s.town, before)
+  // Eight hours at most: ten levels of temple make a bit more than a fragment an hour.
+  sim.build(g, fieldOf(s).slots[0], 'archer')
+  s.goldRate = 10
+  const [fragments, gold, xp] = [s.fragments, s.gold, s.mastery.archer ?? 0]
+  const r = sim.applyOffline(g, 1e6)
+  assert.deepEqual([r.town.fragments, s.fragments - fragments, r.town.tavern], [11, 11, r.gold * 2])
+  assert.equal(s.gold - gold, r.gold * 3)
+  assert.equal(s.mastery.archer! - xp, 300 * 8)
+  assert.ok(s.prayer > 0.4 && s.prayer < 0.5, 'what is left of a fragment waits for the next time')
+  assert.deepEqual([parseSave(JSON.parse(JSON.stringify(s))).town, parseSave({ version: s.version, maxWaveEver: 35 }).folk, parseSave({ ...newSave(), folk: 3.4 }).folk], [s.town, 35, 3.4])
+  // Side runs neither help the town nor get help from it.
+  const day = sim.createGame(newDaily('2026-12-25', s))
+  assert.ok(!sim.buyTown(day, 'homes') && !Object.keys(day.save.town).length)
 })
 
 test('when the wall falls the game knows why, and has the last seconds at hand', () => {

@@ -293,7 +293,8 @@ function creditAbsence() {
   if (s.daily) return
   const away = (Date.now() - s.lastSeen) / 1000
   s.lastSeen = Date.now()
-  if (away < OFFLINE_MIN || !s.goldRate || game.decision || game.ending) return
+  // Just after ascending no tower makes gold yet, but the temple and the smithy may have worked.
+  if (away < OFFLINE_MIN || !(s.goldRate || s.town.temple || s.town.smithy) || game.decision || game.ending) return
   ui.offline = { ...applyOffline(game, away), away }
   say(game, 'offline_return')
   persist()

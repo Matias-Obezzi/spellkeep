@@ -7,6 +7,7 @@ import { fmt, fmtTime } from '../game/format.ts'
 import { act, game, openCards, ui, useGame } from '../game/loop.ts'
 import { eventOf } from '../game/events.ts'
 import { OFFLINE_CAP, deals, decide, newGamePlus, takeDeal, type Shot } from '../game/sim.ts'
+import type { Shift } from '../game/town.ts'
 import { Dialogue } from './Dialogue.tsx'
 import { Cost, Icon } from './Icon.tsx'
 import { postcard, type PostcardText } from './postcard.ts'
@@ -222,17 +223,29 @@ export function VisitModal() {
   )
 }
 
+function TownWork({ tavern, fragments, taught }: Shift) {
+  const up = taught.filter((x) => x.up).map((x) => TOWERS[x.type].name)
+  if (!tavern && !fragments && !taught.length) return null
+  return (
+    <ul aria-label="Lo que hizo el pueblo" className="tile mt-4 grid gap-1.5 p-3 leading-snug">
+      {tavern > 0 && <li className="flex items-center gap-2"><Icon name="coin" className="size-5 shrink-0 text-gold" />La taberna sumó {fmt(tavern)} de ese oro.</li>}
+      {fragments > 0 && <li className="flex items-center gap-2"><Icon name="shard" className="size-5 shrink-0 text-gold" />El templo trajo {fragments} {fragments > 1 ? 'fragmentos' : 'fragmento'}.</li>}
+      {taught.length > 0 && <li className="flex items-center gap-2"><Icon name="build" className="size-5 shrink-0 text-gold" />{up.length ? `La herrería subió la maestría de ${up.length > 2 ? `${up.length} torres` : up.join(' y ')}.` : 'La herrería enseñó algo más a tus torres.'}</li>}
+    </ul>
+  )
+}
 export function OfflineModal() {
   const o = ui.offline!
   const close = act(() => (ui.offline = null))
   return (
     <Modal title="La guardia sostuvo el camino" onCancel={close}>
       <p className="my-4 flex items-center justify-center gap-2 font-display text-6xl leading-none text-gold">
-        <Icon name="coin" className="size-11" />+{fmt(o.gold)}
+        <Icon name="coin" className="size-11" />+{fmt(o.gold + o.town.tavern)}
       </p>
       <p className="text-center text-lg">
         Lo reunieron tus torres en {fmtTime(o.away)}, al {Math.round(o.eff * 100)}% del ritmo habitual.
       </p>
+      <TownWork {...o.town} />
       {o.away > OFFLINE_CAP && <p className="mt-2 text-center text-soft">Se cuentan hasta {fmtTime(OFFLINE_CAP)} por ausencia.</p>}
       <button autoFocus className="btn-gold mt-5 min-h-14 w-full text-xl" onClick={close}>Cobrar</button>
     </Modal>

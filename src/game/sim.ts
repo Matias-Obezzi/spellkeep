@@ -15,6 +15,7 @@ import { HORN_EVERY, PARTS, PART_GOLD, PART_HP, PART_IDS, PHASE_STEP, SHIELDED, 
 import { BEASTS, WEAK_DMG, beastOf, lookOf, lore, partsOf, type BeastId } from './bestiary.ts'
 import { ELITE, STARTS, STOPS, stopOf, tripHp, waysOn } from './trip.ts'
 import { debuts } from './guide.ts'
+import { TOWN, rescued, work, type Shift, type TownId } from './town.ts'
 import { explain, type Fall, type Leak } from './fall.ts'
 import { wield } from './forge.ts'
 import { RELAY_RAMP, LEG } from './relay.ts'
@@ -245,6 +246,7 @@ export function getMods(g: Pick<Game, 'save' | 'buffs'> & Partial<Pick<Game, 'fu
   for (const n of GUILD) if (n.mod) add(n.mod, n.per * (s.guild[n.id] ?? 0))
   for (const n of ASTRAL) if (n.mod) add(n.mod, n.per * (s.astral[n.id] ?? 0))
   for (const n of SEAL) if (n.mod) add(n.mod, n.per * (s.seal[n.id] ?? 0))
+  for (const n of TOWN) if (n.mod) add(n.mod, n.per * (s.town[n.id] ?? 0))
   for (const r of RELICS) add(r.mod, r.per * (s.relics[r.id] ?? 0))
   for (const t of shelf(s)) add(SCARS[t.scar].mod, SCARS[t.scar].per)
   for (const fx of chosenEffects(s)) {
@@ -579,6 +581,17 @@ export function buyGuild(g: Game, id: GuildId) {
   if (level >= n.max || (n.needs && (g.save.guild[n.needs[0]] ?? 0) < n.needs[1]) || !pay(g, nodeCost(n, level))) return false
   g.save.guild[id] = level + 1
   if (n.mod === 'lives') g.save.lives = Math.min(g.save.lives + n.per, maxLives(getMods(g)))
+  return true
+}
+export function buyTown(g: Game, id: TownId) {
+  const s = g.save
+  const n = TOWN.find((x) => x.id === id)!
+  const level = s.town[id] ?? 0
+  const cost = nodeCost(n, level)
+  if (s.daily || level >= n.max || s.folk < cost) return false
+  s.folk -= cost
+  s.town[id] = level + 1
+  if (n.mod === 'lives') s.lives = Math.min(s.lives + n.per, maxLives(getMods(g)))
   return true
 }
 export function buyAstral(g: Game, id: AstralId) {
@@ -997,6 +1010,7 @@ function waveCleared(g: Game) {
   // Waves called early are cleared together, so one clear can cross more than one mark.
   if (s.challenge !== 'bare' && !s.trip) s.cards.pending += Math.max(0, Math.floor(s.wave / CARD_EVERY) - Math.floor(s.runMaxWave / CARD_EVERY))
   if (s.cards.pending) say(g, 'first_card')
+  if (!g.hurt && !s.daily) s.folk += rescued(s, Math.max(1, s.wave - s.runMaxWave), Math.max(0, Math.floor(s.wave / 10) - Math.floor(s.runMaxWave / 10)))
   if (s.wave > s.runMaxWave) Object.assign(s, { runMaxWave: s.wave }), (s.run.bestAt = s.run.time)
   // The first one introduces herself.
   for (const id of HERO_IDS.slice(1)) if (s.maxWaveEver < HEROES[id].unlockWave && s.wave >= HEROES[id].unlockWave) toast(g, `${HEROES[id].name} puede bajar a pelear. Elige quién va en Gremio.`)
@@ -1180,8 +1194,9 @@ export function offlineGain(s: Save, seconds: number) {
 }
 export function applyOffline(g: Game, seconds: number) {
   const r = offlineGain(g.save, seconds)
-  earn(g, r.gold)
-  return r
+  const town: Shift = work(g.save, r.counted, r.gold)
+  earn(g, r.gold + town.tavern)
+  return { ...r, town }
 }
 
 // --- Combat ---

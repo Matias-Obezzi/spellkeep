@@ -24,6 +24,7 @@ import { Recipes } from './Cards.tsx'
 import { DuelCard } from './Duel.tsx'
 import { Workshop } from './Forge.tsx'
 import { forgeOpen } from '../game/forge.ts'
+import { Town } from './Town.tsx'
 import { MapsCard } from './Draw.tsx'
 import { RelayCard } from './Relay.tsx'
 import { RaidCard } from './Raid.tsx'
@@ -310,11 +311,11 @@ function TowerCard({ t, ask, close }: PanelProps & { t: Tower }) {
 }
 
 // --- Trees (guild and astral) ---
-function Tree<Id extends string>({ nodes, levels, budget, unit, buy }: {
+export function Tree<Id extends string>({ nodes, levels, budget, unit, buy }: {
   nodes: Node<Id>[]
   levels: Partial<Record<Id, number>>
   budget: number
-  unit: 'oro' | 'fragmentos' | 'esquirlas'
+  unit: 'oro' | 'fragmentos' | 'esquirlas' | 'personas'
   buy: (id: Id) => void
 }) {
   const branch = (parent?: Id) => {
@@ -389,6 +390,17 @@ function Gear() {
 }
 
 export function GuildPanel() {
+  const s = game.save
+  const [view, setView] = useState<'guild' | 'town'>('guild')
+  if (s.daily || !isOpen(s, 'town')) return <Guild />
+  return (
+    <>
+      <Tabs views={{ guild: 'Gremio', town: 'Pueblo' }} view={view} set={setView} />
+      {view === 'guild' ? <Guild /> : <Town />}
+    </>
+  )
+}
+function Guild() {
   const s = game.save
   const hero = sim.heroOf(s)
   const known = TOWER_IDS.filter((id) => s.mastery[id]).sort((a, b) => s.mastery[b]! - s.mastery[a]!)
@@ -933,7 +945,7 @@ function Seal({ ask }: Pick<PanelProps, 'ask'>) {
       <button
         className="btn min-h-14 w-full text-xl" disabled={!gain}
         onClick={() => ask({
-          title: '¿Romper el Sello?', body: `Pierdes la partida en curso, los fragmentos y el árbol astral${s.seal.memory ? ', salvo las automatizaciones' : ''}. Conservas reliquias, maestría, equipo, bestiario, planos, apariencias e historia. No se puede deshacer.`,
+          title: '¿Romper el Sello?', body: `Pierdes la partida en curso, los fragmentos y el árbol astral${s.seal.memory ? ', salvo las automatizaciones' : ''}. Conservas el pueblo, reliquias, maestría, equipo, bestiario, planos, apariencias e historia. No se puede deshacer.`,
           yes: 'Romper', onYes: () => sim.breakSeal(game),
         })}
       >
@@ -962,7 +974,7 @@ export function PrestigePanel({ ask }: PanelProps) {
       {view === 'tree' && (
         <>
           <p className="text-soft">
-            Vuelve al comienzo a cambio de Fragmentos Astrales. Pierdes oro, torres, cartas y Gremio. Conservas reliquias, decisiones, planos y árbol astral.
+            Vuelve al comienzo a cambio de Fragmentos Astrales. Pierdes oro, torres, cartas y Gremio. Conservas el pueblo, las reliquias, las decisiones, los planos y el árbol astral.
           </p>
           <p className="my-2 text-lg">
             {gain ? (

@@ -10,6 +10,7 @@ import { LESSON_IDS, type LessonId } from './guide.ts'
 import { MAX_LEVEL, isTripSeed, parseTrip, type Trip } from './trip.ts'
 import { duelCode, parseDuel } from './duel.ts'
 import { AMMO_IDS, BASE_IDS, CORE_IDS, FREE, PIECE_IDS, type Forge, type PieceId } from './forge.ts'
+import { TOWN, type TownId } from './town.ts'
 import { isMapSeed } from './daily.ts'
 import { MAX_SKETCHES, parseSketch } from './sketch.ts'
 import { parseRaid, type Raid } from './raid.ts'
@@ -87,6 +88,11 @@ export interface Save {
   baton: { in: string | null; out: string | null }
   /** Pieces bought for the workshop, and the tower made with them. */
   forge: Forge
+  /** People free to work, and the level of each building of the town. */
+  folk: number
+  town: Partial<Record<TownId, number>>
+  /** Part of a fragment the temple has already earned. */
+  prayer: number
   /** The drawn map this run is on. */
   sketch: string | null
   /** Maps the player drew or was sent, and the best wave on each. */
@@ -186,6 +192,9 @@ export const newSave = (): Save => ({
   foe: null,
   relay: null,
   baton: { in: null, out: null },
+  folk: 0,
+  town: {},
+  prayer: 0,
   sketch: null,
   sketches: [],
   nick: '',
@@ -344,6 +353,10 @@ export function parseSave(data: unknown): Save {
     relay: isRelaySeed(s.daily) ? (parseRelay(obj(s.relay).code)?.relay ?? null) : null,
     baton: { in: baton('in'), out: baton('out') },
     forge: { owned, design: plan && { ...plan, name: cleanName(String(drawn.name), 14).trim() || 'Mi torre' } },
+    // Careers from before the town bring the people of their best run.
+    folk: num(s.folk, int(s.maxWaveEver, 0, 0, 200)),
+    town: levels(s.town, TOWN),
+    prayer: num(s.prayer, 0, 0, 1),
     sketch,
     sketches: list(s.sketches).map(obj).filter((x) => parseSketch(x.code)).slice(0, MAX_SKETCHES).map((x) => ({ code: x.code as string, best: int(x.best, 0, 0, 4000) })),
     nick: typeof s.nick === 'string' ? cleanName(s.nick) : '',

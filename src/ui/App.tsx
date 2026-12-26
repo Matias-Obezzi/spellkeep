@@ -12,6 +12,7 @@ import { isReady } from '../game/goals.ts'
 import { OPENS, isOpen, learn, lessonOf, type Part } from '../game/guide.ts'
 import { isDue, nemesisName } from '../game/nemesis.ts'
 import { PARTS, PART_HP, PART_IDS, PHASE_STEP, isSiege, phaseOf, siegeRules, type PartId } from '../game/siege.ts'
+import { TOWN } from '../game/town.ts'
 import { SKIN_IDS } from '../game/skins.ts'
 import { DEBUG, type Tower } from '../game/state.ts'
 import { DaredModal } from './Duel.tsx'
@@ -392,7 +393,7 @@ export function App() {
             ) : (
               <>
             {dockItem({ id: 'build', icon: 'build', label: 'Construir' })}
-            {dockItem({ id: 'guild', icon: 'guild', label: 'Gremio', news: canBuy(GUILD, s.guild, s.gold) })}
+            {dockItem({ id: 'guild', icon: 'guild', label: 'Gremio', news: canBuy(GUILD, s.guild, s.gold) || (!s.daily && isOpen(s, 'town') && canBuy(TOWN, s.town, s.folk)) })}
             <WaveButton />
               </>
             )}
