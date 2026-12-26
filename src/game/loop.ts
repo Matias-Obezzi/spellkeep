@@ -10,6 +10,7 @@ import { cleanName, firstRelay, newRelay, parseRelay, relayCode } from './relay.
 import { MAX_SKETCHES, parseSketch, sketchId } from './sketch.ts'
 import { MAX_LEVEL, newTrip, tripPrize, tripSeed } from './trip.ts'
 import { GEAR_PHASE, TRIES, isSiege, newSiege, siegePrize, weekOf } from './siege.ts'
+import { record, takeReplay, type FallShown } from './replay.ts'
 import type { Renderer, View } from './render.ts'
 import { applyOffline, createGame, heroOf, openOffer, say, step, toast, type Game } from './sim.ts'
 import { SAVE_KEY, newSave, parseSave, type Save } from './state.ts'
@@ -20,6 +21,8 @@ const SAVE_MS = 7000
 const MAX_FRAME = 0.1
 const MAX_STEP = 1 / 30
 const OFFLINE_MIN = 60
+/** How long the career offers to look at the last fall. */
+const FALL_MS = 30_000
 
 export const noView = (): View => ({ selected: null, placing: null, hover: null, casting: null, who: 0, aim: null })
 export const ui = {
@@ -44,6 +47,11 @@ export const ui = {
   dared: null as null | 'duel' | 'raid' | 'relay' | 'map',
   /** The relay or the map that came by link, until it is taken. */
   handed: '',
+  /** The last time the wall fell. In the career it stays at hand for a while. */
+  fall: null as FallShown | null,
+  fallAt: 0,
+  /** Looking at it: the battle waits. */
+  reviewing: false,
   /** The map being drawn: a new one, or changes to this one. */
   drawing: null as null | { code: string | null },
   /** The road the next squad of a raid takes. */
@@ -111,7 +119,7 @@ export function replaceSave(save: Save) {
   stopVoice()
   Object.assign(game, createGame(save))
   ui.view = noView()
-  Object.assign(ui, { offline: null, result: null, picking: false, putOff: 0, visiting: false, snubbed: false, scouting: false })
+  Object.assign(ui, { fall: null, reviewing: false, offline: null, result: null, picking: false, putOff: 0, visiting: false, snubbed: false, scouting: false })
   setAudioPrefs(save.audioPrefs)
   persist()
   refresh()
@@ -344,13 +352,18 @@ export function startLoop(renderer: Renderer): () => void {
       const { pending } = game.save.cards
       ui.putOff = Math.min(ui.putOff, pending)
       if (pending > ui.putOff && !ui.picking && !game.save.auto.wave && !game.decision && !game.ending && !game.summary && !game.over && !ui.offline) openCards()
+      if (ui.fall && !aside && !ui.reviewing && now - ui.fallAt > FALL_MS) ui.fall = null
       if (!game.save.event) Object.assign(ui, { visiting: false, snubbed: false })
       else if (!ui.snubbed && !ui.picking && !game.save.auto.wave && !game.decision && !game.ending && !game.summary && !ui.offline) ui.visiting = true
-      if (!ui.paused && !ui.visiting && !ui.offline && !ui.picking && !game.summary) {
+      if (!ui.paused && !ui.visiting && !ui.offline && !ui.picking && !ui.reviewing && !game.summary) {
         // Aiming a spell slows time down: at x3 nobody would hit anything.
         const total = dt * (ui.view.casting ? 0.3 : game.save.speed)
         const n = Math.ceil(total / MAX_STEP)
         for (let i = 0; i < n; i++) step(game, total / n)
+        if (game.fall) {
+          Object.assign(ui, { fall: { ...game.fall, replay: takeReplay(game, game.save.towers) }, fallAt: now })
+          game.fall = null
+        } else if (!game.over && !game.save.raid) record(game)
       }
     }
     renderer.resize(dt, ui.view.selected, fieldOf(game.save))

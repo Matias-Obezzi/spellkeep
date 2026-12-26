@@ -5,6 +5,7 @@ import { act, enterTrip, game, leaveSide, restartSide, ui } from '../game/loop.t
 import { duelCode, duelOf } from '../game/duel.ts'
 import { goTo, shotOf } from '../game/sim.ts'
 import { FLOORS, LANES, MAX_LEVEL, STOPS, touches, tripMap, tripPrize, waysOn, type StopId } from '../game/trip.ts'
+import { WhyItFell } from './Fall.tsx'
 import { Icon } from './Icon.tsx'
 import { Figures, Modal, Postcard, ShareButton, TopTowers } from './Modals.tsx'
 
@@ -121,6 +122,7 @@ export function TripOverModal() {
     <Modal title={won ? '¡Expedición ganada!' : `Caíste en el piso ${path.length} de ${FLOORS}`}>
       <p className="mb-3 text-lg leading-snug">{MAPS[map].name}, dificultad {level}. {best > before && <strong className="text-gold">Se abrió la dificultad {best}.</strong>}</p>
       <Figures rows={[['Fragmentos', `+${fragments}`], ['Enemigos', String(run.kills)], ['Tiempo', fmtTime(run.time)]]} />
+      <WhyItFell />
       <TopTowers dmg={run.dmg} />
       <Postcard
         shot={shotOf(game.save)} title={won ? 'Expedición ganada' : `Piso ${path.length} de ${FLOORS}`} line={`${MAPS[map].name}, dificultad ${level}`} figures={[['Enemigos', String(run.kills)], ['Tiempo', fmtTime(run.time)]]}

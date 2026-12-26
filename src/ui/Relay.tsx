@@ -7,6 +7,7 @@ import { act, career, dropRelay, enterRelay, game, keepRelay, leaveSide, signRel
 import { LEG, canPass, legOf, parseRelay, type Leg } from '../game/relay.ts'
 import { shotOf } from '../game/sim.ts'
 import type { Save } from '../game/state.ts'
+import { WhyItFell } from './Fall.tsx'
 import { Icon } from './Icon.tsx'
 import { Figures, Modal, Postcard, ShareButton } from './Modals.tsx'
 
@@ -120,6 +121,7 @@ export function RelayOverModal() {
   return (
     <Modal title={held ? 'Nadie la pudo derribar' : `Cayó en la oleada ${s.wave}`}>
       <p className="text-lg leading-snug">{mates(legs).length ? `${team(legs)} llegaron juntos a la oleada ${wave}.` : `Llegaste a la oleada ${wave}. La próxima vez, pásala a tiempo.`}</p>
+      <WhyItFell />
       <Legs legs={legs} />
       <Figures rows={[['Tramos', String(legs.length)], ['Enemigos', String(legs.reduce((n, l) => n + l.kills, 0))], ['Tu tiempo', fmtTime(s.run.time)]]} />
       <Postcard

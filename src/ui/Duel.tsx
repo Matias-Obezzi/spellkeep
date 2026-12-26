@@ -5,6 +5,7 @@ import { duelCode, duelOf, markText, newDuel, type Duel } from '../game/duel.ts'
 import { act, dropDuel, duelIn, enterDuel, game, leaveSide, restartSide, ui } from '../game/loop.ts'
 import { isTripSeed } from '../game/trip.ts'
 import { Rules, dayName } from './Daily.tsx'
+import { WhyItFell } from './Fall.tsx'
 import { Icon } from './Icon.tsx'
 import { Modal, ShareButton, TopTowers } from './Modals.tsx'
 
@@ -57,6 +58,7 @@ export function DuelOverModal() {
           <div key={who} className="tile flex items-center justify-between gap-3 px-3 py-2"><dt className="text-soft">{who}</dt><dd className={`text-right text-lg font-extrabold ${mark === Math.max(mine, rival) ? 'text-gold' : ''}`}>{result(mark)}</dd></div>
         ))}
       </dl>
+      <WhyItFell />
       <TopTowers dmg={game.save.run.dmg} />
       <button className="btn-gold mt-5 min-h-14 w-full text-xl" onClick={act(() => restartSide())}>{won ? 'Mejorar mi marca' : 'Intentar otra vez'}</button>
       <button className="btn mt-2 mb-2 w-full" onClick={act(leaveSide)}>Ir a mi partida</button>

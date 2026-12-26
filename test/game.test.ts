@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import { endingReady, narrative } from '../src/data/narrative.ts'
 import { CARDS, CARD_IDS, EVOLVED, activeCards, deckSize, drawOffer, formation, rowOf, type CardId } from '../src/game/cards.ts'
-import { ENEMIES, FIELDS, FUSION_IDS, HERO_IDS, MAP_IDS, MASTERY_DMG, MASTERY_MAX, RELICS, SLOTS, masteryLevel, masteryXp, pointAt, TOWERS, TOWER_IDS, fieldOf, waveGroups } from '../src/game/content.ts'
+import { ENEMIES, FIELDS, FUSION_IDS, bossName, HERO_IDS, MAP_IDS, MASTERY_DMG, MASTERY_MAX, RELICS, SLOTS, masteryLevel, masteryXp, pointAt, TOWERS, TOWER_IDS, fieldOf, waveGroups } from '../src/game/content.ts'
 import { DAILY_START, dailyPrize, newDaily } from '../src/game/daily.ts'
 import { EVENT_IDS } from '../src/game/events.ts'
 import { fmt } from '../src/game/format.ts'
@@ -18,6 +18,8 @@ import { LEG, cleanName, firstRelay, newRelay, parseRelay, relayCode } from '../
 import { AMMO_IDS, BASE_IDS, CORE_IDS, attackOf, buyPiece, design, hasPiece, pieceCost, pieceOf, wield, type Design } from '../src/game/forge.ts'
 import { MAX_PLOTS, drawTo, isDone, parseSketch, sketchCode, sketchField, stepAt, suggest } from '../src/game/sketch.ts'
 import { newDrawn } from '../src/game/daily.ts'
+import { explain, type Leak } from '../src/game/fall.ts'
+import { lengthOfReplay, record, takeReplay } from '../src/game/replay.ts'
 import { FLOORS, STOPS, newTrip, stopOf, touches, tripMap, tripPrize, waysOn } from '../src/game/trip.ts'
 import * as sim from '../src/game/sim.ts'
 import { SKINS } from '../src/game/skins.ts'
@@ -939,6 +941,36 @@ test('the workshop makes a tower of three pieces, which is built, sent and invad
   }
   assert.ok(sim.sell(g, a) && design(s, { ...mine, base: 'lathe' }) && sim.build(g, a, 'custom'))
   wield(null)
+})
+
+test('when the wall falls the game knows why, and has the last seconds at hand', () => {
+  const s = { ...newSave(), maxWaveEver: 40, wave: 30 }
+  const leak = (type: Leak['type'], left: number, held = false, at = 100): Leak => ({ type, wave: 30, left, held, titan: false, at })
+  const why = (...leaks: Leak[]) => explain(leaks, s).why
+  assert.equal(why(leak('knight', 0.5), leak('knight', 0.4), leak('knight', 0.3)), 'Tres caballeros huecos pasaron sin que nada los frenara.')
+  assert.equal(why(leak('mite', 0.5)), 'Una cría pasó sin que nada la frenara.')
+  assert.equal(why(leak('bat', 0.9), leak('bat', 1)), 'Dos murciélagos entraron casi sin un rasguño.')
+  assert.equal(why(leak('brute', 0.5, true), leak('shaman', 0.5, true), leak('brute', 0.5, true)), 'Dos brutos llegaron con un chamán que los curaba.')
+  assert.equal(why(leak('brute', 0.25, true)), 'Un bruto llegó al castillo con el 25% de su vida.')
+  assert.equal(why(leak('raider', 1), leak('raider', 1), leak('boss', 0.6)), bossName(30).split(',')[0] + ' llegó al castillo con el 60% de su vida.')
+  assert.equal(why(...Array.from({ length: 9 }, () => leak('wolf', 1, false, 0)), leak('ram', 0.5, true, 100)), 'Un ariete llegó al castillo con el 50% de su vida.', 'what happened long ago does not count')
+  assert.ok(explain([], s).why)
+  for (const type of Object.keys(ENEMIES) as Leak['type'][]) for (const left of [0.2, 0.9]) for (const held of [true, false]) {
+    const { why, tip } = explain([leak(type, left, held)], s)
+    assert.ok(why.endsWith('.') && tip.endsWith('.') && !/undefined|NaN/.test(why + tip), why + tip)
+  }
+  // In a real run, down to the last frame.
+  const g = sim.createGame(newDrawn('l6d2r6d2l6d3r4.o0vg3u03uu1u.X', newSave()), seeded(5))
+  sim.build(g, fieldOf(g.save).slots[2], 'archer')
+  sim.callWave(g)
+  for (let t = 0; t < 400 && !g.fall; t += 0.05) {
+    record(g)
+    sim.step(g, 0.05)
+  }
+  assert.ok(g.over && g.fall && !g.leaks.length)
+  const film = takeReplay(g, g.save.towers)!
+  assert.ok(lengthOfReplay(film) > 8 && lengthOfReplay(film) <= 10.1 && film.guilty.size > 0)
+  assert.equal(takeReplay(g, []), null, 'it is taken only once')
 })
 
 test('a map drawn with the finger is played, saved and sent like any other', () => {

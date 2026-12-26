@@ -6,6 +6,7 @@ import { shotOf } from '../game/sim.ts'
 import { GEAR } from '../game/gear.ts'
 import { ELEMENT } from './Panels.tsx'
 import { GEAR_PHASE, PARTS, PART_IDS, isSiege, phaseOf, scoreText, siegePrize, siegeRules, weekOf } from '../game/siege.ts'
+import { WhyItFell } from './Fall.tsx'
 import { Icon } from './Icon.tsx'
 import { duelCode, duelOf, markText } from '../game/duel.ts'
 import { DuelOverModal } from './Duel.tsx'
@@ -125,6 +126,7 @@ function SiegeOverModal() {
       </p>
       <Figures rows={[['Fragmentos', `+${fragments}`], ['Enemigos', String(run.kills)], ['Tiempo', fmtTime(run.time)]]} />
       {gear && <p className="mt-3 leading-snug">Equipo para tu héroe: <strong>{GEAR[gear].name}</strong>. Míralo en Gremio.</p>}
+      <WhyItFell />
       <TopTowers dmg={run.dmg} />
       <Postcard
         shot={shotOf(game.save)} title={`${scoreText(run.score)[0].toUpperCase()}${scoreText(run.score).slice(1)}`} line={`Asedio contra ${titan.name}`} figures={[['Enemigos', String(run.kills)], ['Tiempo', fmtTime(run.time)]]}
@@ -146,6 +148,7 @@ function DailyOverModal() {
         {wave > before ? <strong className="text-gold">Es tu mejor intento de hoy.</strong> : `Tu mejor de hoy es ${best}.`}
       </p>
       <Figures rows={[['Fragmentos', `+${fragments}`], ['Enemigos', String(run.kills)], ['Tiempo', fmtTime(run.time)]]} />
+      <WhyItFell />
       <TopTowers dmg={run.dmg} />
       <Postcard
         shot={shotOf(game.save)} title={`Oleada ${wave}`} line={`Reto del ${dayName(daily!)}: ${MAPS[map].name}, ${rule}`} figures={[['Enemigos', String(run.kills)], ['Tiempo', fmtTime(run.time)]]}

@@ -17,6 +17,7 @@ import { DEBUG, type Tower } from '../game/state.ts'
 import { DaredModal } from './Duel.tsx'
 import { AttackButton, InvadeModal, RaidPanel, RaidPowers } from './Raid.tsx'
 import { DrawModal, SentMapModal } from './Draw.tsx'
+import { FallModal } from './Fall.tsx'
 import { HandedModal } from './Relay.tsx'
 import { TripMapModal } from './Trip.tsx'
 import { SideOverModal, SidePanel } from './Daily.tsx'
@@ -322,6 +323,8 @@ export function App() {
                 {lesson.text}
                 <button aria-label="Entendido" className="grid size-11 shrink-0 place-items-center" onClick={act(() => learn(s, ui.lesson!))}><Icon name="close" className="size-3.5" /></button>
               </p>
+            ) : ui.fall && !s.daily ? (
+              <button className="key flex min-h-11 animate-rise items-center gap-2 bg-gold px-3 text-base text-ember" onClick={act(() => (ui.reviewing = true))}><Icon name="play" className="size-5" />¿Por qué cayó?</button>
             ) : s.raid ? null : boss?.parts ? <Parts parts={boss.parts} max={boss.maxHp * PART_HP} /> : <Scouts />}
             <span className="flex-1" />
             {s.raid ? <RaidPowers /> : !view.placing && <Spells lit={lesson?.at === 'spell'} onCast={castSpell} />}
@@ -429,6 +432,7 @@ export function App() {
       {ui.picking && !game.decision && !game.ending && !ui.offline && <OfferModal />}
       {ui.visiting && !game.over && game.save.event && !ui.picking && !game.decision && !game.ending && !game.summary && !ui.offline && <VisitModal />}
       {ui.playing && s.trip && !s.trip.left && !s.event && !ui.picking && !ui.scouting && !game.over && <TripMapModal />}
+      {ui.reviewing && ui.fall && <FallModal />}
       {ui.result && <SideOverModal />}
       {game.ending && <EndingModal key={game.ending} />}
       {ui.offline && !game.decision && <OfflineModal />}

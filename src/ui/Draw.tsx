@@ -7,6 +7,7 @@ import { fmtTime } from '../game/format.ts'
 import { act, dropDrawn, enterDrawn, game, keepDrawn, leaveSide, restartSide, ui } from '../game/loop.ts'
 import { shotOf } from '../game/sim.ts'
 import { ARRIVAL, GATE_AT, MAX_PLOTS, MAX_SKETCHES, MIN_PLOTS, drawTo, isDone, layOut, parseSketch, sketchCode, sketchField, sketchName, stepAt, steps, suggest } from '../game/sketch.ts'
+import { WhyItFell } from './Fall.tsx'
 import { Icon } from './Icon.tsx'
 import { Figures, Modal, Postcard, ShareButton, TopTowers } from './Modals.tsx'
 import { PlanMap, type PanelProps } from './Panels.tsx'
@@ -219,6 +220,7 @@ export function DrawnOverModal() {
     <Modal title={`Resististe hasta la oleada ${wave}`}>
       <p className="mb-3 text-lg leading-snug">{name}. {wave > before ? <strong className="text-gold">Es tu récord en este mapa.</strong> : `Tu récord aquí es ${best}.`}</p>
       <Figures rows={[['Enemigos', String(s.run.kills)], ['Jefes', String(s.run.bosses)], ['Tiempo', fmtTime(s.run.time)]]} />
+      <WhyItFell />
       <TopTowers dmg={s.run.dmg} />
       <Postcard
         shot={shotOf(s)} title={`Oleada ${wave}`} line={`Un mapa propio: ${name}`} figures={[['Enemigos', String(s.run.kills)], ['Tiempo', fmtTime(s.run.time)]]}

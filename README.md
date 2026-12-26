@@ -24,6 +24,7 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Taller.** Desde la primera ascensión armas tu propia torre con tres piezas: una base (cómo dispara), una munición (el elemento) y un núcleo (qué la hace especial). Hay 252 combinaciones, le pones nombre y es tuya para siempre. Las piezas se compran con fragmentos. Está en Astral.
 - **Ascensión.** Reinicia la partida a cambio de fragmentos, que se gastan en 23 mejoras permanentes: agrandar la parcela hasta 44 solares, empezar varias oleadas más adelante, sumar espacios al mazo, reforzar los hechizos, potenciar las formaciones y más.
 - **Némesis.** El jefe que derriba tu muralla se queda con tu recuerdo: gana un apodo, una cicatriz y un poder de otro jefe, y vuelve más fuerte en la próxima partida. Si lo derrotas deja un trofeo con una mejora permanente. Hay veinte distintos y se ven en Crónica, en Bestias.
+- **Repetición de la caída.** Cuando cae la muralla puedes ver los últimos 10 segundos en cámara lenta, con quienes entraron marcados en rojo, y una frase que dice por qué pasó y qué probar. En tu carrera aparece como un botón durante medio minuto; en las demás partidas, en la pantalla del final.
 - **Postal.** Al terminar una partida, un reto, un asedio o una expedición se arma una imagen con tu defensa, tu mazo y tu marca, lista para enviar por WhatsApp. En una computadora sin menú para compartir, se descarga.
 - **Maestros.** Al ascender eliges quién te acompaña toda la partida. El Artillero, el Druida o el Nigromante llegan con dos torres gratis, una ventaja siempre activa y un hechizo propio: una lluvia de obuses, zarzas que frenan el camino o levantar a los enemigos caídos para que peleen por ti.
 - **Mapas.** Al ascender eliges dónde sigue la guerra: el valle, un desfiladero de filas cortas, una encrucijada donde el camino se cruza o un paso con dos entradas. Cada uno guarda su récord y tiene una regla propia: un vado que frena a los enemigos, rocas que caen, noches en las que las torres ven menos o puentes que se rompen y cambian el camino.
@@ -64,6 +65,7 @@ Usa Vite, React, TypeScript y Tailwind CSS. El motor (`src/game/sim.ts`) no depe
 | Retos por enlace | `src/game/duel.ts` |
 | La posta entre amigos | `src/game/relay.ts` |
 | Mapas dibujados por jugadores | `src/game/sketch.ts` |
+| Por qué cayó la muralla y su repetición | `src/game/fall.ts`, `src/game/replay.ts` |
 | La postal del final | `src/ui/postcard.ts` |
 | Némesis: cicatrices, poderes y trofeos | `src/game/nemesis.ts` |
 | Cómo buscan camino en Campo abierto | `src/game/maze.ts` |

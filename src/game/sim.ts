@@ -15,6 +15,7 @@ import { HORN_EVERY, PARTS, PART_GOLD, PART_HP, PART_IDS, PHASE_STEP, SHIELDED, 
 import { BEASTS, WEAK_DMG, beastOf, lookOf, lore, partsOf, type BeastId } from './bestiary.ts'
 import { ELITE, STARTS, STOPS, stopOf, tripHp, waysOn } from './trip.ts'
 import { debuts } from './guide.ts'
+import { explain, type Fall, type Leak } from './fall.ts'
 import { wield } from './forge.ts'
 import { RELAY_RAMP, LEG } from './relay.ts'
 import { RAID_BOSS_HP, endRound } from './raid.ts'
@@ -69,6 +70,8 @@ export interface Enemy {
   turns?: number
   /** Element its armor is made against. */
   scale?: Element
+  /** Seconds it spent slowed down. */
+  held?: number
 }
 export interface Projectile {
   from: TowerId
@@ -167,6 +170,9 @@ export interface Game {
   decision: Decision | null
   ending: string | null
   summary: Summary | null
+  /** Who got through lately, and what brought the wall down the last time. */
+  leaks: Leak[]
+  fall: Fall | null
   /** The daily run ended. */
   over: boolean
   /** Where each member of the squad stands, in its order. */
@@ -207,7 +213,7 @@ export function createGame(save: Save = newSave(), rng: () => number = Math.rand
     save, enemies: [], shots: [], queue: [], goldPerHp: 0, clock: 0, fighting: false, hurt: false, timer: WAVE_PAUSE,
     cooldown: SLOTS.map(() => 0), aim: SLOTS.map(() => 0), buffs: { dmg: 0, gold: 0, haste: 0 }, golden: [],
     spellIn: { meteor: 0, frost: 0, fury: 0, salvo: 0, roots: 0, raise: 0 }, fury: { row: -1, left: 0 }, rockIn: ROCK.every, hushed: { row: -1, left: 0 },
-    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, over: false, toasts: [], rng, heroes: atGate(save), echoes: [], focus: null, embers: [], salvo: { left: 0, in: 0, power: 1 }, roots: null, fallen: [], allies: [], field: fieldOf(save),
+    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, leaks: [], fall: null, over: false, toasts: [], rng, heroes: atGate(save), echoes: [], focus: null, embers: [], salvo: { left: 0, in: 0, power: 1 }, roots: null, fallen: [], allies: [], field: fieldOf(save),
   }
   checkDecisions(g)
   return g
@@ -1073,6 +1079,7 @@ function breach(g: Game) {
     emit(g, { k: 'breach' })
     return toast(g, 'El Fénix ardió y la muralla volvió a levantarse.')
   }
+  fell(g)
   if (s.daily) {
     g.over = true
     return emit(g, { k: 'breach' })
@@ -1094,6 +1101,12 @@ function breach(g: Game) {
   s.lives = maxLives(getMods(g))
   emit(g, { k: 'breach' })
   toast(g, `La muralla cedió. La defensa se repliega a la oleada ${s.wave}.`)
+}
+
+/** In an invasion the wall is not the player's. */
+function fell(g: Game) {
+  if (!g.save.raid) g.fall = explain(g.leaks, g.save)
+  g.leaks = []
 }
 
 // --- Rewards ---
@@ -1606,6 +1619,7 @@ export function step(g: Game, dt: number) {
     e.x = x + e.lane
     e.y = y + e.lane
     e.flash -= dt
+    if (e.slowT > 0) e.held = (e.held ?? 0) + dt
     e.slowT -= dt
     const [bleed, burn] = [e.bleedT > 0 ? e.bleed * guard(e) * (e.scale === 'phys' ? LEARN.dmg : 1) : 0, e.burnT > 0 ? e.burn * guard(e) * (e.scale === 'fire' ? LEARN.dmg : 1) : 0]
     e.bleedT -= dt
@@ -1617,12 +1631,15 @@ export function step(g: Game, dt: number) {
       if (e.hp <= 0) kill(g, e, m)
     }
     if (e.dist >= field.len && e.hp > 0) {
+      g.leaks.push({ type: e.type, wave: e.wave, left: e.hp / e.maxHp, held: (e.held ?? 0) > 1, titan: !!e.parts, at: s.stats.playTime })
+      if (g.leaks.length > 60) g.leaks.shift()
       e.hp = 0
       s.lives -= def.leak ?? 1
       g.hurt = true
       emit(g, { k: 'leak' })
       // No card saves a wall from a titan.
       if (e.parts) {
+        fell(g)
         g.over = true
         return emit(g, { k: 'breach' })
       }
