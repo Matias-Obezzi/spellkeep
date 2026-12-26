@@ -56,13 +56,15 @@ export const formations = (s: Save) => fieldOf(s).rows.map((size, row) => format
 const DECK_SIZE = 5
 export const deckSize = (s: Pick<Save, 'astral'>) => DECK_SIZE + (s.astral.deck ?? 0)
 export const CARD_EVERY = 5
-export type Rarity = 'common' | 'rare' | 'legend' | 'curse'
+export type Rarity = 'common' | 'rare' | 'legend' | 'curse' | 'evolved'
 export const RARITY: Record<Rarity, { name: string; weight: number }> = {
   common: { name: 'Común', weight: 60 },
   rare: { name: 'Rara', weight: 32 },
   legend: { name: 'Legendaria', weight: 8 },
   /** Stronger than anything else, at a price. */
   curse: { name: 'Maldita', weight: 20 },
+  /** Never dealt: another card turns into it. */
+  evolved: { name: 'Evolucionada', weight: 0 },
 }
 /** Effects that live inside combat instead of in the tower's numbers. The value is how many copies are active. */
 export type Rule = 'execute' | 'blast' | 'again' | 'synergy' | 'bard' | 'interest' | 'chill' | 'surge' | 'blood' | 'rush'
@@ -79,6 +81,8 @@ interface CardDef {
   /** A tower to draw on it, or the name of an interface glyph. */
   face: string
   needs?: { text: string; ok: (s: Save) => boolean }
+  /** The card that becomes this one, next to a tower of that kind and level. */
+  from?: { card: string; tower: TowerId; level: number }
   mods?: (m: Mods) => void
   play?: (h: Hand) => void
 }
@@ -144,11 +148,27 @@ const DEFS = {
   greed: { name: 'Codicia', desc: 'Oro ×2.5. Fuerza ×0.7', rarity: 'curse', face: 'eye', needs: boss(20), mods: (m) => void (m.gold *= 2.5), play: (h) => void (h.power *= 0.7) },
   hollow: { name: 'Orden rota', desc: 'Fuerza ×4. Las formaciones no puntúan', rarity: 'curse', face: 'mines', needs: boss(25), mods: (m) => void (m.rows = m.rows.map(() => ({ name: '', power: 1 }))), play: (h) => void (h.power *= 4) },
   clock: { name: 'Reloj roto', desc: 'Cadencia ×2. Los enemigos caminan 25% más rápido', rarity: 'curse', face: 'clock', needs: boss(30), mods: rule('rush'), play: (h) => void (h.a.rate *= 2) },
+
+  gale2: { name: 'Vendaval de astillas', desc: 'Arqueros, ballestas y sus fusiones: fuerza ×2.5 y un blanco más', rarity: 'evolved', face: 'archer', from: { card: 'string', tower: 'ballista', level: 30 }, play: only(['archer', 'ballista', 'watch', 'flame', 'glacier'], (h) => void ((h.power *= 2.5), h.a.targets++)) },
+  avalanche: { name: 'Montaña que cae', desc: 'Catapultas, cañones, morteros y sus fusiones: fuerza ×2.5 y 30% más de área', rarity: 'evolved', face: 'colossus', from: { card: 'quarry', tower: 'catapult', level: 30 }, play: only(['catapult', 'cannon', 'mortar', 'mines', 'colossus'], (h) => void ((h.power *= 2.5), (h.a.splash *= 1.3))) },
+  sun: { name: 'Sol cautivo', desc: 'Torres de fuego: fuerza ×2.5 y queman el doble', rarity: 'evolved', face: 'greekfire', from: { card: 'coals', tower: 'greekfire', level: 30 }, play: (h) => void (h.a.element === 'fire' && ((h.power *= 2.5), (h.a.burn *= 2))) },
+  tempest: { name: 'Ojo de la tormenta', desc: 'Torres de hielo y de rayo: fuerza ×2.5. Los rayos saltan 2 veces más', rarity: 'evolved', face: 'storm', from: { card: 'gale', tower: 'storm', level: 25 }, play: (h) => void (['ice', 'bolt'].includes(h.a.element) && ((h.power *= 2.5), h.a.kind === 'chain' && (h.a.jumps += 2))) },
+  prophecy: { name: 'Pupila del Sello', desc: 'Torres arcanas y de ácido: fuerza ×2.5 y 20% más de rango', rarity: 'evolved', face: 'obelisk', from: { card: 'lens', tower: 'obelisk', level: 25 }, play: (h) => void (['arcane', 'acid'].includes(h.a.element) && ((h.power *= 2.5), (h.a.range *= 1.2))) },
+  host: { name: 'Ejército sin nombre', desc: 'Fuerza ×1.5, y +0.1 por cada torre en pie', rarity: 'evolved', face: 'banner', from: { card: 'legion', tower: 'banner', level: 15 }, play: (h) => void (h.power = h.power * 1.5 + 0.1 * h.m.save.towers.length) },
+  tithe: { name: 'Diezmo real', desc: 'Oro ×2.2', rarity: 'evolved', face: 'mint', from: { card: 'loot', tower: 'mint', level: 15 }, mods: (m) => void (m.gold *= 2.2) },
+  living: { name: 'Bosque amurallado', desc: '+15 de muralla. Fuerza +0.08 por cada punto en pie', rarity: 'evolved', face: 'palisade', from: { card: 'rampart', tower: 'palisade', level: 30 }, mods: (m) => void (m.lives += 15), play: (h) => void (h.power += 0.08 * h.m.save.lives) },
+  oracle: { name: 'Sabio de la cumbre', desc: 'Torre sola en su fila: fuerza ×7', rarity: 'evolved', face: 'mage', from: { card: 'hermit', tower: 'mage', level: 40 }, play: (h) => void (rowTypes(h.m.save, rowOf(h.t.slot)).length === 1 && (h.power *= 7)) },
+  philosopher: { name: 'Piedra filosofal', desc: 'Fuerza ×1, más 0.4 por cada elemento distinto en el mapa', rarity: 'evolved', face: 'prism', from: { card: 'melting', tower: 'alembic', level: 25 }, play: (h) => void (h.power *= 1 + 0.4 * new Set(h.m.save.towers.map((t) => TOWERS[t.type].attack.element)).size) },
+  thousand: { name: 'Mil flechas', desc: '60% de disparar otra vez al instante', rarity: 'evolved', face: 'watch', from: { card: 'again', tower: 'archer', level: 60 }, mods: (m) => void (m.rules.again = (m.rules.again ?? 0) + 2.4) },
 } satisfies Record<string, CardDef>
 
 export type CardId = keyof typeof DEFS
 export const CARDS: Record<CardId, CardDef> = DEFS
 export const CARD_IDS = Object.keys(DEFS) as CardId[]
+/** Cards that only exist by turning another one into them. */
+export const EVOLVED = CARD_IDS.filter((id) => CARDS[id].from)
+/** What a card can become. */
+export const evolutionOf = (card: CardId) => EVOLVED.find((id) => CARDS[id].from!.card === card)
 export const cardUnlocked = (s: Save, id: CardId) => CARDS[id].needs?.ok(s) ?? true
 
 /** The deck as it plays: a mirror becomes the card to its left, an encore the first one. */
@@ -166,7 +186,9 @@ export function playHand(a: Attack, t: Tower, m: Mods): number {
 
 /** Three different cards the player doesn't hold, or four, rarer ones less often. `only` limits them to some rarities. */
 export function drawOffer(s: Save, rng: () => number, only?: Rarity[]): CardId[] {
-  const pool = CARD_IDS.filter((id) => (!only || only.includes(CARDS[id].rarity)) && cardUnlocked(s, id) && !s.cards.deck.includes(id))
+  const { deck } = s.cards
+  // A card that already evolved doesn't come back as it was.
+  const pool = CARD_IDS.filter((id) => !CARDS[id].from && !deck.includes(evolutionOf(id) ?? id) && (!only || only.includes(CARDS[id].rarity)) && cardUnlocked(s, id) && !deck.includes(id))
   const offer: CardId[] = []
   while (offer.length < 3 + (s.seal.hand ?? 0) && pool.length) {
     let roll = rng() * pool.reduce((n, id) => n + RARITY[CARDS[id].rarity].weight, 0)

@@ -266,6 +266,9 @@
       { "id": "d_se_1", "speaker": "archmage_lyra", "emotion": "alert", "text": "Rompiste el Sello. A propósito. En mil años nadie lo intentó, y ahora sé por qué.", "audioUrl": "/audio/vo/d_se_1.mp3" },
       { "id": "d_se_2", "speaker": "captain_mara", "emotion": "serious", "text": "Las reglas eran de ellos. Bien. Escribamos unas nuestras.", "audioUrl": "/audio/vo/d_se_2.mp3" }
     ],
+    "first_evolution": [
+      { "id": "d_evo_1", "speaker": "archmage_lyra", "emotion": "euphoric", "text": "¿Viste eso? La carta reconoció a la torre y cambió. Anota la receta, Tomás. Quiero todas.", "audioUrl": "/audio/vo/d_evo_1.mp3" }
+    ],
     "first_page": [
       { "id": "d_be_1", "speaker": "chronicler_tomas", "emotion": "neutral", "text": "Empecé un bestiario. Primera página, y ya me tiembla la mano al dibujar los dientes.", "audioUrl": "/audio/vo/d_be_1.mp3" }
     ],

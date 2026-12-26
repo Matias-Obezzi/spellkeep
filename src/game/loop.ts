@@ -106,6 +106,8 @@ function newSide(side: Side, level = aside!.trips.level) {
   saveCareer(s)
   return newSiege(week, s)
 }
+/** The recipes the player knows come along: they are knowledge, not power. */
+const freshSide = (side: Side, level?: number): Save => ({ ...newSide(side, level), recipes: [...aside!.recipes] })
 function enterSide(side: Side, level?: number) {
   persist()
   aside ??= game.save
@@ -114,17 +116,20 @@ function enterSide(side: Side, level?: number) {
     save = parseSave(JSON.parse(localStorage.getItem(sideKey(side)) ?? 'null'))
   } catch { /* none left halfway, or unreadable: start over */ }
   const goesOn = save && (side === 'trip' ? !level && save.trip && aside.trips.open : save.daily === (side === 'siege' ? weekOf() : today()) && (side === 'daily' || siegeOpen()))
-  replaceSave(goesOn ? save! : newSide(side, level))
+  replaceSave(goesOn ? save! : freshSide(side, level))
   ui.playing = true
 }
 export const enterDaily = () => enterSide('daily')
 /** Goes on with the expedition left halfway, or starts one of this level. */
 export const enterTrip = (level?: number) => enterSide('trip', level)
 export const enterSiege = () => void ((siegeOpen() || triesLeft() > 0) && enterSide('siege'))
-export const restartSide = (level?: number) => replaceSave(newSide(sideOf(game.save), level))
+export const restartSide = (level?: number) => replaceSave(freshSide(sideOf(game.save), level))
+/** Recipes found in a side run count for the career. */
+const learnRecipes = (s: Save) => void (s.recipes = [...new Set([...s.recipes, ...game.save.recipes])])
 /** Back to the career, which earned its absence. A run still standing can be resumed the same day, or week. */
 export function leaveSide() {
   persist()
+  learnRecipes(aside!)
   const back = { ...aside!, audioPrefs: game.save.audioPrefs }
   aside = null
   replaceSave(back)
@@ -134,6 +139,7 @@ export function leaveSide() {
 function closeSide() {
   const s = aside!
   const side = sideOf(game.save)
+  learnRecipes(s)
   ;({ daily: closeDaily, siege: closeSiege, trip: closeTrip })[side](s)
   try { localStorage.removeItem(sideKey(side)) } catch { /* storage unavailable */ }
   saveCareer(s)

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import { test } from 'node:test'
 import { endingReady, narrative } from '../src/data/narrative.ts'
-import { CARD_IDS, activeCards, deckSize, drawOffer, formation, rowOf } from '../src/game/cards.ts'
+import { CARDS, CARD_IDS, EVOLVED, activeCards, deckSize, drawOffer, formation, rowOf, type CardId } from '../src/game/cards.ts'
 import { ENEMIES, FIELDS, FUSION_IDS, HERO_IDS, MASTERY_DMG, MASTERY_MAX, RELICS, SLOTS, masteryLevel, masteryXp, pointAt, TOWERS, TOWER_IDS, fieldOf, waveGroups } from '../src/game/content.ts'
 import { DAILY_START, dailyPrize, newDaily } from '../src/game/daily.ts'
 import { EVENT_IDS } from '../src/game/events.ts'
@@ -233,7 +233,7 @@ test('cards are offered every five waves, replaced when full, and lost on ascend
   assert.deepEqual(g.save.cards, { deck: [], offer: [], pending: 0, rerolls: 0 })
   assert.deepEqual(parseSave({ version: 1, cards: { deck: ['drum', 'drum', '__proto__'], offer: ['drum', 'nope'], pending: -4 } }).cards, { deck: ['drum'], offer: [], pending: 0, rerolls: 0 })
   assert.equal(parseSave({ version: 1, runMaxWave: 23 }).cards.pending, 4, 'older saves catch up')
-  assert.equal(CARD_IDS.length, 50)
+  assert.equal(CARD_IDS.length - EVOLVED.length, 50)
 })
 
 test('cards that act outside the tower numbers', () => {
@@ -746,6 +746,29 @@ test('expeditions: a road that never dead-ends, stops that pay, and an end on bo
   lost.save.lives = 0
   run(lost, 1)
   assert.deepEqual([lost.over, tripPrize(lost.save.trip!)], [true, 0])
+})
+
+test('cards evolve next to their tower, keep their place, and are never dealt', () => {
+  for (const to of EVOLVED) {
+    const { card, tower, level } = CARDS[to].from!
+    const g = game()
+    const s = g.save
+    s.cards.deck = ['drum', card as CardId]
+    const put = { type: tower, slot: 0, level: level - 1, branch: null, spent: 0 }
+    s.towers = [put]
+    run(g, 1)
+    assert.deepEqual([s.cards.deck, s.recipes], [['drum', card], []], `${to} waits for its level`)
+    const before = sim.towerStats(put, sim.getMods(g))
+    put.level++
+    run(g, 1)
+    assert.deepEqual([s.cards.deck, s.recipes], [['drum', to], [to]])
+    const after = sim.towerStats(put, sim.getMods(g))
+    if (CARDS[to].play && !['philosopher'].includes(to)) assert.ok(after.dmg > before.dmg * 1.2, `${to} is worth it`)
+    assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).recipes, [to])
+    s.maxWaveEver = 100
+    const dealt = Array.from({ length: 60 }, (_, i) => drawOffer(s, seeded(i + 1))).flat()
+    assert.ok(!dealt.some((id) => CARDS[id].from || id === card))
+  }
 })
 
 test('a kind of tower gets better with use, for good, but not in a daily run', () => {

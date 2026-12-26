@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { enemyIcon, towerIcon } from '../game/art.ts'
-import { CARDS, CARD_IDS, FORMATIONS, FULL_ROW, RARITY, activeCards, cardUnlocked, deckSize, type CardId, type Rarity } from '../game/cards.ts'
+import { CARDS, CARD_IDS, EVOLVED, FORMATIONS, FULL_ROW, RARITY, activeCards, cardUnlocked, deckSize, evolutionOf, type CardId, type Rarity } from '../game/cards.ts'
 import { FUSE_LEVEL, FUSION_IDS, SPELLS, SPELL_IDS, TOWERS, type TowerId } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
-import { act, closeCards, game, openCards } from '../game/loop.ts'
+import { act, career, closeCards, game, openCards } from '../game/loop.ts'
 import * as sim from '../game/sim.ts'
 import { Dialogue } from './Dialogue.tsx'
 import { Cost, Icon, type IconName } from './Icon.tsx'
@@ -15,6 +15,7 @@ export const TINT: Record<Rarity, string> = {
   rare: 'from-[#ff6fb1] to-[#8a2be2]',
   legend: 'from-[#ffe14d] to-[#ff5a1f]',
   curse: 'from-[#86c06a] to-[#131b18]',
+  evolved: 'from-[#fff3c4] via-[#4fd8d0] to-[#1c5fae]',
 }
 const times = (n: number) => `×${+n.toFixed(2)}`
 
@@ -141,6 +142,40 @@ export function DeckButton({ onClick }: { onClick: () => void }) {
 
 const Title = ({ children }: { children: string }) => <h3 className="mt-6 mb-2 font-display text-xl leading-none first:mt-0">{children}</h3>
 
+/** What is known about an evolution. */
+const recipeText = (to: CardId) => {
+  const { tower, level } = CARDS[to].from!
+  return game.save.recipes.includes(to) ? `Con ${TOWERS[tower].name} de nivel ${level} se vuelve ${CARDS[to].name}` : 'Junto a cierta torre, se vuelve otra cosa'
+}
+/** Card + tower = evolved card. What was never made stays in the dark, except for the tower. */
+export function Recipes() {
+  const { recipes } = career() ?? game.save
+  return (
+    <>
+      <p className="mb-3 leading-snug text-soft">Algunas cartas evolucionan cuando la torre justa llega a cierto nivel. Las que descubras quedan anotadas aquí. Llevas {recipes.length} de {EVOLVED.length}.</p>
+      <ul className="grid gap-2">
+        {EVOLVED.map((to) => {
+          const { card, tower, level } = CARDS[to].from!
+          const made = recipes.includes(to)
+          return (
+            <li key={to} className="tile p-2.5 leading-tight">
+              <div className="flex items-center gap-2">
+                <span className={`grid h-14 w-11 shrink-0 place-items-center rounded-lg bg-linear-160 ${made ? TINT[CARDS[card as CardId].rarity] : 'from-card to-line'}`}>{made ? <Face id={card as CardId} className="w-4/5" /> : <span className="font-display text-2xl text-soft">?</span>}</span>
+                <span aria-hidden className="text-soft">+</span>
+                <span className="grid justify-items-center"><img src={towerIcon(tower)} alt={TOWERS[tower].name} className="size-11" /><span className="text-xs font-bold text-soft">{made ? `Nv. ${level}` : 'Nv. ?'}</span></span>
+                <span aria-hidden className="text-soft">=</span>
+                <span className={`grid h-14 w-11 shrink-0 place-items-center rounded-lg bg-linear-160 ${made ? TINT.evolved : 'from-card to-line'}`}>{made ? <Face id={to} className="w-4/5" /> : <Icon name="lock" className="size-5 text-soft" />}</span>
+                <span className="min-w-0 flex-1 pl-1"><span className="block font-extrabold">{made ? CARDS[to].name : 'Sin descubrir'}</span><span className="text-sm text-soft">{made ? `${CARDS[card as CardId].name} y ${TOWERS[tower].name}` : `Falta una carta y ${TOWERS[tower].name}`}</span></span>
+              </div>
+              {made && <p className="mt-1.5 text-sm text-soft">{CARDS[to].desc}</p>}
+            </li>
+          )
+        })}
+      </ul>
+    </>
+  )
+}
+
 export function DeckPanel() {
   const s = game.save
   const { deck, pending } = s.cards
@@ -156,6 +191,7 @@ export function DeckPanel() {
         <div className="tile mt-3 p-3 leading-tight">
           <p className="text-lg font-extrabold">{CARDS[id].name} <span className="text-sm text-soft">{RARITY[CARDS[id].rarity].name}</span></p>
           <p className="text-soft">{CARDS[id].desc}{copied && (copied === id ? '. Ahora no copia nada' : `. Ahora juega ${CARDS[copied].name}`)}</p>
+          {evolutionOf(id) && <p className="mt-1 text-sm font-bold text-gold">{recipeText(evolutionOf(id)!)}</p>}
           <div className="mt-3 grid grid-cols-[1fr_1fr_1fr] gap-2">
             <button className="btn-line px-1" disabled={at === 0} onClick={act(() => sim.moveCard(game, id, -1))}>← Mover</button>
             <button className="btn-line px-1" disabled={at === deck.length - 1} onClick={act(() => sim.moveCard(game, id, 1))}>Mover →</button>
@@ -217,7 +253,7 @@ export function DeckPanel() {
 
       <Title>Colección</Title>
       <ul className="grid gap-2">
-        {CARD_IDS.map((x) => {
+        {CARD_IDS.filter((x) => !CARDS[x].from).map((x) => {
           const open = cardUnlocked(s, x)
           return (
             <li key={x} className="flex items-center gap-3 leading-tight">

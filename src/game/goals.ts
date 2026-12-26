@@ -1,4 +1,4 @@
-import { CARDS, FORMATIONS, formations } from './cards.ts'
+import { CARDS, EVOLVED, FORMATIONS, formations } from './cards.ts'
 import { CHALLENGE_IDS, FUSION_IDS, MAP_IDS, MASTERY_MAX, PRESTIGE_WAVE, RELICS, SPELLS, fieldOf, masteryLevel } from './content.ts'
 import { BEAST_IDS, partsOf } from './bestiary.ts'
 import { GEAR_IDS } from './gear.ts'
@@ -71,6 +71,7 @@ export const FEATS = {
   packed: { name: 'Casa llena', desc: 'Ocupa todos los solares de la parcela', prize: 3, done: (s) => s.towers.length >= fieldOf(s).slots.length },
   tall: { name: 'Obra maestra', desc: 'Lleva una torre al nivel 100', prize: 4, done: (s) => s.towers.some((t) => t.level >= 100) },
   alchemy: { name: 'Recetario completo', desc: 'Descubre todas las fusiones', prize: 6, done: (s) => s.fused.length === FUSION_IDS.length },
+  recipes: { name: 'Metamorfosis', desc: 'Descubre todas las evoluciones de cartas', prize: 15, done: (s) => s.recipes.length === EVOLVED.length },
   relics: { name: 'Vitrina', desc: 'Consigue todas las reliquias', prize: 5, done: (s) => RELICS.every((r) => s.relics[r.id]) },
   legends: { name: 'Mano de reyes', desc: 'Junta 3 cartas legendarias en el mazo', prize: 4, done: (s) => rarity(s, 'legend') >= 3 },
   cursed: { name: 'Mala compañía', desc: 'Junta 3 cartas malditas en el mazo', prize: 5, done: (s) => rarity(s, 'curse') >= 3 },

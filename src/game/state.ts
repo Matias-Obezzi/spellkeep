@@ -1,5 +1,5 @@
 import { ASTRAL, SEAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, HERO_IDS, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, TOWER_IDS, fieldOf, type AstralId, type ChallengeId, type GuildId, type HeroId, type MapId, type RelicId, type SealId, type TowerId } from './content.ts'
-import { CARD_EVERY, CARD_IDS, deckSize, type CardId } from './cards.ts'
+import { CARD_EVERY, CARD_IDS, EVOLVED, deckSize, type CardId } from './cards.ts'
 import { FEAT_IDS, MISSION_IDS, MISSION_SLOTS, type FeatId, type MissionId } from './goals.ts'
 import { EVENT_IDS, EVENT_WAIT, type EventId } from './events.ts'
 import { SKIN_IDS, type SkinId } from './skins.ts'
@@ -88,6 +88,8 @@ export interface Save {
   omen: { hp: number; gold: number; left: number } | null
   /** Recipes made at least once. */
   fused: TowerId[]
+  /** Cards seen evolving at least once. */
+  recipes: CardId[]
   /** Boards the game can rebuild by itself, and which one is in use. Each holds a defense per map: plots are unique across maps. */
   plans: Planned[][]
   plan: number
@@ -164,6 +166,7 @@ export const newSave = (): Save => ({
   lastEvent: null,
   omen: null,
   fused: [],
+  recipes: [],
   plans: Array.from({ length: PLAN_SLOTS }, () => []),
   plan: 0,
   lastBoard: [],
@@ -297,6 +300,7 @@ export function parseSave(data: unknown): Save {
     lastEvent: eventId(s.lastEvent),
     omen: s.omen ? { hp: num(omen.hp, 1, 1, 2), gold: num(omen.gold, 1, 1, 3), left: int(omen.left, 1, 1, 9) } : null,
     fused: strs(s.fused, FUSION_IDS) as TowerId[],
+    recipes: strs(s.recipes, EVOLVED) as CardId[],
     plans: d.plans.map((_, i) => planned(list(s.plans)[i])),
     plan: int(s.plan, 0, 0, PLAN_SLOTS - 1),
     lastBoard: planned(s.lastBoard),

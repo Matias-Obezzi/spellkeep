@@ -4,7 +4,7 @@ import {
   type ModKey, type PowerId, type SealId, type SpellId, type TowerId,
 } from './content.ts'
 import {
-  CARD_EVERY, activeCards, deckSize, CARDS, drawOffer, formation, formations, playHand, rowOf, rowSize, rowTypes, type CardId, type Formation, type Rule,
+  CARD_EVERY, activeCards, deckSize, evolutionOf, CARDS, drawOffer, formation, formations, playHand, rowOf, rowSize, rowTypes, type CardId, type Formation, type Rule,
 } from './cards.ts'
 import { endingReady, narrative, type Decision, type DoctrineKey, type Effects, type Line } from '../data/narrative.ts'
 import { FEATS, MISSION_SLOTS, dealMission, isReady, missionOf, newFeats, type MissionId } from './goals.ts'
@@ -497,6 +497,24 @@ export function skipOffer(g: Game) {
 }
 export function dropCard(g: Game, id: CardId) {
   if (g.save.challenge !== 'keep') removeCard(g, id)
+}
+/** Turns the cards that found their tower into something better, in the same place of the deck. */
+function evolve(g: Game) {
+  const { cards: { deck }, towers, recipes } = g.save
+  for (const [i, id] of deck.entries()) {
+    const to = evolutionOf(id)
+    if (!to || deck.includes(to)) continue
+    const { tower, level } = CARDS[to].from!
+    const t = towers.find((x) => x.type === tower && x.level >= level)
+    if (!t) continue
+    const before = maxLives(getMods(g))
+    deck[i] = to
+    g.save.lives += Math.max(0, maxLives(getMods(g)) - before)
+    if (!recipes.includes(to)) recipes.push(to)
+    emit(g, { k: 'fuse', from: t.slot, slot: t.slot, name: CARDS[to].name })
+    toast(g, `${CARDS[id].name} evolucionó: ${CARDS[to].name}. ${CARDS[to].desc}`)
+    say(g, 'first_evolution')
+  }
 }
 function removeCard(g: Game, id: CardId) {
   g.save.cards.deck = g.save.cards.deck.filter((x) => x !== id)
@@ -1482,6 +1500,7 @@ export function step(g: Game, dt: number) {
   g.autoIn -= dt
   if (g.autoIn <= 0) {
     g.autoIn = 0.4
+    evolve(g)
     checkGoals(g)
     if (!s.run.told && s.run.time - s.run.bestAt > STALL && prestigeGain(g)) {
       s.run.told = true

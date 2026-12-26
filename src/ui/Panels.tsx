@@ -18,6 +18,7 @@ import * as sim from '../game/sim.ts'
 import { SKINS, SKIN_IDS } from '../game/skins.ts'
 import { exportSave, importSave, newSave, type Planned, type Tower } from '../game/state.ts'
 import { TINT } from './Cards.tsx'
+import { Recipes } from './Cards.tsx'
 import { TripCard } from './Trip.tsx'
 import { DailyCard, SiegeCard } from './Daily.tsx'
 import { Portrait } from './Portrait.tsx'
@@ -451,7 +452,7 @@ const ACTS = [
   ['Acto III: Arcano y ascensión', 'La magia vuelve desde las ruinas y las torres cambian de forma.'],
 ]
 
-const STORY_VIEWS = { missions: 'Misiones', feats: 'Logros', beasts: 'Bestiario', story: 'Historia' }
+const STORY_VIEWS = { missions: 'Misiones', feats: 'Logros', beasts: 'Bestias', recipes: 'Recetas', story: 'Historia' }
 
 export function ChroniclePanel(props: PanelProps) {
   const s = game.save
@@ -465,6 +466,7 @@ export function ChroniclePanel(props: PanelProps) {
       {view === 'missions' && <>{next && <p className="mb-3 leading-snug">En la oleada <strong>{next.wave}</strong> llega: <strong>{next.what}</strong>.</p>}{isOpen(s, 'trip') && <TripCard />}{isOpen(s, 'daily') && <DailyCard />}{isOpen(s, 'siege') && <SiegeCard />}<Missions /></>}
       {view === 'feats' && <Feats />}
       {view === 'beasts' && <Bestiary />}
+      {view === 'recipes' && <Recipes />}
       {view === 'story' && <Story {...props} />}
     </>
   )
