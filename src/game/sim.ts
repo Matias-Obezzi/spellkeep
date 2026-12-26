@@ -25,6 +25,7 @@ import { SCARS, grudge, isDue, nemesisLife, nemesisName, powersOf, shelf, trophy
 import { CROWN, RANK, canBorrow, payment, reserved, type Loan } from './crown.ts'
 import { WALL, dealPiece, footing, noWalls, pieceOf, spotFor, wallCost, wallSpent, type WallId } from './walls.ts'
 export { spotFor }
+import { TIDE, WORTH, type Haul } from './tide.ts'
 import { SORTIE } from './sortie.ts'
 import { EDICT, edictOf, nextEdict, ruling } from './edict.ts'
 import { BASE_LIVES, START_GOLD, newCards, newRun, newSave, type Planned, type Run, type Save, type Tower } from './state.ts'
@@ -1010,7 +1011,7 @@ function resetRun(g: Game, skip = 0) {
   for (const c of [...g.golden]) if (c.kind === 'chest') collectGolden(g, c, false)
   g.golden = []
   clearField(g)
-  Object.assign(s, { wave: 1 + skip, runMaxWave: skip, runBossMax: 0, towers: [], walls: noWalls(), guild: {}, missions: [], goldRate: 0, cards: newCards(), event: null, omen: null, scales: null, edict: null, debt: null, eventAt: skip + EVENT_EVERY[0], run: newRun(s.mapBest[s.map]) })
+  Object.assign(s, { wave: 1 + skip, runMaxWave: skip, runBossMax: 0, towers: [], walls: noWalls(), guild: {}, missions: [], goldRate: 0, cards: newCards(), event: null, omen: null, scales: null, edict: null, debt: null, tide: { ready: false, next: Math.max(TIDE.from, skip + TIDE.every) }, eventAt: skip + EVENT_EVERY[0], run: newRun(s.mapBest[s.map]) })
   g.rateAcc = 0
   if (s.map === 'maze') s.walls.hand = Array.from({ length: WALL.start }, () => dealPiece(g.rng))
   const m = getMods(g)
@@ -1195,6 +1196,10 @@ function waveCleared(g: Game) {
   if (s.cards.pending) say(g, 'first_card')
   if (!g.hurt && !s.daily) s.folk += rescued(s, Math.max(1, s.wave - s.runMaxWave), Math.max(0, Math.floor(s.wave / 10) - Math.floor(s.runMaxWave / 10)))
   if (s.wave > s.runMaxWave) Object.assign(s, { runMaxWave: s.wave }), (s.run.bestAt = s.run.time)
+  if (!s.daily && !s.tide.ready && s.wave >= s.tide.next && s.wave % 10) {
+    s.tide = { ready: true, next: s.wave + TIDE.every }
+    toast(g, 'Bajó la marea: ve a ver qué dejó el foso')
+  }
   if (s.map === 'maze' && !s.daily && Math.floor(s.wave / WALL.every) > Math.floor(cleared / WALL.every) && s.walls.hand.length < WALL.hand) {
     s.walls.hand.push(dealPiece(g.rng))
     toast(g, 'Llegó una pieza de muro: ponla desde Construir')
@@ -1219,6 +1224,27 @@ function waveCleared(g: Game) {
   horde(g)
   collect(g)
   advanceWave(g)
+}
+// --- Low tide ---
+/** What a haul is worth on this wave. */
+export function tideHaul(g: Game, haul: Haul) {
+  const s = g.save
+  return {
+    gold: Math.floor(waveGold(s.wave) * haul.coin * WORTH.coin * getMods(g).gold), wall: Math.floor(haul.wall * WORTH.wall),
+    dmg: Math.round(haul.steel * WORTH.steel), haste: Math.round(haul.spark * WORTH.spark), folk: Math.floor(haul.folk * WORTH.folk),
+  }
+}
+export function haulIn(g: Game, haul: Haul) {
+  const s = g.save
+  if (!s.tide.ready) return false
+  const { gold, wall, dmg, haste, folk } = tideHaul(g, haul)
+  s.tide = { ready: false, next: Math.max(s.tide.next, s.wave + TIDE.every) }
+  earn(g, gold)
+  s.lives = Math.max(s.lives, Math.min(maxLives(getMods(g)), s.lives + wall))
+  s.folk += folk
+  g.buffs.dmg += dmg
+  g.buffs.haste += haste
+  return true
 }
 // --- The Crown ---
 /** Lends gold, or lets the player pick a legendary card, right away. */

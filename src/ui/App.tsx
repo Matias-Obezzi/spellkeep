@@ -33,6 +33,7 @@ import { AGAINST, AutoPanel, BestiaryPanel, BuildPanel, FeatsPanel, GuildPanel, 
 import { Workshop } from './Forge.tsx'
 import { CrownPanel } from './Crown.tsx'
 import { SortieClock } from './Sortie.tsx'
+import { TideModal } from './Tide.tsx'
 import { WallHint } from './Walls.tsx'
 import { Town } from './Town.tsx'
 
@@ -62,6 +63,8 @@ const PANELS: Record<Tab, PanelDef> = {
   raid: { title: 'Tu horda', Panel: RaidPanel },
 }
 
+/** How long the tide shows on the battlefield. */
+const TIDE_MS = 40_000
 const clearView = () => (ui.view = noView())
 const setSpeed = (n: number) => act(() => (game.save.speed = n))
 const togglePause = act(() => (ui.paused = !ui.paused))
@@ -353,6 +356,8 @@ export function App() {
               </p>
             ) : ui.fall && !s.daily ? (
               <button className="key flex min-h-11 animate-rise items-center gap-2 bg-gold px-3 text-base text-ember" onClick={act(() => (ui.reviewing = true))}><Icon name="play" className="size-5" />¿Por qué cayó?</button>
+            ) : s.tide.ready && performance.now() - ui.tideAt < TIDE_MS ? (
+              <button className="key flex min-h-11 animate-rise items-center gap-2 bg-gold px-3 text-base text-ember" onClick={act(() => (ui.fishing = true))}><Icon name="drop" className="size-5" />Marea baja</button>
             ) : s.raid ? null : boss?.parts ? <Parts parts={boss.parts} max={boss.maxHp * PART_HP} /> : <Scouts />}
             <span className="flex-1" />
             {s.raid ? <RaidPowers /> : !view.placing && !view.wall && <Spells lit={lesson?.at === 'spell'} onCast={castSpell} />}
@@ -461,6 +466,7 @@ export function App() {
       {ui.picking && !game.decision && !game.ending && !ui.offline && <OfferModal />}
       {ui.visiting && !game.over && game.save.event && !ui.picking && !game.decision && !game.ending && !game.summary && !ui.offline && <VisitModal />}
       {ui.playing && s.trip && !s.trip.left && !s.event && !ui.picking && !ui.scouting && !game.over && <TripMapModal />}
+      {ui.fishing && s.tide.ready && !ui.picking && !ui.visiting && !game.decision && !game.ending && !game.summary && <TideModal />}
       {ui.reviewing && ui.fall && <FallModal />}
       {ui.result && <SideOverModal />}
       {game.ending && <EndingModal key={game.ending} />}

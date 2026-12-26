@@ -21,6 +21,7 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Romper el Sello.** Un segundo reinicio, disponible después de ver un final: entrega los fragmentos y el árbol astral a cambio de esquirlas. Compran reglas nuevas que nunca se pierden, como dos héroes a la vez, hechizos que se repiten o elegir entre cuatro cartas.
 - **Bestiario.** Una página por enemigo y por jefe, con su historia y su debilidad: ese elemento le hace 25% más. Cada parte completada da 5% de daño permanente contra él.
 - **Asedio de la semana.** Desde la oleada 20: tres intentos por semana contra un titán que vuelve más fuerte en cada fase. Eliges si las torres apuntan al escudo, al cuerno, a las grebas o al cuerpo. Paga fragmentos según tu mejor intento.
+- **Marea baja.** Cada ocho oleadas, desde la 12, el foso se vacía y aparece un juego corto de unir tres. Lo que juntas te da oro, muralla, gente para el pueblo y segundos de más daño y ritmo de disparo para la próxima oleada. La batalla espera mientras juegas, y puedes dejarlo para después.
 - **Visitas.** Cada tantas oleadas alguien llega a la puerta con un trato: un mercader, una apuesta, una ruina que fortalece a todos. Espera tres oleadas y se va.
 - **Fusiones.** Dos torres de nivel 5 o más se funden en una de las 8 que no se pueden comprar, y liberan un solar. Las recetas están en Menú, Guía.
 - **Mapas propios.** Trazas el camino con el dedo, eliges dónde se construye y mandas el mapa por enlace. Se juega aparte de tu carrera, con las mismas cartas para todos, y cada mapa guarda tu récord. No da premios. Está en Menú, Batallas.
@@ -68,6 +69,7 @@ Usa Vite, React, TypeScript y Tailwind CSS. El motor (`src/game/sim.ts`) no depe
 | Cartas, engastes y formaciones | `src/game/cards.ts` |
 | Reglas de los jefes | `src/game/edict.ts` |
 | Préstamos y cuotas de la Corona | `src/game/crown.ts` |
+| Marea baja, el juego de unir tres | `src/game/tide.ts` |
 | El pueblo y lo que hace sin ti | `src/game/town.ts` |
 | Piezas del Taller | `src/game/forge.ts` |
 | Reto del día | `src/game/daily.ts` |

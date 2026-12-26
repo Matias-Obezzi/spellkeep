@@ -56,6 +56,13 @@ export function MenuPanel({ go }: PanelProps) {
   const next = comingUp(s)
   return (
     <>
+      {s.tide.ready && (
+        <button className="btn-gold mb-3 flex min-h-14 w-full items-center gap-3 text-left leading-tight" onClick={act(() => (ui.fishing = true))}>
+          <Icon name="drop" className="size-7" />
+          <span className="flex-1">Marea baja<span className="block text-sm font-bold">Un juego corto que ayuda en la próxima oleada</span></span>
+          Ir
+        </button>
+      )}
       {s.event && (
         <button className="btn-gold mb-3 flex min-h-14 w-full items-center gap-3 text-left leading-tight" onClick={act(() => (ui.visiting = true))}>
           <Icon name={eventOf(s.event.id).icon} className="size-7" />

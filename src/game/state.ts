@@ -15,6 +15,7 @@ import { EDICT_IDS, type EdictId } from './edict.ts'
 import { CROWN, type Debt } from './crown.ts'
 import { SORTIE, isSortieSeed, type Sortie } from './sortie.ts'
 import { WALL, WALL_IDS, noWalls, type Walls } from './walls.ts'
+import { TIDE } from './tide.ts'
 import { isMapSeed } from './daily.ts'
 import { MAX_SKETCHES, parseSketch } from './sketch.ts'
 import { parseRaid, type Raid } from './raid.ts'
@@ -154,6 +155,8 @@ export interface Save {
   /** The rule of the next boss, and the wave it comes on; and the last one there was. */
   edict: { id: EdictId; at: number } | null
   lastEdict: EdictId | null
+  /** Whether the tide is low now, and the wave it goes down again after. */
+  tide: { ready: boolean; next: number }
   /** What is owed to the Crown. */
   debt: Debt | null
   /** Recipes made at least once. */
@@ -256,6 +259,7 @@ export const newSave = (): Save => ({
   edict: null,
   lastEdict: null,
   debt: null,
+  tide: { ready: false, next: TIDE.from },
   master: null,
   nemesis: null,
   trophies: [],
@@ -455,6 +459,7 @@ export function parseSave(data: unknown): Save {
     scales: element(scales.element) ? { element: element(scales.element)!, at: int(scales.at, 1, 1, 4100) } : null,
     edict: edict(obj(s.edict).id) ? { id: edict(obj(s.edict).id)!, at: int(obj(s.edict).at, 1, 1, 4100) } : null,
     lastEdict: edict(s.lastEdict) ?? null,
+    tide: { ready: !s.daily && obj(s.tide).ready === true, next: int(obj(s.tide).next, TIDE.from, 1, 4100) },
     debt: s.debt ? { at: int(obj(s.debt).at, 1, 1, 4100), paid: int(obj(s.debt).paid, 0, 0, CROWN.payments.length - 1) } : null,
     fused: strs(s.fused, FUSION_IDS) as TowerId[],
     recipes: strs(s.recipes, EVOLVED) as CardId[],

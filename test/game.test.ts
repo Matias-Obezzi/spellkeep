@@ -8,6 +8,7 @@ import { ENEMIES, FIELDS, FUSION_IDS, bossName, HERO_IDS, MAP_IDS, MASTERY_DMG, 
 import { DAILY_START, dailyPrize, newDaily } from '../src/game/daily.ts'
 import { SORTIE, newSortie, sortiePrize } from '../src/game/sortie.ts'
 import { WALL, WALL_IDS, turned, wallCost } from '../src/game/walls.ts'
+import { anyMove, lined, newBoard, play } from '../src/game/tide.ts'
 import { payment } from '../src/game/crown.ts'
 import type { EdictId } from '../src/game/edict.ts'
 import { EVENT_IDS } from '../src/game/events.ts'
@@ -435,6 +436,38 @@ test('a sortie lasts five minutes, waves follow each other, and taps hit', () =>
   const career = game()
   sim.spawn(career, 'raider', 1, 0, 300)
   assert.ok(!sim.poke(career, career.enemies[0].x, career.enemies[0].y, 40))
+})
+
+test('low tide: three in a line go, the rest fall, there is always a move, and the haul helps', () => {
+  const rng = seeded()
+  let b = newBoard(rng)
+  assert.equal(play(b, 0, 7, rng), null, 'only neighbours')
+  for (let n = 0; n < 200; n++) {
+    assert.equal(lined(b).size, 0)
+    const move = anyMove(b)!
+    const { waves, board, haul } = play(b, ...move, rng)!
+    const gone = waves.reduce((sum, w) => sum + w.gone.size, 0)
+    assert.ok(waves[0].gone.size >= 3 && Object.values(haul).reduce((x, y) => x + y) >= gone)
+    assert.deepEqual([board.length, new Set(board.map((p) => p.id)).size], [36, 36])
+    b = board
+  }
+  const still = b.findIndex((_, i) => i % 6 < 5 && !lined(b.with(i, b[i + 1]).with(i + 1, b[i])).size)
+  assert.equal(play(b, still, still + 1, rng), null, 'a swap that lines nothing up is not a move')
+
+  const g = game()
+  const s = g.save
+  Object.assign(s, { wave: 12, runMaxWave: 11, maxWaveEver: 60, eventAt: 999, lives: 5, seenDialogues: Object.keys(narrative.dialogues) })
+  Object.assign(g, { fighting: true, queue: [], enemies: [] })
+  const haul = { coin: 20, wall: 9, steel: 4, spark: 5, folk: 8 }
+  assert.ok(!sim.haulIn(g, haul), 'nothing before the tide goes down')
+  sim.step(g, 0.01)
+  decideAll(g)
+  assert.ok(s.tide.ready)
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).tide, s.tide)
+  const [gold, folk, lives] = [s.gold, s.folk, s.lives]
+  assert.ok(sim.haulIn(g, haul) && !sim.haulIn(g, haul))
+  assert.ok(s.gold > gold)
+  assert.deepEqual([s.folk - folk, s.lives - lives, g.buffs.dmg, g.buffs.haste], [2, 3, 6, 10])
 })
 
 test('cards that act outside the tower numbers', () => {

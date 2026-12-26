@@ -39,6 +39,10 @@ export const ui = {
   visiting: false,
   /** The player left them waiting. */
   snubbed: false,
+  /** At the moat, with the tide low: the battle waits. */
+  fishing: false,
+  /** When the tide went down: a while later the button leaves the battlefield for the menu. */
+  tideAt: 0,
   /** Looking at the field instead of at the map of the expedition. */
   scouting: false,
   /** How the side run that just ended went. */
@@ -121,7 +125,7 @@ export function replaceSave(save: Save) {
   stopVoice()
   Object.assign(game, createGame(save))
   ui.view = noView()
-  Object.assign(ui, { fall: null, reviewing: false, offline: null, result: null, picking: false, putOff: 0, visiting: false, snubbed: false, scouting: false })
+  Object.assign(ui, { fall: null, reviewing: false, offline: null, result: null, picking: false, putOff: 0, visiting: false, snubbed: false, scouting: false, fishing: false, tideAt: 0 })
   setAudioPrefs(save.audioPrefs)
   persist()
   refresh()
@@ -369,9 +373,11 @@ export function startLoop(renderer: Renderer): () => void {
       ui.putOff = Math.min(ui.putOff, pending)
       if (pending > ui.putOff && !ui.picking && !game.save.auto.wave && !game.decision && !game.ending && !game.summary && !game.over && !ui.offline) openCards()
       if (ui.fall && !aside && !ui.reviewing && now - ui.fallAt > FALL_MS) ui.fall = null
+      if (!game.save.tide.ready) ui.tideAt = 0
+      else ui.tideAt ||= now
       if (!game.save.event) Object.assign(ui, { visiting: false, snubbed: false })
       else if (!ui.snubbed && !ui.picking && !game.save.auto.wave && !game.decision && !game.ending && !game.summary && !ui.offline) ui.visiting = true
-      if (!ui.paused && !ui.visiting && !ui.offline && !ui.picking && !ui.reviewing && !game.summary) {
+      if (!ui.paused && !ui.visiting && !ui.fishing && !ui.offline && !ui.picking && !ui.reviewing && !game.summary) {
         // Aiming a spell slows time down: at x3 nobody would hit anything.
         const total = dt * (ui.view.casting ? 0.3 : game.save.speed)
         const n = Math.ceil(total / MAX_STEP)
