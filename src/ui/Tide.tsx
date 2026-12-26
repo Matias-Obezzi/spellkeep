@@ -74,10 +74,9 @@ export function TideModal() {
   }, [board, moves])
   return (
     <Modal title="Marea baja" onCancel={moves === TIDE.moves ? later : undefined} broad>
-      <div className="wide:grid wide:grid-cols-2 wide:items-start wide:gap-5">
-        <div>
-          <p className="mb-3 leading-snug text-soft">{moves ? <>Junta tres o más iguales. <strong className="text-bone">{moves > 1 ? `Quedan ${moves} movimientos` : 'Queda 1 movimiento'}.</strong></> : <strong className="text-bone">El agua vuelve a subir. Esto es lo que juntaste.</strong>}</p>
-          <div className={`relative mx-auto aspect-square w-full max-w-88 touch-none rounded-2xl bg-line/60 wide:max-w-[min(22rem,68dvh)] ${moves ? '' : 'opacity-50'}`}>
+      <div className="wide:grid wide:grid-cols-[auto_1fr] wide:items-start wide:gap-x-5">
+          <p className="mb-3 leading-snug wide:col-start-2 text-soft">{moves ? <>Junta tres o más iguales. <strong className="text-bone">{moves > 1 ? `Quedan ${moves} movimientos` : 'Queda 1 movimiento'}.</strong></> : <strong className="text-bone">El agua vuelve a subir. Esto es lo que juntaste.</strong>}</p>
+          <div className={`relative mx-auto aspect-square w-full max-w-88 touch-none rounded-2xl bg-line/60 wide:col-start-1 wide:row-span-2 wide:row-start-1 wide:w-[min(22rem,62dvh)] ${moves ? '' : 'opacity-50'}`}>
             {[...board.entries()].sort(([, a], [, b]) => a.id - b.id).map(([i, p]) => (
               <button
                 key={p.id}
@@ -107,11 +106,10 @@ export function TideModal() {
               </button>
             ))}
           </div>
-        </div>
-        <div>
-          <ul aria-label="Lo que juntaste" className="mt-3 grid grid-cols-5 gap-1.5 text-center text-sm leading-tight font-extrabold wide:mt-0 wide:grid-cols-1 wide:text-left wide:text-base">
+        <div className="wide:col-start-2">
+          <ul aria-label="Lo que juntaste" className="mt-3 grid grid-cols-5 gap-1.5 text-center text-sm leading-tight font-extrabold wide:mt-0">
             {FINDS.map((k) => (
-              <li key={k} className="tile flex flex-col items-center gap-1 px-1 py-2 wide:flex-row wide:gap-3 wide:px-3">
+              <li key={k} className="tile flex flex-col items-center gap-1 px-1 py-2">
                 <span className={`grid size-7 place-items-center rounded-lg bg-linear-to-b ${LOOK[k].color}`}><Icon name={LOOK[k].icon} className="size-5" /></span>
                 <span>{got[k]}<span className="block text-xs font-medium text-soft">{{ coin: 'oro', wall: 'muralla', steel: 'daño ×2', spark: 'ritmo ×1,5', folk: 'gente' }[k]}</span></span>
               </li>
