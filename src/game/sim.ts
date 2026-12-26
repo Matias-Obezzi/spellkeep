@@ -1,7 +1,7 @@
 import {
   FLOOD_SLOW, LEARN, NIGHT, ROCK, brokenBridge, isFlooded, isNight, ASTRAL, AUTO_NODES, AUTO_WAVE_AT, BRAM_MEND, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GRAFT_LEVEL, GUILD, H, HEROES, HERO_AURA, HERO_IDS, HERO_SPEED, MARA_RATE, METEOR_RADIUS, METEOR_SHARE, MASTERY_DMG, POWER_EVERY, POWER_WINDUP, RELICS, SEAL, SHARD_PRICE, SLOTS, SPELLS, SPELL_IDS, TOMAS_GOLD, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel, spentOn,
-  nodeCost, pointAt, waveGold, waveGroups, type Attack, type AstralId, type ChallengeId, type Element, type EnemyId, type GuildId, type HeroId, type MapId,
-  type ModKey, type PowerId, type SealId, type SpellId, type TowerId,
+  lengthOf, nodeCost, pointAt, roadOf, seals, wayOn, waveGold, waveGroups, type Attack, type AstralId, type ChallengeId, type Element, type EnemyId, type Field, type GuildId, type HeroId, type MapId,
+  type ModKey, type PowerId, type Road, type SealId, type SpellId, type TowerId,
 } from './content.ts'
 import {
   CARD_EVERY, activeCards, deckSize, evolutionOf, CARDS, drawOffer, formation, formations, playHand, rowOf, rowSize, rowTypes, type CardId, type Formation, type Rule,
@@ -28,7 +28,8 @@ export interface Enemy {
   gold: number
   /** Counted along its road; every road of a map ends at the same distance. */
   dist: number
-  road: number
+  /** Index in the field, or a road of its own after the open field changed under its feet. */
+  road: number | Road
   lane: number
   x: number
   y: number
@@ -164,6 +165,8 @@ export interface Game {
   focus: PartId | null
   /** Fire left on the ground by a hero with a torch. */
   embers: { x: number; y: number; left: number; burn: number }[]
+  /** The field the enemies are walking on. */
+  field: Field
   toasts: { id: number; text: string; until: number }[]
   rng: () => number
 }
@@ -184,7 +187,7 @@ export function createGame(save: Save = newSave(), rng: () => number = Math.rand
     save, enemies: [], shots: [], queue: [], goldPerHp: 0, clock: 0, fighting: false, hurt: false, timer: WAVE_PAUSE,
     cooldown: SLOTS.map(() => 0), aim: SLOTS.map(() => 0), buffs: { dmg: 0, gold: 0, haste: 0 }, golden: [],
     spellIn: { meteor: 0, frost: 0, fury: 0 }, fury: { row: -1, left: 0 }, rockIn: ROCK.every, hushed: { row: -1, left: 0 },
-    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, over: false, toasts: [], rng, heroes: atGate(save), echoes: [], focus: null, embers: [],
+    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, over: false, toasts: [], rng, heroes: atGate(save), echoes: [], focus: null, embers: [], field: fieldOf(save),
   }
   checkDecisions(g)
   return g
@@ -314,9 +317,12 @@ function place(g: Game, slot: number, type: TowerId, cost: number, standIn = fal
 }
 const buildFx = (g: Game, slot: number) => emit(g, { k: 'build', x: SLOTS[slot][0], y: SLOTS[slot][1] })
 
+export const SEALED = 'Ahí taparías el único paso: deja un hueco en otro lado.'
 export function build(g: Game, slot: number, type: TowerId) {
   const cost = buildCost(g.save, type, getMods(g))
-  if (!fieldOf(g.save).slots.includes(slot) || towerAt(g.save, slot) || !isUnlocked(g.save, type) || !pay(g, cost)) return false
+  if (!fieldOf(g.save).slots.includes(slot) || towerAt(g.save, slot) || !isUnlocked(g.save, type)) return false
+  if (seals(g.save, slot)) return toast(g, SEALED), false
+  if (!pay(g, cost)) return false
   reforming(g, slot, () => place(g, slot, type, cost))
   return true
 }
@@ -377,7 +383,7 @@ export function planMissing(s: Save, m: Mods) {
   return activePlan(s)
     .filter((p) => {
       const t = towerAt(s, p.slot)
-      return (isUnlocked(s, p.type) || s.fused.includes(p.type)) && (!t || (isStandIn(t) && p.type !== STAND_IN))
+      return (isUnlocked(s, p.type) || s.fused.includes(p.type)) && !seals(s, p.slot) && (!t || (isStandIn(t) && p.type !== STAND_IN))
     })
     .map((p) => ({ ...p, old: towerAt(s, p.slot), cost: buildCost(s, p.type, m) }))
     .sort((a, b) => a.cost - b.cost)
@@ -551,11 +557,9 @@ export function buyAstral(g: Game, id: AstralId) {
   const level = g.save.astral[id] ?? 0
   const cost = nodeCost(n, level)
   if (level >= n.max || (n.needs && (g.save.astral[n.needs[0]] ?? 0) < n.needs[1]) || g.save.fragments < cost) return false
-  const before = fieldOf(g.save).len
   g.save.fragments -= cost
   g.save.astral[id] = level + 1
-  // New land goes before the old entrance: whoever is on the road keeps their place.
-  for (const e of g.enemies) e.dist += fieldOf(g.save).len - before
+  reroute(g, fieldOf(g.save))
   if (n.mod === 'lives') g.save.lives = Math.min(g.save.lives + n.per, maxLives(getMods(g)))
   // The first plan comes with the defense that earned it.
   if (id === 'blueprint' && !g.save.plans[0].length) g.save.plans[0] = g.save.lastBoard
@@ -1084,7 +1088,7 @@ function bountyAt(s: Save, e: Enemy, m: Mods) {
   }
   return best
 }
-export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist = 0, road = 0) {
+export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist = 0, road: number | Road = 0) {
   const def = ENEMIES[type]
   const { omen } = g.save
   let hp = enemyHp(wave, sealOf(g.save, 'calm')) * def.hp * (omen?.hp ?? 1) * (g.save.trip ? tripHp(g.save.trip.level, wave) : g.save.daily && !isSiege(g.save) ? DAILY_RAMP ** (wave - DAILY_START) : 1)
@@ -1093,7 +1097,7 @@ export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist =
   const armored = type !== 'boss' && scaled(g.save, wave)
   if (armored) gold *= LEARN.gold
   const field = fieldOf(g.save)
-  dist = Math.max(field.roads[road].from, dist)
+  dist = Math.max(roadOf(field, road).from, dist)
   const [x, y] = pointAt(field, dist, road)
   const titan = type === 'boss' && isSiege(g.save)
   if (titan) hp *= titanHp(wave)
@@ -1234,7 +1238,7 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false, by?: T
   else e.hp -= dmg
   e.flash = 0.1
   if (a.corrode) e.armor = Math.max(0, e.armor - a.corrode)
-  if (a.push) e.dist = Math.max(fieldOf(g.save).roads[e.road ?? 0].from, e.dist - (a.push * (e.type === 'boss' ? 0.2 : 1)) / (1 + e.pushed++ * 0.6))
+  if (a.push) e.dist = Math.max(roadOf(fieldOf(g.save), e.road).from, e.dist - (a.push * (e.type === 'boss' ? 0.2 : 1)) / (1 + e.pushed++ * 0.6))
   if (a.slow) {
     e.slow = Math.max(e.slowT > 0 ? e.slow : 0, a.slow * (e.type === 'boss' ? 0.5 : 1))
     e.slowT = Math.max(e.slowT, 1.5)
@@ -1421,11 +1425,31 @@ function autoUpgrade(g: Game, m: Mods) {
 }
 
 /** Advances the world by dt seconds. Callers keep dt small (see loop.ts). */
+/** New land goes before the old entrance, so whoever is on the road keeps their place. On the open field, where a
+ *  tower may have gone up or down, everybody looks for the way from where they are. */
+function reroute(g: Game, field: Field) {
+  const { flow } = field
+  if (field.map !== 'maze') for (const e of g.enemies) e.dist += field.len - g.field.len
+  else for (const e of g.enemies) {
+    const { path, from } = roadOf(g.field, e.road)
+    let i = 1
+    for (let left = e.dist - from; i < path.length - 1; i++) if ((left -= lengthOf([path[i - 1], path[i]])) < 0) break
+    const at = pointAt(g.field, e.dist, e.road)
+    const [back, on] = [path[i - 1], path[i]]
+    const turns = flow?.isWall(on) && flow.has(back) && !flow.isWall(back)
+    const walked = path.slice(0, i)
+    const road = turns ? [...walked, at, ...wayOn(field, back)] : [...walked, ...wayOn(field, on)]
+    e.road = { path: road, from: field.len - lengthOf(road) }
+    e.dist = e.road.from + lengthOf([...walked, at])
+  }
+  g.field = field
+}
 export function step(g: Game, dt: number) {
   if (g.decision || g.ending || g.over) return
   const s = g.save
   const m = getMods(g)
   const field = fieldOf(s)
+  if (field !== g.field) reroute(g, field)
   g.clock += dt
   s.stats.playTime += dt
   // Choosing the way on an expedition isn't on the clock.
@@ -1450,7 +1474,7 @@ export function step(g: Game, dt: number) {
     e.ward -= dt
     if (awake && e.type === 'boss' && e.hp > 0) bossTurn(g, e, dt)
     if (e.parts && e.hp > 0) titanTurn(g, e, dt)
-    if (awake && def.blink && e.dist > field.roads[e.road].from + 40 && (e.blinkIn -= dt) <= 0) {
+    if (awake && def.blink && e.dist > roadOf(field, e.road).from + 40 && (e.blinkIn -= dt) <= 0) {
       e.blinkIn = def.blink
       emit(g, { k: 'blink', x: e.x, y: e.y })
       e.dist += 70

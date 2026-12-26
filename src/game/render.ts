@@ -1,5 +1,5 @@
 import { EL_COLOR, TOWER_SCALE, drawBoardTower, drawEnemy, drawHero, drawLabel, drawProjectile, drawScene, drawTower, glow, setDetail, wear, type Scene } from './art.ts'
-import { brokenBridge, isNight, FIELDS, H, HEROES, HERO_AURA, METEOR_RADIUS, POWER_WINDUP, SLOTS, W, actOf, fieldOf, pointAt, type Field, type HeroId, type SpellId, type TowerId } from './content.ts'
+import { brokenBridge, isNight, FIELDS, H, HEROES, HERO_AURA, METEOR_RADIUS, POWER_WINDUP, SLOTS, W, actOf, fieldOf, pointAt, withWall, type Field, type HeroId, type SpellId, type TowerId } from './content.ts'
 import { rowOf } from './cards.ts'
 import { EMBER_RADIUS } from './gear.ts'
 import { fmt } from './format.ts'
@@ -265,7 +265,7 @@ export class Renderer {
     const hurt = s.lives < maxLives(m) * 0.5
     const field = fieldOf(s)
     const scene: Scene = { act: actOf(s.wave), skin: s.skins.map, field, flags: s.storyFlags, hurt, night: isNight(s), down: brokenBridge(s) }
-    const key = `${scene.act}|${scene.skin}|${field.map}|${field.slots.length}|${scene.flags}|${hurt}|${scene.night}|${scene.down}`
+    const key = `${scene.act}|${scene.skin}|${field.map}|${field.slots.length}|${scene.flags}|${hurt}|${scene.night}|${scene.down}|${field.flow ? field.roads[0].path.join() : ''}`
     if (key !== this.bgKey) {
       this.bgKey = key
       this.bg.width = this.canvas.width + cam.overX * dpr
@@ -529,6 +529,19 @@ export class Renderer {
       c.stroke()
       c.globalAlpha = 1
       const tower = towerAt(g.save, i) ?? (view.placing && on ? { type: view.placing, slot: i, level: 1, branch: null, spent: 0 } : null)
+      // Where they would walk if a tower went here.
+      const after = on && free && withWall(g.save, i)
+      if (after && after.flow) {
+        c.strokeStyle = after.flow.shut ? '#ff5a4a' : '#ffd23f'
+        c.lineWidth = 6
+        c.setLineDash([2, 16])
+        c.lineDashOffset = -t * 40
+        c.beginPath()
+        for (const p of after.flow.shut ? [] : after.roads[0].path) c.lineTo(...p)
+        if (after.flow.shut) c.ellipse(x, y + 3, 40, 21, 0, 0, TAU)
+        c.stroke()
+        c.setLineDash([])
+      }
       if (!on || !tower) continue
       c.fillStyle = '#ffd23f14'
       c.strokeStyle = '#ffd23f88'

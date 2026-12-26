@@ -1,5 +1,5 @@
 import { formations } from './cards.ts'
-import { AUTO_WAVE_AT, BRANCH_LEVEL, ENEMIES, FUSE_LEVEL, FUSION_IDS, HEROES, HERO_IDS, PRESTIGE_WAVE, SHOP_IDS, SPELLS, SPELL_IDS, TOWERS } from './content.ts'
+import { AUTO_WAVE_AT, BRANCH_LEVEL, ENEMIES, FIELDS, FUSE_LEVEL, FUSION_IDS, HEROES, HERO_IDS, PRESTIGE_WAVE, SHOP_IDS, SPELLS, SPELL_IDS, TOWERS, fieldOf } from './content.ts'
 import { isReady } from './goals.ts'
 import type { Game } from './sim.ts'
 import type { Save } from './state.ts'
@@ -49,6 +49,7 @@ const LESSONS = {
   build: { text: 'Toca un solar y levanta tu primera torre', when: () => true, done: (s) => s.towers.length > 0 },
   spell: { text: 'Lanza un hechizo: tócalo y después toca el camino', at: 'spell', when: (g) => g.save.maxWaveEver + 1 >= SPELLS.meteor.unlockWave && g.enemies.length > 3 && g.save.challenge !== 'mute', done: (s) => s.stats.spells > 0 },
   call: { text: 'Toca el sello para adelantar la oleada: paga oro extra', at: 'wave', when: (g) => !g.fighting && g.save.towers.length > 0, done: (s) => s.stats.calls > 0 },
+  maze: { text: 'Las torres son muros: ponlas en hilera y alarga el camino', when: (g) => g.save.map === 'maze', done: (s) => s.map === 'maze' && fieldOf(s).len > FIELDS.maze[s.astral.estate ?? 0].len + 200 },
   upgrade: { text: 'Toca una torre para subirla de nivel', when: (g) => g.save.wave > 1 && g.save.gold >= 30, done: (s) => s.stats.upgrades > 0, slot: (s) => s.towers[0]?.slot },
   guild: { text: 'Abrió el Gremio: mejora todas las torres a la vez', at: 'guild', when: (g) => isOpen(g.save, 'guild') && g.save.gold >= 60, done: (s) => Object.keys(s.guild).length > 0 },
   row: { text: 'Pon dos torres iguales en la misma fila: pegan más fuerte', when: (g) => g.save.wave > 3 && g.save.towers.length > 1, done: (s) => formations(s).some((r) => r.name) },

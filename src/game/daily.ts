@@ -1,5 +1,5 @@
 import { CARD_EVERY, drawOffer } from './cards.ts'
-import { CHALLENGE_IDS, MAP_IDS, waveGold } from './content.ts'
+import { CHALLENGE_IDS, FIXED_MAPS, waveGold } from './content.ts'
 import { narrative } from '../data/narrative.ts'
 import { START_GOLD, newSave, type Save } from './state.ts'
 
@@ -30,7 +30,7 @@ const pick = <T>(list: T[], rng: () => number) => list[Math.floor(rng() * list.l
 export function dailyRules(date: string) {
   const rng = seeded(date)
   // "No cards" would throw away the opening hand.
-  return { map: pick(MAP_IDS, rng), challenge: pick(CHALLENGE_IDS.filter((id) => id !== 'bare'), rng) }
+  return { map: pick(FIXED_MAPS, rng), challenge: pick(CHALLENGE_IDS.filter((id) => id !== 'bare'), rng) }
 }
 /** A fresh run of that day. Only looks and preferences come along from the career. */
 export function newDaily(date: string, { audioPrefs, skins, rebirths, speed }: Save): Save {

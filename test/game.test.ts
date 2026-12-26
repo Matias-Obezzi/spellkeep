@@ -55,7 +55,8 @@ test('build plots stay clear of the road and of each other, at every size of the
     assert.equal(f.rows.length, new Set(f.slots.map(rowOf)).size)
     for (const [i, slot] of f.slots.entries()) {
       const [x, y] = SLOTS[slot]
-      for (const [road, { from }] of f.roads.entries())
+      // On the open field the plots are the road.
+      if (f.map !== 'maze' || y < 150 || y > 600) for (const [road, { from }] of f.roads.entries())
         for (let d = from; d <= f.len; d += 5) {
           const [px, py] = pointAt(f, d, road)
           assert.ok(Math.hypot(px - x, py - y) > 50, `${f.map} slot ${x},${y} on the road`)
@@ -866,6 +867,43 @@ test('a defense travels in a link and the horde is measured against it', () => {
   attack(g)
   for (let i = 0; i < 200 && !g.over; i++) run(g, 1)
   assert.ok(g.over && g.save.lives <= 0)
+})
+
+test('on the open field towers are walls: the way goes around them, can not be closed, and those walking turn', () => {
+  const g = game()
+  const s = g.save
+  s.map = 'maze'
+  s.gold = 1e9
+  const at = (x: number, y: number) => fieldOf(s).slots.find((i) => SLOTS[i][0] === x && SLOTS[i][1] === y)!
+  const bare = fieldOf(s).len
+  const wall = (y: number, ...xs: number[]) => xs.map((x) => sim.build(g, at(x, y), 'archer'))
+  assert.ok(wall(260, 75, 150, 225, 300, 375, 450).every(Boolean))
+  assert.equal(fieldOf(s).len, bare + 450)
+  assert.deepEqual(wall(260, 525), [false], 'the last gap stays open')
+  assert.ok(g.toasts.some((t) => t.text === sim.SEALED))
+  for (const f of [fieldOf(s)]) for (let d = 0; d <= f.len; d += 5) for (const t of s.towers) assert.ok(Math.hypot(pointAt(f, d)[0] - SLOTS[t.slot][0], pointAt(f, d)[1] - SLOTS[t.slot][1]) > 50)
+
+  // Everybody keeps their place when the way changes, and all of them still get to the castle.
+  g.fighting = true
+  g.save.towers.forEach((t) => (g.cooldown[t.slot] = 1e9))
+  for (const d of [100, 500, 700, 950, 1300, 2000]) sim.spawn(g, 'brute', 1, 0, d)
+  sim.step(g, 1e-6)
+  const before = g.enemies.map((e) => [e.x, e.y])
+  assert.ok(wall(410, 150, 225, 300, 375, 450, 525).every(Boolean))
+  sim.sell(g, at(300, 260))
+  g.save.towers.forEach((t) => (g.cooldown[t.slot] = 1e9))
+  sim.step(g, 1e-6)
+  for (const [i, e] of g.enemies.entries()) assert.ok(Math.hypot(e.x - before[i][0], e.y - before[i][1]) < 0.1, `enemy ${i} jumped`)
+  for (const e of g.enemies) assert.deepEqual(pointAt(fieldOf(s), fieldOf(s).len, e.road), [450, 640])
+  const lives = s.lives
+  g.timer = 1e9
+  for (let i = 0; i < 4000 && g.enemies.length; i++) {
+    const was = g.enemies.map((e) => [e, e.x, e.y] as const)
+    sim.step(g, 0.05)
+    for (const [e, x, y] of was) assert.ok(Math.hypot(e.x - x, e.y - y) < 12, 'nobody teleports')
+  }
+  assert.equal(s.lives < lives, true)
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).towers, s.towers)
 })
 
 test('the horde learns the element that kills it, wears armor for a while and forgets', () => {

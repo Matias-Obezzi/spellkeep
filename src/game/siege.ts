@@ -1,5 +1,5 @@
 import { CARD_EVERY, drawOffer } from './cards.ts'
-import { MAP_IDS, waveGold, type Element } from './content.ts'
+import { FIXED_MAPS, waveGold, type Element } from './content.ts'
 import { narrative } from '../data/narrative.ts'
 import { seeded } from './daily.ts'
 import { START_GOLD, newSave, type Save } from './state.ts'
@@ -48,7 +48,7 @@ export function weekOf(date = new Date()) {
 export const isSiege = (s: Pick<Save, 'daily'>) => !!s.daily?.includes('W')
 export function siegeRules(week: string) {
   const rng = seeded(week)
-  return { map: MAP_IDS[Math.floor(rng() * MAP_IDS.length)], titan: TITANS[Math.floor(rng() * TITANS.length)] }
+  return { map: FIXED_MAPS[Math.floor(rng() * FIXED_MAPS.length)], titan: TITANS[Math.floor(rng() * TITANS.length)] }
 }
 export const phaseOf = (wave: number) => (wave - FIRST_PHASE) / PHASE_STEP + 1
 /** The boss wave whose power each phase borrows. */

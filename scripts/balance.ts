@@ -1,7 +1,7 @@
 // Headless greedy player: prints the pace of a career. Usage: npm run balance [prestiges] [map], or: npm run balance daily [date], or: npm run balance siege [week], or: npm run balance seal [breaks], or: npm run balance trip [level].
 // SEED=n changes the luck.
 import { CARDS, deckSize, rowOf, type CardId } from '../src/game/cards.ts'
-import { ASTRAL, GUILD, SEAL, MAP_IDS, SHOP_IDS, TOWERS, fieldOf, nodeCost, type TowerId } from '../src/game/content.ts'
+import { ASTRAL, GUILD, SEAL, MAP_IDS, SHOP_IDS, SLOTS, TOWERS, fieldOf, nodeCost, seals, withWall, type TowerId } from '../src/game/content.ts'
 import { newDaily } from '../src/game/daily.ts'
 import { newTrip, stopOf, tripMap, tripPrize, waysOn, type StopId } from '../src/game/trip.ts'
 import { newSiege, siegePrize } from '../src/game/siege.ts'
@@ -41,7 +41,10 @@ function shop() {
     const total = strength()
     const picks: { v: number; cost: number; go: () => unknown }[] = []
     // One candidate plot per row: which row matters for formations.
-    const free = fieldOf(s).slots.map((i) => ({ i, row: rowOf(i) })).filter((x) => !sim.towerAt(s, x.i))
+    let free = fieldOf(s).slots.map((i) => ({ i, row: rowOf(i) })).filter((x) => !sim.towerAt(s, x.i))
+    // On the open field two walls come first, then whatever leaves the way as long.
+    const wall = free.filter((x) => (x.row === 2 && SLOTS[x.i][0] < 525) || (x.row === 4 && SLOTS[x.i][0] > 75))
+    if (s.map === 'maze') free = wall.length ? wall : free.filter((x) => !seals(s, x.i) && withWall(s, x.i).len >= fieldOf(s).len && x.row !== 5)
     const plots = free.filter((x, k) => free.findIndex((z) => z.row === x.row) === k)
     for (const type of SHOP_IDS.filter((t) => sim.isUnlocked(s, t))) {
       const cost = sim.buildCost(s, type, m)

@@ -1,3 +1,4 @@
+import { GATE, flow, type Flow } from './maze.ts'
 import type { SpeakerId } from '../data/narrative.ts'
 export const ELEMENTS = ['phys', 'fire', 'ice', 'bolt', 'arcane', 'acid'] as const
 export type Element = (typeof ELEMENTS)[number]
@@ -484,7 +485,7 @@ export const spentOn = <Id extends string>(nodes: Node<Id>[], levels: Partial<Re
 export const W = 600
 export const H = 760
 export type Point = [number, number]
-export type MapId = 'valley' | 'cliffs' | 'cross' | 'gates'
+export type MapId = 'valley' | 'cliffs' | 'cross' | 'gates' | 'maze'
 interface MapDef {
   name: string
   desc: string
@@ -535,8 +536,19 @@ export const MAPS: Record<MapId, MapDef> = {
       [714, 55, 130, 205, 280, 355],
     ],
   },
+  maze: {
+    name: 'Campo abierto', desc: 'El camino lo trazas tú',
+    rule: 'Las torres son los muros: los enemigos buscan el paso más corto entre ellas. Hay que dejarles uno',
+    roads: [[[510, 110], [75, 110], [75, 560], [300, 560], [300, 640], [450, 640]]],
+    rows: [
+      [40, 355, 430], [185, 150, 225, 300, 375, 450, 525], [260, 75, 150, 225, 300, 375, 450, 525], [335, 75, 150, 225, 300, 375, 450, 525],
+      [410, 75, 150, 225, 300, 375, 450, 525], [485, 75, 150, 225, 300, 375], [560, 75, 150, 225], [714, 55, 130, 205, 280, 355],
+    ],
+  },
 }
 export const MAP_IDS = Object.keys(MAPS) as MapId[]
+/** The dailies, sieges, trips and duels stay on these: a longer list would change every code already shared. */
+export const FIXED_MAPS = MAP_IDS.filter((id) => id !== 'maze')
 /** Each estate adds, on top of the map, one more stretch of road from side to side and a row of plots above it. */
 const roadY = (estate: number) => 110 - 160 * estate
 const estateRow = (estate: number) => [roadY(estate) - 80, ...[0, 1, 2, 3, 4, 5].map((i) => (estate % 2 ? 170 : 55) + i * 75)]
@@ -557,14 +569,16 @@ export interface Field {
   len: number
   /** Indexes in SLOTS. */
   slots: number[]
-  /** Plots each row has. */
+  /** Plots that make a full row. */
   rows: number[]
   /** Highest point worth showing. */
   top: number
   /** The three rows closest to the castle start at this height. */
   near: number
+  /** Only on the open field: how to go on from any step of it. */
+  flow?: Flow
 }
-const lengthOf = (path: Point[]) => path.slice(1).reduce((n, b, i) => n + Math.hypot(b[0] - path[i][0], b[1] - path[i][1]), 0)
+export const lengthOf = (path: Point[]) => path.slice(1).reduce((n, b, i) => n + Math.hypot(b[0] - path[i][0], b[1] - path[i][1]), 0)
 /** One field per map and number of estates. */
 export const FIELDS = Object.fromEntries(MAP_IDS.map((map) => {
   const { roads, rows } = MAPS[map]
@@ -579,7 +593,9 @@ export const FIELDS = Object.fromEntries(MAP_IDS.map((map) => {
     const len = Math.max(...paths.map(lengthOf))
     const owned = land.slice(0, rows.length + estates).map(([, ...xs]) => xs.length)
     return {
-      map, len, rows: owned,
+      map, len,
+      // Walls across the open field need a gap.
+      rows: owned.map((n, i) => (map === 'maze' && i > 1 && i < 6 ? n - 1 : n)),
       roads: paths.map((path) => ({ path, from: len - lengthOf(path) })),
       slots: Array.from({ length: owned.reduce((a, b) => a + b, 0) }, (_, i) => first + i),
       top: estates ? roadY(estates) - 150 : -14,
@@ -587,7 +603,34 @@ export const FIELDS = Object.fromEntries(MAP_IDS.map((map) => {
     }
   })]
 })) as Record<MapId, Field[]>
-export const fieldOf = (s: { map: MapId; astral: Partial<Record<AstralId, number>> }) => FIELDS[s.map][s.astral.estate ?? 0]
+type Ground = { map: MapId; astral: Partial<Record<AstralId, number>>; towers?: { slot: number }[] }
+export const fieldOf = (s: Ground) => (s.map === 'maze' && s.towers?.length ? mazeField(s.astral.estate ?? 0, s.towers.map((t) => t.slot)) : FIELDS[s.map][s.astral.estate ?? 0])
+
+const mazes = new Map<string, Field>()
+const inMaze = (slot: number) => ROW_OF[slot] > 0 && ROW_OF[slot] < 7
+function mazeField(estates: number, built: number[]): Field {
+  const walls = built.filter(inMaze).sort((a, b) => a - b)
+  const key = `${estates}|${walls}`
+  const known = mazes.get(key)
+  if (known) return known
+  const base = FIELDS.maze[estates]
+  const run = flow(base.slots.filter(inMaze).map((i) => SLOTS[i]), walls.map((i) => SLOTS[i]))
+  const main = base.roads[0].path
+  const path = [...main.slice(0, -4), ...run.way(GATE), ...main.slice(-2)]
+  const field: Field = { ...base, len: lengthOf(path), roads: [{ path, from: 0 }], flow: run }
+  if (mazes.size > 300) mazes.clear()
+  mazes.set(key, field)
+  return field
+}
+/** The open field with one more tower. */
+export const withWall = (s: Ground, slot: number) => fieldOf({ ...s, towers: [...(s.towers ?? []), { slot }] })
+/** Whether a tower there would leave no way to the castle. */
+export const seals = (s: Ground, slot: number) => s.map === 'maze' && inMaze(slot) && !s.towers?.some((t) => t.slot === slot) && !!withWall(s, slot).flow?.shut
+/** From a corner of the open field's road, or a step of the field, to the castle. */
+export function wayOn({ roads: [{ path }], flow }: Field, from: Point): Point[] {
+  if (flow?.has(from)) return [...flow.way(from), ...path.slice(-2)]
+  return path.slice(path.findIndex((p) => p[0] === from[0] && p[1] === from[1]))
+}
 
 // --- What only happens on each map ---
 type Place = { map: MapId; wave: number }
@@ -601,8 +644,10 @@ export const isNight = ({ map, wave }: Place) => map === 'cross' && (wave - 1) %
 export const brokenBridge = ({ map, wave }: Place) => (map === 'gates' && wave > 10 && (wave - 1) % 10 < 4 ? Math.floor((wave - 1) / 10) % 2 : -1)
 export const ROCK = { every: 15, share: 0.2, radius: 55 }
 
-export function pointAt({ roads }: Field, dist: number, road = 0): Point {
-  const { path, from } = roads[road]
+/** Whoever had to look for another way carries their own road. */
+export const roadOf = ({ roads }: Field, road: number | Road) => (typeof road === 'number' ? roads[road] : road)
+export function pointAt(field: Field, dist: number, road: number | Road = 0): Point {
+  const { path, from } = roadOf(field, road)
   dist -= from
   for (let i = 1; i < path.length; i++) {
     const [a, b] = [path[i - 1], path[i]]

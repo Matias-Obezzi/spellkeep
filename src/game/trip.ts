@@ -1,5 +1,5 @@
 import { drawOffer } from './cards.ts'
-import { MAP_IDS } from './content.ts'
+import { FIXED_MAPS } from './content.ts'
 import { narrative } from '../data/narrative.ts'
 import { seeded } from './daily.ts'
 import { START_GOLD, newSave, type Save } from './state.ts'
@@ -78,7 +78,7 @@ export const tripPrize = ({ path, won, level }: Trip) => (won ? FLOORS + 4 + 2 *
 export function newTrip(seed: string, level: number, { audioPrefs, skins, rebirths, speed }: Save): Save {
   const rng = seeded(seed)
   const s: Save = {
-    ...newSave(), daily: seed, trip: { level, path: [], left: 0, bought: 0, won: false }, map: MAP_IDS[Math.floor(rng() * MAP_IDS.length)],
+    ...newSave(), daily: seed, trip: { level, path: [], left: 0, bought: 0, won: false }, map: FIXED_MAPS[Math.floor(rng() * FIXED_MAPS.length)],
     audioPrefs: { ...audioPrefs }, skins: { ...skins }, rebirths, speed,
     // Two more spaces than a new career: the deck is the point here.
     astral: { deck: 2 }, maxWaveEver: 60, seenDialogues: Object.keys(narrative.dialogues), gold: START_GOLD * 1.5,

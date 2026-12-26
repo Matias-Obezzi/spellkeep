@@ -4,7 +4,7 @@ import { EL_COLOR, enemyIcon, skinPreview, towerIcon } from '../game/art.ts'
 import { setAudioPrefs } from '../game/audio.ts'
 import { formation, playHand, rowOf, rowSize, rowTypes } from '../game/cards.ts'
 import {
-  ASTRAL, LEARN, SEAL, SHARD_PRICE, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, CHALLENGE_IDS, FIELDS, FUSE_LEVEL, GUILD, H, HEROES, HERO_IDS, MAPS, MAP_IDS, MASTERY_DMG, MASTERY_MAX, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, TOWER_IDS, W, actOf, fieldOf, masteryLevel, masteryXp, nodeCost,
+  ASTRAL, LEARN, SEAL, SHARD_PRICE, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, CHALLENGE_IDS, FIELDS, FUSE_LEVEL, GUILD, H, HEROES, HERO_IDS, MAPS, MAP_IDS, MASTERY_DMG, MASTERY_MAX, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, TOWER_IDS, W, actOf, fieldOf, masteryLevel, masteryXp, nodeCost, seals,
   type Attack, type ChallengeId, type Field, type Node, type TowerId,
 } from '../game/content.ts'
 import { fmt, fmtTime } from '../game/format.ts'
@@ -99,6 +99,7 @@ function Shop({ close }: PanelProps) {
     const after = formation([...types, id], rowSize(s, row))
     return after.power > formation(types, rowSize(s, row)).power ? after : null
   }
+  if (selected !== null && seals(s, selected)) return <p className="tile p-3 leading-snug">{sim.SEALED}</p>
   const card = 'tall:w-40 tall:shrink-0 tall:snap-start flex tall:flex-col items-center gap-x-3 p-2 text-center wide:text-left'
   return (
     <ul className="no-bar gap-2 tall:-mx-4 tall:flex tall:snap-x tall:scroll-px-4 tall:overflow-x-auto tall:px-4 tall:pb-1 wide:grid">
@@ -707,7 +708,7 @@ function Toggle({ label, hint, on, disabled = false, set }: { label: string; hin
   )
 }
 /** A saved defense over the outline of the road. */
-const PlanMap = ({ plan, field = fieldOf(game.save) }: { plan: Planned[]; field?: Field }) => (
+const PlanMap = ({ plan, field = fieldOf({ ...game.save, towers: plan }) }: { plan: Planned[]; field?: Field }) => (
   <svg viewBox={`0 ${field.top} ${W} ${H - field.top}`} aria-hidden="true" className="w-full rounded-xl bg-line/60">
     <path d={field.roads.map((r) => `M${r.path.join('L')}`).join('')} fill="none" stroke="var(--rule)" strokeWidth="34" strokeLinejoin="round" strokeLinecap="round" opacity="0.5" />
     {field.slots.map((i) => <ellipse key={i} cx={SLOTS[i][0]} cy={SLOTS[i][1] + 4} rx="26" ry="12" fill="var(--rule)" opacity="0.7" />)}
