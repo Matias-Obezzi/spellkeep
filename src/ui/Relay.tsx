@@ -7,8 +7,8 @@ import { act, career, dropRelay, enterRelay, game, keepRelay, leaveSide, signRel
 import { LEG, canPass, legOf, parseRelay, type Leg } from '../game/relay.ts'
 import { shotOf } from '../game/sim.ts'
 import type { Save } from '../game/state.ts'
+import { Battle } from './Fold.tsx'
 import { WhyItFell } from './Fall.tsx'
-import { Icon } from './Icon.tsx'
 import { Figures, Modal, Postcard, ShareButton } from './Modals.tsx'
 
 const andList = (all: string[]) => (all.length > 1 ? `${all.slice(0, -1).join(', ')} y ${all.at(-1)}` : all[0])
@@ -61,14 +61,12 @@ export function RelayCard() {
   const { in: mine, out } = game.save.baton
   const s = parseRelay(mine ?? out)
   return (
-    <div className="tile mb-4 p-3">
-      <div className="flex items-center gap-3">
-        <Icon name="repeat" className="size-8 text-gold" />
-        <p className="min-w-0 flex-1 text-lg leading-tight font-extrabold">La posta<span className="block text-sm font-bold text-soft">Una partida entre amigos</span></p>
-        {!out && <button className="btn px-4" onClick={act(() => enterRelay())}>{mine ? 'Jugar' : 'Empezar'}</button>}
-      </div>
-      {s && s.relay!.legs.length > 0 && <p className="mt-2 leading-snug"><strong>{mine ? 'Te toca' : 'Ya la pasaste'}.</strong> <Where s={s} /></p>}
-      {!s && <p className="mt-2 text-sm leading-snug text-soft">Juegas {LEG} oleadas y mandas el enlace. El siguiente sigue con tus torres, tu mazo y tu muralla. ¿Hasta dónde llegan juntos?</p>}
+    <Battle
+      icon="repeat" title="La posta" open={!!mine} sub={mine ? 'Te toca' : out ? 'Ya la pasaste' : 'Una partida por turnos'}
+      action={!out && <button className="btn px-4" onClick={act(() => enterRelay())}>{mine ? 'Jugar' : 'Empezar'}</button>}
+    >
+      {s && s.relay!.legs.length > 0 && <p><Where s={s} /></p>}
+      {!s && <p>Juegas {LEG} oleadas y mandas el enlace. El siguiente sigue con tus torres, tu mazo y tu muralla. ¿Hasta dónde llegan juntos?</p>}
       {out && (
         <>
           <div className="mt-2"><ShareButton label="Enviarla otra vez" text={invite(s!.relay!.legs, s!.wave)} dare={`posta=${encodeURIComponent(out)}`} /></div>
@@ -76,7 +74,7 @@ export function RelayCard() {
         </>
       )}
       {(mine || out) && <button className="btn-line mt-2 w-full" onClick={act(dropRelay)}>Descartar</button>}
-    </div>
+    </Battle>
   )
 }
 const mates = (legs: Leg[]) => names(legs).filter((x) => x !== legs.at(-1)!.name)
@@ -114,7 +112,7 @@ export function RelayOverModal() {
         <ShareButton primary label="Pasar la posta" text={invite(legs, s.wave)} dare={`posta=${encodeURIComponent(career()!.baton.out!)}`} />
         <button className="btn w-full" onClick={act(() => enterRelay(career()!.baton.out!))}>Seguir yo {LEG} más</button>
         <button className="btn-line mt-2 w-full" onClick={act(leaveSide)}>Volver a mi partida</button>
-        <p className="mt-2 text-center text-sm text-soft">Queda guardada en Crónica por si quieres enviarla después.</p>
+        <p className="mt-2 text-center text-sm text-soft">Queda guardada en Menú, Batallas, por si quieres enviarla después.</p>
       </Modal>
     )
   const wave = s.runMaxWave

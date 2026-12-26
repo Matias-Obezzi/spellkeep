@@ -5,6 +5,7 @@ import { ENEMIES, MAPS, fieldOf, type EnemyId } from '../game/content.ts'
 import { act, career, dropFoe, enterRaid, game, leaveSide, restartSide, ui } from '../game/loop.ts'
 import { RAID_POWERS, RAID_POWER_IDS, ROUNDS, SQUADS, attack, canSend, canUse, costOf, fits, forHire, parseRaid, raidCode, usePower, type RaidPower } from '../game/raid.ts'
 import { BASE_LIVES } from '../game/state.ts'
+import { Battle } from './Fold.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { Modal, ShareButton } from './Modals.tsx'
 
@@ -47,28 +48,24 @@ export function RaidCard() {
   const s = game.save
   if (!s.foe && !canSend(s)) return null
   return (
-    <div className="tile mb-4 p-3">
-      <div className="flex items-center gap-3">
-        <Icon name="skull" className="size-8 text-gold" />
-        <p className="min-w-0 flex-1 text-lg leading-tight font-extrabold">Invasiones<span className="block text-sm font-bold text-soft">Manda a la horda contra una defensa</span></p>
-      </div>
+    <Battle
+      icon="skull" title="Invasiones" open={!!s.foe} sub={s.foe ? 'Te retó un amigo' : 'Juegas como la horda'}
+      action={s.foe && <button className="btn px-4" onClick={act(() => enterRaid(s.foe!))}>Invadir</button>}
+    >
       {s.foe && (
         <>
-          <p className="mt-2 leading-snug"><strong>De un amigo.</strong> <What code={s.foe} /></p>
-          <div className="mt-2 flex gap-2 *:flex-1">
-            <button className="btn" onClick={act(() => enterRaid(s.foe!))}>Invadir</button>
-            <button className="btn-line" onClick={act(dropFoe)}>Descartar</button>
-          </div>
+          <What code={s.foe} />
+          <button className="btn-line mt-2 w-full" onClick={act(dropFoe)}>Descartar</button>
         </>
       )}
       {canSend(s) && (
         <>
-          <p className="mt-3 mb-2 text-sm leading-snug text-soft">Manda tu defensa tal como está ahora, o ponla a prueba tú.</p>
+          <p className="my-2">Manda tu defensa tal como está ahora, o ponla a prueba tú.</p>
           <ShareButton label="Retar a que la invadan" text={INVITE} dare={`invadir=${raidCode(s)}`} />
           <button className="btn-line w-full" onClick={act(() => enterRaid(raidCode(s)))}>Invadir la mía</button>
         </>
       )}
-    </div>
+    </Battle>
   )
 }
 

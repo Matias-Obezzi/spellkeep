@@ -2,12 +2,12 @@
 
 Tower defense incremental para el teléfono, que también se juega en PC. Empiezas con arqueros y empalizadas, sigues con pólvora y terminas con obeliscos y portales de meteoritos. Seis decisiones cambian el mapa, los diálogos y cuál de los cinco finales puedes alcanzar.
 
-- **Primera hora guiada.** Gremio, Crónica y Astral se abren a medida que hacen falta, y el juego explica cada cosa una sola vez, cuando ya puedes usarla. Crónica avisa qué llega y en qué oleada.
+- **Primera hora guiada.** Gremio, Astral y el Menú se abren a medida que hacen falta, y el juego explica cada cosa una sola vez, cuando ya puedes usarla. El Menú muestra solo lo que ya puedes usar y avisa qué llega y en qué oleada.
 - **Formaciones.** Cada fila de torres puntúa como una mano: pareja, trío, full, prisma. El multiplicador se aplica a toda la fila.
 - **Mazo.** Cada 5 oleadas eliges una de tres cartas que cambian las reglas. Hay 50, caben 5 (hasta 15 con mejoras) y juegan de izquierda a derecha, así que el orden cambia el resultado. Las malditas son las más fuertes y siempre cobran algo. El mazo se pierde al ascender. Algunas cartas se desbloquean con jefes, ascensiones y finales.
-- **Evoluciones.** Once cartas se transforman en algo mucho más fuerte cuando la torre justa llega a cierto nivel. Las recetas se descubren jugando, también en retos y expediciones, y quedan anotadas en Crónica.
+- **Evoluciones.** Once cartas se transforman en algo mucho más fuerte cuando la torre justa llega a cierto nivel. Las recetas se descubren jugando, también en retos y expediciones, y quedan anotadas en Menú, Guía.
 - **Hechizos.** Meteorito, Invierno y Furia se lanzan a mano, tienen recarga y se desbloquean en las oleadas 8, 16 y 24. Mientras apuntas, el tiempo corre más lento.
-- **Héroe.** Mara, Bram, Tomás o Lyra pelean en el campo, donde los mandes. Cada uno ayuda a su manera: apura torres, repara la muralla, junta más oro o frena enemigos. Se elige en Gremio.
+- **Héroe.** Mara, Bram, Tomás o Lyra pelean en el campo, donde los mandes. Cada uno ayuda a su manera: apura torres, repara la muralla, junta más oro o frena enemigos. Se elige en Menú, Héroe.
 - **Equipo del héroe.** Los jefes sueltan 12 armas y amuletos que cambian cómo pelea: deja fuego donde pisa, remata heridos o interrumpe jefes. Es permanente y sube de nivel al repetirse.
 - **Maestría.** Cada tipo de torre aprende con el uso y pega más fuerte para siempre, hasta 10 niveles.
 - **Reto del día.** Una partida aparte, con el mapa, la regla y las cartas iguales para todos, que cambia cada día. Tu carrera no influye. Termina cuando cae la muralla, paga fragmentos según tu mejor intento y se puede compartir.
@@ -19,9 +19,9 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Bestiario.** Una página por enemigo y por jefe, con su historia y su debilidad: ese elemento le hace 25% más. Cada parte completada da 5% de daño permanente contra él.
 - **Asedio de la semana.** Desde la oleada 20: tres intentos por semana contra un titán que vuelve más fuerte en cada fase. Eliges si las torres apuntan al escudo, al cuerno, a las grebas o al cuerpo. Paga fragmentos según tu mejor intento.
 - **Visitas.** Cada tantas oleadas alguien llega a la puerta con un trato: un mercader, una apuesta, una ruina que fortalece a todos. Espera tres oleadas y se va.
-- **Fusiones.** Dos torres de nivel 5 o más se funden en una de las 8 que no se pueden comprar, y liberan un solar. Las recetas están en la pantalla Mazo.
-- **Mapas propios.** Trazas el camino con el dedo, eliges dónde se construye y mandas el mapa por enlace. Se juega aparte de tu carrera, con las mismas cartas para todos, y cada mapa guarda tu récord. No da premios. Está en Crónica.
-- **El pueblo.** Cada oleada que no toca la muralla salva gente. Desde la oleada 12 decides en qué trabaja: casas, taberna, herrería, cuartel o templo. Mientras no juegas junta oro, enseña a tus torres y reza por fragmentos, hasta 8 horas. No se pierde al ascender. Está en Gremio.
+- **Fusiones.** Dos torres de nivel 5 o más se funden en una de las 8 que no se pueden comprar, y liberan un solar. Las recetas están en Menú, Guía.
+- **Mapas propios.** Trazas el camino con el dedo, eliges dónde se construye y mandas el mapa por enlace. Se juega aparte de tu carrera, con las mismas cartas para todos, y cada mapa guarda tu récord. No da premios. Está en Menú, Batallas.
+- **El pueblo.** Cada oleada que no toca la muralla salva gente. Desde la oleada 12 decides en qué trabaja: casas, taberna, herrería, cuartel o templo. Mientras no juegas junta oro, enseña a tus torres y reza por fragmentos, hasta 8 horas. No se pierde al ascender. Está en Menú, Pueblo.
 - **Taller.** Desde la primera ascensión armas tu propia torre con tres piezas: una base (cómo dispara), una munición (el elemento) y un núcleo (qué la hace especial). Hay 252 combinaciones, le pones nombre y es tuya para siempre. Las piezas se compran con fragmentos. Está en Astral.
 - **Ascensión.** Reinicia la partida a cambio de fragmentos, que se gastan en 23 mejoras permanentes: agrandar la parcela hasta 44 solares, empezar varias oleadas más adelante, sumar espacios al mazo, reforzar los hechizos, potenciar las formaciones y más.
 - **Némesis.** El jefe que derriba tu muralla se queda con tu recuerdo: gana un apodo, una cicatriz y un poder de otro jefe, y vuelve más fuerte en la próxima partida. Si lo derrotas deja un trofeo con una mejora permanente. Hay veinte distintos y se ven en Crónica, en Bestias.
@@ -32,9 +32,9 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Campo abierto.** El quinto mapa no tiene camino: las torres son los muros y los enemigos buscan el paso más corto entre ellas. Al tocar un solar ves por dónde irían si construyes ahí. No se puede tapar el último paso, y quien ya está caminando cambia de rumbo si le cierras el suyo.
 - **Música y resumen.** La música se compone sola: cambia con el acto y se tensa con los jefes. Al ascender ves hasta dónde llegaste, qué torres hicieron más daño y si batiste el récord del mapa.
 - **Desafíos.** Al ascender puedes elegir una de siete reglas para la próxima partida, como jefes dobles o solo fuego. Las más duras pagan más fragmentos.
-- **Misiones y logros.** Hay tres misiones cortas a la vez, que pagan oro, y 34 logros que pagan fragmentos una sola vez. Están en Crónica.
+- **Misiones y logros.** Hay tres misiones cortas a la vez, que pagan oro, y 34 logros que pagan fragmentos una sola vez. Están en el Menú.
 - **Planos.** Con las mejoras Arquitecto espectral y Planos, el juego vuelve a comprar solo una defensa guardada, con sus especializaciones y fusiones. Hay hasta tres planos, y cada uno guarda una defensa por mapa. Si vendes una torre del plano, la construcción automática se pausa.
-- **Apariencias.** Cada reinicio desbloquea una de ocho. Las torres y el mapa se eligen por separado en Astral.
+- **Apariencias.** Cada reinicio desbloquea una de ocho. Las torres y el mapa se eligen por separado en Menú, Aspecto.
 - **Jefes con poderes.** Cada uno de los cinco se detiene, avisa y usa el suyo: embiste, llama crías, se protege, apaga una fila de torres o salta. Si Meteorito o Invierno lo alcanza a tiempo, lo interrumpe.
 - **La horda aprende.** Desde la oleada 20, después de cada jefe mira qué elemento hizo más daño. Si uno pasa del 55%, tres oleadas más tarde llega con armadura contra él: ese elemento pega 40% menos durante cinco oleadas, y esos enemigos pagan 30% más de oro. Crónica muestra lo que está aprendiendo.
 - **Enemigos con mañas.** Curan, se dividen, esquivan, bloquean o saltan hacia adelante. El juego avisa la primera vez que aparece cada uno.
@@ -130,7 +130,7 @@ Aparece un panel para sumar oro, fragmentos o cartas, saltar a las oleadas de de
 
 ## Finales
 
-La pantalla Crónica, en Historia, muestra los requisitos de cada ruta y cuáles cumples.
+La pantalla Historia, en el Menú, muestra los requisitos de cada ruta y cuáles cumples.
 
 <details>
 <summary>Cómo conseguirlos (spoilers)</summary>

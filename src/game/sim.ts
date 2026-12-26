@@ -649,7 +649,7 @@ const readyEndings = (s: Save) => narrative.endings.filter((e) => !s.endingsUnlo
 function announcingEndings(g: Game, fn: () => void) {
   const before = readyEndings(g.save)
   fn()
-  if (readyEndings(g.save).some((id) => !before.includes(id))) toast(g, 'Un final está a tu alcance. Míralo en Crónica.')
+  if (readyEndings(g.save).some((id) => !before.includes(id))) toast(g, 'Un final está a tu alcance. Míralo en Menú, Historia.')
 }
 export function decide(g: Game, optionId: string) {
   const d = g.decision
@@ -856,7 +856,7 @@ function resetRun(g: Game, skip = 0) {
 }
 function rebirth(g: Game) {
   const id = SKIN_IDS[++g.save.rebirths]
-  if (id) toast(g, `Nueva apariencia: ${SKINS[id].name}. Pruébala en Astral.`)
+  if (id) toast(g, `Nueva apariencia: ${SKINS[id].name}. Pruébala en Menú, Aspecto.`)
 }
 export const prestigeGain = (g: Game) => g.save.daily ? 0 : Math.floor(fragmentsFor(g.save.runMaxWave) * getMods(g).fragments * (1 + challengeBonus(g.save)))
 const challengeBonus = ({ challenge }: Save) => (challenge ? CHALLENGES[challenge].bonus : 0)
@@ -875,7 +875,7 @@ export function prestige(g: Game, next: ChallengeId | null = null, map: MapId = 
   g.save.map = map
   g.save.master = master
   announcingEndings(g, () => g.save.prestige++)
-  if (g.save.rebirths === 0) toast(g, 'Se abrió el Taller: arma tu propia torre en Astral.')
+  if (g.save.rebirths === 0) toast(g, 'Se abrió el Taller: arma tu propia torre desde el Menú.')
   rebirth(g)
   resetRun(g, astral(g.save, 'vanguard'))
   emit(g, { k: 'prestige' })
@@ -1013,7 +1013,7 @@ function waveCleared(g: Game) {
   if (!g.hurt && !s.daily) s.folk += rescued(s, Math.max(1, s.wave - s.runMaxWave), Math.max(0, Math.floor(s.wave / 10) - Math.floor(s.runMaxWave / 10)))
   if (s.wave > s.runMaxWave) Object.assign(s, { runMaxWave: s.wave }), (s.run.bestAt = s.run.time)
   // The first one introduces herself.
-  for (const id of HERO_IDS.slice(1)) if (s.maxWaveEver < HEROES[id].unlockWave && s.wave >= HEROES[id].unlockWave) toast(g, `${HEROES[id].name} puede bajar a pelear. Elige quién va en Gremio.`)
+  for (const id of HERO_IDS.slice(1)) if (s.maxWaveEver < HEROES[id].unlockWave && s.wave >= HEROES[id].unlockWave) toast(g, `${HEROES[id].name} puede bajar a pelear. Elige quién va en Menú, Héroe.`)
   s.maxWaveEver = Math.max(s.maxWaveEver, s.wave)
   s.mapBest[s.map] = Math.max(s.mapBest[s.map] ?? 0, s.runMaxWave)
   s.stats.streak = g.hurt ? 0 : s.stats.streak + 1
@@ -1063,7 +1063,7 @@ function visits(g: Game) {
     s.event = { id, left: EVENT_WAIT }
     s.lastEvent = id
     s.eventAt = s.wave + EVENT_EVERY[0] + Math.floor(luck(g, `wait ${s.wave}`)() * (EVENT_EVERY[1] - EVENT_EVERY[0] + 1))
-    toast(g, `${eventOf(id).name} espera en la puerta. ${s.auto.wave ? 'Atiéndelo en Crónica.' : ''}`.trim())
+    toast(g, `${eventOf(id).name} espera en la puerta. ${s.auto.wave ? 'Atiéndelo en Menú.' : ''}`.trim())
     say(g, 'first_event')
   }
 }
@@ -1105,7 +1105,7 @@ function breach(g: Game) {
   const boss = g.enemies.find((e) => e.type === 'boss' && (e.hp > 0 || e.dist >= g.field.len))
   if (boss && (boss.nemesis || !s.nemesis)) {
     s.nemesis = grudge(s, boss.wave, g.rng, boss.nemesis)
-    toast(g, `${nemesisName(s.nemesis)}, te recordará. Míralo en Crónica, en Bestias.`)
+    toast(g, `${nemesisName(s.nemesis)}, te recordará. Míralo en Menú, Bestiario.`)
     say(g, 'first_nemesis')
   }
   say(g, 'first_breach')
@@ -1158,7 +1158,7 @@ export function foundGear(g: Game) {
   const id = gainGear(g.save, g.rng)
   if (!id) return
   const level = g.save.gear[id]!
-  toast(g, `Equipo para el héroe: ${GEAR[id].name}${level > 1 ? `, nivel ${level}` : '. Míralo en Gremio'}`)
+  toast(g, `Equipo para el héroe: ${GEAR[id].name}${level > 1 ? `, nivel ${level}` : '. Míralo en Menú, Héroe'}`)
   say(g, 'first_gear')
 }
 export const missionGold = (g: Game, id: MissionId) => Math.ceil(waveGold(g.save.wave) * missionOf(id).pay * getMods(g).gold)

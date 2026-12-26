@@ -5,6 +5,7 @@ import { act, enterTrip, game, leaveSide, restartSide, ui } from '../game/loop.t
 import { duelCode, duelOf } from '../game/duel.ts'
 import { goTo, shotOf } from '../game/sim.ts'
 import { FLOORS, LANES, MAX_LEVEL, STOPS, touches, tripMap, tripPrize, waysOn, type StopId } from '../game/trip.ts'
+import { Battle } from './Fold.tsx'
 import { WhyItFell } from './Fall.tsx'
 import { Icon } from './Icon.tsx'
 import { Figures, Modal, Postcard, ShareButton, TopTowers } from './Modals.tsx'
@@ -93,23 +94,21 @@ export function TripCard() {
     <button className="btn-line size-11 min-h-0 p-0 text-2xl" aria-label={name} disabled={level + by < 1 || level + by > max} onClick={() => setLevel(level + by)}>{by > 0 ? '+' : '−'}</button>
   )
   return (
-    <div className="tile mb-4 p-3">
-      <div className="flex items-center gap-3">
-        <Icon name="flag" className="size-8 text-gold" />
-        <p className="min-w-0 flex-1 text-lg leading-tight font-extrabold">Expedición<span className="block text-sm font-bold text-soft">{wins ? `${wins} ${wins > 1 ? 'ganadas' : 'ganada'}` : 'Una partida de 10 a 15 minutos'}</span></p>
-        <button className="btn px-4" onClick={act(() => enterTrip(open ? undefined : level))}>{open ? 'Seguir' : 'Partir'}</button>
-      </div>
-      <p className="mt-2 text-sm leading-snug text-soft">Eliges el camino en un mapa y armas un mazo desde cero. Tu carrera no influye.</p>
+    <Battle
+      icon="wings" title="Expedición" sub={open ? 'Tienes una empezada' : max > 1 ? `Dificultad ${level}` : 'De 10 a 15 minutos'}
+      action={<button className="btn px-4" onClick={act(() => enterTrip(open ? undefined : level))}>{open ? 'Seguir' : 'Partir'}</button>}
+    >
+      Eliges el camino en un mapa y armas un mazo desde cero.{wins > 0 && ` Ganaste ${wins}.`}
       {open ? (
         <button className="btn-line mt-2 w-full" onClick={act(() => enterTrip(level))}>Abandonar y empezar otra</button>
       ) : max > 1 && (
         <div className="mt-2 flex items-center gap-2">
           {step(-1, 'Menos dificultad')}
-          <p className="flex-1 text-center font-extrabold">Dificultad {level}<span className="block text-xs text-soft">Premio: hasta {tripPrize({ level, won: true, path: [], left: 0, bought: 0 })} fragmentos</span></p>
+          <p className="flex-1 text-center text-base font-extrabold text-bone">Dificultad {level}<span className="block text-xs text-soft">Premio: hasta {tripPrize({ level, won: true, path: [], left: 0, bought: 0 })} fragmentos</span></p>
           {step(1, 'Más dificultad')}
         </div>
       )}
-    </div>
+    </Battle>
   )
 }
 

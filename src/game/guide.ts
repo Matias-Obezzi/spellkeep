@@ -11,12 +11,12 @@ import type { Save } from './state.ts'
 
 // --- What opens when ---
 /** Wave to clear before each part shows up. */
-export const OPENS = { guild: 2, story: 4, prestige: 10, daily: 10, town: 12, trip: 15, siege: 20 }
+export const OPENS = { guild: 2, menu: 4, prestige: 10, daily: 10, town: 12, trip: 15, siege: 20 }
 export type Part = keyof typeof OPENS
 export const isOpen = (s: Save, part: Part) => !!s.daily || s.prestige + s.ngPlus > 0 || s.maxWaveEver >= OPENS[part]
 
 const NEWS: [wave: number, name: string][] = [
-  [OPENS.guild + 1, 'el Gremio'], [OPENS.story + 1, 'las misiones'], [OPENS.prestige + 1, 'el árbol astral'], [OPENS.daily + 1, 'el reto del día'], [OPENS.town + 1, 'el pueblo'], [OPENS.trip + 1, 'las expediciones'], [OPENS.siege + 1, 'el asedio semanal'], [PRESTIGE_WAVE, 'la ascensión'],
+  [OPENS.guild + 1, 'el Gremio'], [OPENS.menu + 1, 'las misiones'], [OPENS.prestige + 1, 'el árbol astral'], [OPENS.daily + 1, 'el reto del día'], [OPENS.town + 1, 'el pueblo'], [OPENS.trip + 1, 'las expediciones'], [OPENS.siege + 1, 'el asedio semanal'], [PRESTIGE_WAVE, 'la ascensión'],
   ...SHOP_IDS.map((id): [number, string] => [TOWERS[id].unlockWave, TOWERS[id].name]),
   ...SPELL_IDS.map((id): [number, string] => [SPELLS[id].unlockWave, `hechizo ${SPELLS[id].name}`]),
   // Heroes come once their wave is cleared.
@@ -33,7 +33,7 @@ export function comingUp(s: Save): { wave: number; what: string } | null {
 interface Lesson {
   text: string
   /** Button to light up. */
-  at?: 'guild' | 'story' | 'prestige' | 'wave' | 'spell' | 'hero'
+  at?: 'guild' | 'menu' | 'prestige' | 'wave' | 'spell' | 'hero'
   when: (g: Game) => boolean
   done: (s: Save) => boolean
   /** Plot to light up. */
@@ -53,13 +53,13 @@ const LESSONS = {
   upgrade: { text: 'Toca una torre para subirla de nivel', when: (g) => g.save.wave > 1 && g.save.gold >= 30, done: (s) => s.stats.upgrades > 0, slot: (s) => s.towers[0]?.slot },
   guild: { text: 'Abrió el Gremio: mejora todas las torres a la vez', at: 'guild', when: (g) => isOpen(g.save, 'guild') && g.save.gold >= 60, done: (s) => Object.keys(s.guild).length > 0 },
   row: { text: 'Pon dos torres iguales en la misma fila: pegan más fuerte', when: (g) => g.save.wave > 3 && g.save.towers.length > 1, done: (s) => formations(s).some((r) => r.name) },
-  mission: { text: 'Cumpliste una misión. Cóbrala en Crónica', at: 'story', when: (g) => isOpen(g.save, 'story') && g.save.missions.some((m) => isReady(g.save, m)), done: (s) => s.stats.missions > 0 },
+  mission: { text: 'Cumpliste una misión. Cóbrala en Menú', at: 'menu', when: (g) => isOpen(g.save, 'menu') && g.save.missions.some((m) => isReady(g.save, m)), done: (s) => s.stats.missions > 0 },
   branch: { text: `Torre en nivel ${BRANCH_LEVEL}: tócala y especialízala`, when: (g) => !!canBranch(g.save), done: (s) => s.towers.some((t) => t.branch !== null), slot: (s) => canBranch(s)?.slot },
   astral: { text: 'Gasta tu fragmento en Astral: es para siempre', at: 'prestige', when: (g) => isOpen(g.save, 'prestige') && g.save.fragments > 0, done: (s) => Object.keys(s.astral).length > 0 },
   hero: { text: 'Toca el retrato y manda a Mara a donde haga falta', at: 'hero', when: (g) => g.save.maxWaveEver >= HEROES.captain_mara.unlockWave && g.fighting, done: () => false },
   fuse: { text: 'Esta torre se puede fusionar con otra. Tócala', when: (g) => !!canFuse(g.save), done: (s) => s.fused.length > 0, slot: (s) => canFuse(s)?.slot },
-  auto: { text: 'Activa las oleadas automáticas en Astral, Auto', at: 'prestige', when: (g) => g.save.maxWaveEver >= AUTO_WAVE_AT, done: (s) => s.auto.wave },
-  town: { text: 'La gente que salvaste levantó un pueblo. Míralo en Gremio', at: 'guild', when: (g) => isOpen(g.save, 'town') && g.save.folk >= 8, done: (s) => Object.keys(s.town).length > 0 },
+  auto: { text: 'Las oleadas ya pueden llegar solas: actívalo en Menú, Automático', at: 'menu', when: (g) => g.save.maxWaveEver >= AUTO_WAVE_AT, done: (s) => s.auto.wave },
+  town: { text: 'La gente que salvaste levantó un pueblo. Míralo en Menú', at: 'menu', when: (g) => isOpen(g.save, 'town') && g.save.folk >= 8, done: (s) => Object.keys(s.town).length > 0 },
   ascend: { text: 'Si te trabas, asciende en Astral: vuelves más fuerte', at: 'prestige', when: (g) => g.save.runMaxWave >= PRESTIGE_WAVE && g.save.run.breaches > 0, done: (s) => s.prestige > 0 },
 } satisfies Record<string, Lesson>
 export type LessonId = keyof typeof LESSONS

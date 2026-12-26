@@ -10,26 +10,16 @@ import {
 import { fmt, fmtTime } from '../game/format.ts'
 import { act, career, game, noView, replaceSave, ui } from '../game/loop.ts'
 import { SPELL_LOOK } from './Spells.tsx'
-import { eventOf } from '../game/events.ts'
 import { SCARS, nemesisLife, nemesisName, powersOf, shelf, trophyName } from '../game/nemesis.ts'
 import { BEASTS, BEAST_IDS, WEAK_DMG, lookOf, lore, partsOf, stepsOf, type BeastId } from '../game/bestiary.ts'
 import { GEAR, GEAR_IDS, GEAR_MAX, gearPower, wear, type GearId } from '../game/gear.ts'
-import { comingUp, isOpen } from '../game/guide.ts'
 import { FEATS, FEAT_IDS, isReady, missionDone, missionOf } from '../game/goals.ts'
 import * as sim from '../game/sim.ts'
 import { SKINS, SKIN_IDS } from '../game/skins.ts'
 import { exportSave, importSave, newSave, type Planned, type Tower } from '../game/state.ts'
 import { TINT } from './Cards.tsx'
-import { Recipes } from './Cards.tsx'
-import { DuelCard } from './Duel.tsx'
-import { Workshop } from './Forge.tsx'
-import { forgeOpen } from '../game/forge.ts'
-import { Town } from './Town.tsx'
-import { MapsCard } from './Draw.tsx'
-import { RelayCard } from './Relay.tsx'
-import { RaidCard } from './Raid.tsx'
-import { TripCard } from './Trip.tsx'
-import { DailyCard, SiegeCard } from './Daily.tsx'
+import { Fold } from './Fold.tsx'
+import type { Page } from './Menu.tsx'
 import { Portrait } from './Portrait.tsx'
 import { Cost, Icon, type IconName } from './Icon.tsx'
 import { Modal, type Ask } from './Modals.tsx'
@@ -37,8 +27,10 @@ import { Modal, type Ask } from './Modals.tsx'
 export interface PanelProps {
   ask: (a: Ask) => void
   close: () => void
+  /** Opens another panel. */
+  go: (to: Page) => void
 }
-const H3 = ({ children }: { children: string }) => <h3 className="mt-6 mb-2 font-display text-xl leading-none first:mt-0">{children}</h3>
+export const H3 = ({ children }: { children: string }) => <h3 className="mt-6 mb-2 font-display text-xl leading-none first:mt-0">{children}</h3>
 const Rows = ({ rows, className = '' }: { rows: [string, string][]; className?: string }) => (
   <dl className={className}>
     {rows.map(([k, v]) => (
@@ -50,7 +42,7 @@ const Rows = ({ rows, className = '' }: { rows: [string, string][]; className?: 
   </dl>
 )
 
-function Tabs<T extends string>({ views, view, set }: { views: Record<T, string>; view: T; set: (v: T) => void }) {
+export function Tabs<T extends string>({ views, view, set }: { views: Record<T, string>; view: T; set: (v: T) => void }) {
   return (
     <div className="mb-4 grid auto-cols-fr grid-flow-col gap-1 rounded-2xl bg-line/60 p-1">
       {(Object.keys(views) as T[]).map((v) => (
@@ -318,35 +310,43 @@ export function Tree<Id extends string>({ nodes, levels, budget, unit, buy }: {
   unit: 'oro' | 'fragmentos' | 'esquirlas' | 'personas'
   buy: (id: Id) => void
 }) {
-  const branch = (parent?: Id) => {
-    const kids = nodes.filter((n) => n.needs?.[0] === parent)
-    if (!kids.length) return null
-    return (
-      <ul className={parent ? 'mt-2 ml-3 grid gap-2 border-l-2 border-rule pl-3' : 'grid gap-3'}>
-        {kids.map((n) => {
+  const open = (n: Node<Id>) => !n.needs || (levels[n.needs[0]] ?? 0) >= n.needs[1]
+  const locked = nodes.filter((n) => !open(n))
+  return (
+    <>
+      <ul className="grid gap-2">
+        {nodes.filter(open).map((n) => {
           const level = levels[n.id] ?? 0
           const cost = nodeCost(n, level)
-          const locked = n.needs && (levels[n.needs[0]] ?? 0) < n.needs[1]
           const maxed = level >= n.max
           return (
-            <li key={n.id}>
-              <div className={`tile flex items-center gap-2 p-2 pl-3 leading-tight ${locked ? 'opacity-60' : ''}`}>
-                <div className="min-w-0 flex-1">
-                  <p className="text-lg leading-tight font-extrabold">{n.name}{n.max > 1 && <span className="text-base font-medium text-soft"> {level}/{n.max}</span>}</p>
-                  <p className="text-soft">{n.desc}{locked && <span className="block text-sm">Requiere {nodes.find((x) => x.id === n.needs![0])!.name} {n.needs![1]}</span>}</p>
-                </div>
-                <button aria-label={`Mejorar ${n.name}`} className={`${unit === 'oro' ? 'btn-gold' : 'btn'} min-w-21 shrink-0 px-2`} disabled={locked || maxed || budget < cost} onClick={act(() => buy(n.id))}>
-                  {maxed ? 'Listo' : <Cost value={fmt(cost)} unit={unit} />}
-                </button>
+            <li key={n.id} className="tile flex items-center gap-2 p-2 pl-3 leading-tight">
+              <div className="min-w-0 flex-1">
+                <p className="text-lg leading-tight font-extrabold">{n.name}{n.max > 1 && <span className="text-sm font-medium text-soft"> {level}/{n.max}</span>}</p>
+                <p className="text-sm text-soft">{n.desc}</p>
               </div>
-              {branch(n.id)}
+              {maxed ? <span className="flex min-w-21 items-center justify-center gap-1 font-bold text-good"><Icon name="check" className="size-4" />Listo</span> : (
+                <button aria-label={`Mejorar ${n.name}`} className={`${unit === 'oro' ? 'btn-gold' : 'btn'} min-w-21 shrink-0 px-2`} disabled={budget < cost} onClick={act(() => buy(n.id))}>
+                  <Cost value={fmt(cost)} unit={unit} />
+                </button>
+              )}
             </li>
           )
         })}
       </ul>
-    )
-  }
-  return branch()
+      {locked.length > 0 && (
+        <div className="mt-2">
+          <Fold title={locked.length > 1 ? `${locked.length} mejoras más por abrir` : 'Una mejora más por abrir'}>
+            <ul className="grid gap-2 leading-tight">
+              {locked.map((n) => (
+                <li key={n.id}><span className="font-extrabold">{n.name}.</span> <span className="text-soft">{n.desc}.</span> <span className="block text-sm text-gold">Con {nodes.find((x) => x.id === n.needs![0])!.name} en {n.needs![1]}</span></li>
+              ))}
+            </ul>
+          </Fold>
+        </div>
+      )}
+    </>
+  )
 }
 
 function Gear() {
@@ -357,7 +357,7 @@ function Gear() {
   return (
     <>
       <H3>Equipo</H3>
-      <p className="mb-2 text-soft">Lo sueltan los jefes y no se pierde. Se lleva un arma y un amuleto. Las piezas repetidas suben de nivel, hasta {GEAR_MAX}.</p>
+      <p className="mb-2 text-soft">Lo sueltan los jefes. Lleva un arma y un amuleto; las piezas repetidas suben de nivel, hasta {GEAR_MAX}.</p>
       {(['weapon', 'charm'] as const).map((slot) => (
         <ul key={slot} aria-label={slot === 'weapon' ? 'Armas' : 'Amuletos'} className="mb-2 grid grid-cols-6 gap-2">
           {GEAR_IDS.filter((id) => GEAR[id].slot === slot).map((id) => {
@@ -389,25 +389,11 @@ function Gear() {
   )
 }
 
-export function GuildPanel() {
-  const s = game.save
-  const [view, setView] = useState<'guild' | 'town'>('guild')
-  if (s.daily || !isOpen(s, 'town')) return <Guild />
-  return (
-    <>
-      <Tabs views={{ guild: 'Gremio', town: 'Pueblo' }} view={view} set={setView} />
-      {view === 'guild' ? <Guild /> : <Town />}
-    </>
-  )
-}
-function Guild() {
+export function HeroPanel() {
   const s = game.save
   const hero = sim.heroOf(s)
-  const known = TOWER_IDS.filter((id) => s.mastery[id]).sort((a, b) => s.mastery[b]! - s.mastery[a]!)
   return (
     <>
-      {s.maxWaveEver >= 8 && <>
-      <H3>Héroe</H3>
       <ul className="grid grid-cols-4 gap-2">
         {HERO_IDS.map((id) => {
           const { name, unlockWave } = HEROES[id]
@@ -424,29 +410,45 @@ function Guild() {
           )
         })}
       </ul>
-      <p className="mt-2 text-soft">{hero ? `${HEROES[hero].desc}. Pelea con la fuerza de tu mejor torre: toca su retrato, junto a la velocidad, y luego a dónde va.` : 'Uno de ellos bajará a pelear donde lo mandes.'}{s.seal.duet ? ' Pelean los dos últimos que elijas: toca el retrato otra vez para mover al segundo.' : ''}</p>
+      <p className="mt-2 text-soft">{hero ? `${HEROES[hero].desc}. Pelea con la fuerza de tu mejor torre: toca su retrato, junto a la velocidad, y luego a dónde va.` : 'Elige quién baja a pelear donde lo mandes.'}{s.seal.duet ? ' Pelean los dos últimos que elijas: toca el retrato otra vez para mover al segundo.' : ''}</p>
       {hero && !s.daily && <Gear />}
-      </>}
-      <H3>Mejoras</H3>
-      <p className="mb-3 text-soft">Mejora todas las torres. Se reinicia al ascender.</p>
+    </>
+  )
+}
+
+/** One thing only: what the gold of this run buys for every tower. */
+export function GuildPanel() {
+  const s = game.save
+  return (
+    <>
+      <p className="mb-3 text-soft">Mejoras para todas las torres.{!s.daily && ' Se reinician al ascender.'}</p>
       <Tree nodes={GUILD} levels={s.guild} budget={s.gold} unit="oro" buy={(id) => sim.buyGuild(game, id)} />
-      {!s.daily && s.maxWaveEver >= 5 && <>
+      {s.daily && s.maxWaveEver >= HEROES.captain_mara.unlockWave && <><H3>Héroe</H3><HeroPanel /></>}
+    </>
+  )
+}
+
+/** What stays for good, and the numbers. */
+export function ProgressPanel() {
+  const s = game.save
+  const known = TOWER_IDS.filter((id) => s.mastery[id]).sort((a, b) => s.mastery[b]! - s.mastery[a]!)
+  return (
+    <>
+      {known.length > 0 && s.maxWaveEver >= 5 && <>
       <H3>Maestría</H3>
-      <p className="mb-2 text-soft">Cada tipo de torre aprende con lo que derrota y con cada oleada que resiste. Es permanente: +{MASTERY_DMG * 100}% de daño por nivel, hasta {MASTERY_MAX}.</p>
-      {known.length > 0 ? (
+      <p className="mb-2 text-soft">Cada torre aprende peleando: +{MASTERY_DMG * 100}% de daño por nivel, hasta {MASTERY_MAX}. Es para siempre.</p>
         <ul className="grid grid-cols-2 gap-2">
           {known.map((type) => (
             <li key={type} className="tile p-2 leading-tight">
-              <p className="flex items-center gap-1.5 font-extrabold"><img src={towerIcon(type)} alt="" className="size-10" /><span className="min-w-0">{TOWERS[type].name}</span></p>
+              <p className="flex items-center gap-1.5 font-extrabold"><img src={towerIcon(type)} alt="" className="size-10 max-[350px]:size-8" /><span className="min-w-0 max-[350px]:text-sm">{TOWERS[type].name}</span></p>
               <Practice type={type} />
             </li>
           ))}
         </ul>
-      ) : <p className="tile p-3">Todavía ninguna torre peleó.</p>}
       </>}
       {s.maxWaveEver >= 9 && <>
       <H3>Reliquias</H3>
-      <p className="mb-2 text-soft">Salen del cofre de cada jefe. Son permanentes y suben de nivel al repetirse.</p>
+      <p className="mb-2 text-soft">Salen de los cofres de los jefes y son para siempre.</p>
       <ul className="grid grid-cols-2 gap-2">
         {RELICS.map((r) => {
           const l = s.relics[r.id]
@@ -465,6 +467,25 @@ function Guild() {
         })}
       </ul>
       </>}
+      <H3>Estadísticas</H3>
+      <Rows
+        rows={[
+          ['Oleada máxima', String(s.maxWaveEver)],
+          ['Enemigos derrotados', fmt(s.stats.kills)],
+          ['Jefes derrotados', fmt(s.stats.bosses)],
+          ['Golpes críticos', fmt(s.stats.crits)],
+          ['Sinergias', fmt(s.stats.synergies)],
+          ['Oro ganado', fmt(s.stats.goldEarned)],
+          ['Oro por segundo', fmt(s.goldRate)],
+          ['Tesoros recogidos', fmt(s.stats.goldenClicks)],
+          ['Hechizos lanzados', fmt(s.stats.spells)],
+          ['Brechas', String(s.breaches)],
+          ['Ascensiones', String(s.prestige)],
+          ['Nueva Partida+', String(s.ngPlus)],
+          ['Sellos rotos', String(s.breaks)],
+          ['Tiempo de batalla', fmtTime(s.stats.playTime)],
+        ]}
+      />
     </>
   )
 }
@@ -476,26 +497,6 @@ const ACTS = [
   ['Acto III: Arcano y ascensión', 'La magia vuelve desde las ruinas y las torres cambian de forma.'],
 ]
 
-const STORY_VIEWS = { missions: 'Misiones', feats: 'Logros', beasts: 'Bestias', recipes: 'Recetas', story: 'Historia' }
-
-export function ChroniclePanel(props: PanelProps) {
-  const s = game.save
-  const next = comingUp(s)
-  // An ending within reach is the reason to come here.
-  const [view, setView] = useState<keyof typeof STORY_VIEWS>(() =>
-    narrative.endings.some((e) => !s.endingsUnlocked.includes(e.id) && endingReady(e, s)) && !s.event && !s.missions.some((m) => isReady(s, m)) ? 'story' : 'missions')
-  return (
-    <>
-      <Tabs views={STORY_VIEWS} view={view} set={setView} />
-      {view === 'missions' && <>{next && <p className="mb-3 leading-snug">En la oleada <strong>{next.wave}</strong> llega: <strong>{next.what}</strong>.</p>}<Missions /><div className="h-4" /><Habits />{isOpen(s, 'daily') && <H3>Otras batallas</H3>}<DuelCard />{(isOpen(s, 'daily') || s.baton.in) && <RelayCard />}{(isOpen(s, 'daily') || s.sketches.length > 0) && <MapsCard ask={props.ask} />}{isOpen(s, 'trip') && <TripCard />}{isOpen(s, 'daily') && <DailyCard />}{isOpen(s, 'siege') && <SiegeCard />}<RaidCard /></>}
-      {view === 'feats' && <Feats />}
-      {view === 'beasts' && <Bestiary />}
-      {view === 'recipes' && <Recipes />}
-      {view === 'story' && <Story {...props} />}
-    </>
-  )
-}
-
 /** What the horde sees when it looks at this defense. */
 function Habits() {
   const s = game.save
@@ -504,7 +505,7 @@ function Habits() {
   const [el, share] = all[0]
   const next = Math.max(LEARN.from, Math.ceil(s.wave / 10) * 10)
   return (
-    <div className="tile mb-4 p-3">
+    <div className="tile p-3">
       <p className="text-lg leading-tight font-extrabold">Lo que la horda aprende de ti</p>
       <div className="mt-2 flex h-4 overflow-hidden rounded-full bg-line">{all.map(([id, v]) => <span key={id} style={{ width: `${v * 100}%`, background: EL_COLOR[id] }} />)}</div>
       <p className="mt-2 text-sm leading-snug text-soft">
@@ -514,18 +515,10 @@ function Habits() {
     </div>
   )
 }
-function Missions() {
+export function MissionsPanel() {
   const s = game.save
   return (
     <>
-      {s.event && (
-        <button className="btn-gold mb-4 flex min-h-14 w-full items-center gap-3 text-left leading-tight" onClick={act(() => (ui.visiting = true))}>
-          <Icon name={eventOf(s.event.id).icon} className="size-7" />
-          <span className="flex-1">{eventOf(s.event.id).name}<span className="block text-sm font-bold">Se va en {s.event.left} {s.event.left > 1 ? 'oleadas' : 'oleada'}</span></span>
-          Atender
-        </button>
-      )}
-      <p className="mb-3 text-soft">Al cobrar una misión llega otra. El premio crece con la oleada.</p>
       <ul className="grid gap-2">
         {s.missions.map((m) => {
           const { text, need } = missionOf(m.id)
@@ -548,36 +541,34 @@ function Missions() {
           )
         })}
       </ul>
-      {!s.missions.length && <p className="font-bold">Las misiones llegan cuando empieza la batalla.</p>}
+      {!s.missions.length && <p className="mb-3 font-bold">Las misiones llegan cuando empieza la batalla.</p>}
+      <div className="mt-3"><Habits /></div>
     </>
   )
 }
 
-function Feats() {
+export function FeatsPanel() {
   const { feats } = game.save
+  const list = (ids: typeof FEAT_IDS) => (
+    <ul className="grid gap-2">
+      {ids.map((id) => (
+        <li key={id} className="tile flex items-center gap-3 px-3 py-2 leading-tight">
+          <span className="min-w-0 flex-1"><span className="block font-extrabold">{FEATS[id].name}</span><span className="block text-sm text-soft">{FEATS[id].desc}</span></span>
+          {feats.includes(id) ? <Icon name="check" className="size-6 text-good" /> : <Cost value={`+${FEATS[id].prize}`} unit="fragmentos" className="text-lg font-extrabold text-shard" />}
+        </li>
+      ))}
+    </ul>
+  )
   return (
     <>
-      <p className="mb-3 text-soft">Se consiguen una sola vez y pagan fragmentos. Tienes {feats.length} de {FEAT_IDS.length}.</p>
-      <ul className="grid gap-2">
-        {[...FEAT_IDS].sort((a, b) => +feats.includes(a) - +feats.includes(b)).map((id) => {
-          const { name, desc, prize } = FEATS[id]
-          const got = feats.includes(id)
-          return (
-            <li key={id} className={`tile flex items-center gap-3 px-3 py-2 leading-tight ${got ? 'opacity-70' : ''}`}>
-              <span className="min-w-0 flex-1">
-                <span className="block font-extrabold">{name}</span>
-                <span className="block text-sm text-soft">{desc}</span>
-              </span>
-              {got ? <><Icon name="check" className="size-6 text-good" /><span className="sr-only">Conseguido</span></> : <Cost value={`+${prize}`} unit="fragmentos" className="text-lg font-extrabold text-shard" />}
-            </li>
-          )
-        })}
-      </ul>
+      <p className="mb-3 text-soft">Cada uno paga fragmentos una vez. Tienes {feats.length} de {FEAT_IDS.length}.</p>
+      {feats.length > 0 && <div className="mb-2"><Fold title="Conseguidos" value={feats.length}>{list(FEAT_IDS.filter((id) => feats.includes(id)))}</Fold></div>}
+      {list(FEAT_IDS.filter((id) => !feats.includes(id)))}
     </>
   )
 }
 
-function Bestiary() {
+export function BestiaryPanel() {
   const s = career() ?? game.save
   const [picked, setPicked] = useState<BeastId>(() => BEAST_IDS.find((id) => s.slain[id]) ?? 'raider')
   const { type, wave, name } = lookOf(picked)
@@ -636,7 +627,7 @@ function Bestiary() {
           ))}
         </ul>
       </>}
-      <p className="mb-3 text-soft">Cada página tiene tres partes. Por cada una pegas 5% más fuerte a ese enemigo, para siempre.</p>
+      <p className="mb-3 text-soft">Cada punto dorado te hace pegar 5% más fuerte a ese enemigo, para siempre.</p>
       <ul className="grid grid-cols-5 gap-2">
         {BEAST_IDS.map((id) => {
           const look = lookOf(id)
@@ -658,7 +649,7 @@ function Bestiary() {
   )
 }
 
-function Story({ ask }: PanelProps) {
+export function StoryPanel({ ask }: PanelProps) {
   const s = game.save
   const [title, text] = ACTS[actOf(s.wave) - 1]
   const taken = narrative.decisions.filter((d) => s.decisions[d.id])
@@ -776,8 +767,8 @@ function Plans({ ask }: Pick<PanelProps, 'ask'>) {
       <H3>Planos</H3>
       <p className="mb-3 text-soft">
         {owned
-          ? 'Un plano recuerda qué torre va en cada solar, con su especialización. El juego compra primero la más barata y cubre los huecos con arqueros. Cada plano guarda una defensa por mapa.'
-          : 'Guarda tu defensa y el juego la vuelve a construir solo en cada ascensión. Requiere Planos, en el árbol.'}
+          ? 'Guarda tu defensa y el juego la vuelve a construir solo. Cada plano recuerda una por mapa.'
+          : 'Guarda tu defensa y el juego la vuelve a construir solo en cada ascensión. Requiere Planos, en Astral.'}
       </p>
       <div className="grid grid-cols-3 gap-2">
         {Array.from({ length: PLAN_SLOTS }, (_, i) =>
@@ -814,11 +805,11 @@ function Plans({ ask }: Pick<PanelProps, 'ask'>) {
   )
 }
 
-function Skins() {
+export function SkinsPanel() {
   const s = game.save
   return (
     <>
-      <p className="mb-3 text-soft">Cada reinicio desbloquea una apariencia. Puedes combinar las torres de una con el mapa de otra.</p>
+      <p className="mb-3 text-soft">Cada ascensión abre otra. Puedes mezclar torres y mapa.</p>
       <ul className="grid grid-cols-2 gap-2">
         {SKIN_IDS.map((id, need) => {
           const open = s.rebirths >= need
@@ -862,14 +853,17 @@ function AscendModal({ close }: { close: () => void }) {
   const [rule, setRule] = useState<ChallengeId | null>(null)
   const [map, setMap] = useState(s.map)
   const [master, setMaster] = useState<MasterId>(s.master ?? 'gunner')
+  const nextSkin = SKIN_IDS[s.rebirths + 1]
   const choices: { id: ChallengeId | null; name: string; desc: string; bonus?: number }[] = [
     { id: null, name: 'Sin desafío', desc: 'Una partida normal' },
     ...CHALLENGE_IDS.map((id) => ({ id, ...CHALLENGES[id] })),
   ]
   return (
     <Modal title="¿Reiniciar el tiempo?" onCancel={close}>
-      <p className="leading-snug">Ganas <strong>{fmt(sim.prestigeGain(game))} fragmentos</strong> y empiezas sin torres.</p>
-      <H3>Maestro</H3>
+      <p className="mb-3 text-lg leading-snug">Ganas <strong className="text-shard">{fmt(sim.prestigeGain(game))} fragmentos</strong>{nextSkin && <> y la apariencia <strong>{SKINS[nextSkin].name}</strong></>}.</p>
+      <p className="mb-3 leading-snug text-soft">Pierdes oro, torres, cartas y Gremio. Todo lo demás se queda.</p>
+      <div className="grid gap-2">
+      <Fold group="ascend" title="Maestro" value={MASTERS[master].name}>
       <p className="leading-snug text-soft">Llega con dos torres gratis y te presta su hechizo toda la partida.</p>
       <div role="radiogroup" aria-label="Maestro" className="mt-3 grid gap-1.5">
         {MASTER_IDS.map((id) => {
@@ -887,7 +881,8 @@ function AscendModal({ close }: { close: () => void }) {
           )
         })}
       </div>
-      <H3>Mapa</H3>
+      </Fold>
+      <Fold group="ascend" title="Mapa" value={MAPS[map].name}>
       <div role="radiogroup" aria-label="Mapa" className="grid grid-cols-2 gap-2">
         {MAP_IDS.map((id) => (
           <label key={id} className={`tile flex cursor-pointer flex-col p-2 leading-tight has-focus-visible:outline-3 has-focus-visible:outline-gold ${id === map ? 'ring-3 ring-gold' : ''}`}>
@@ -899,7 +894,8 @@ function AscendModal({ close }: { close: () => void }) {
           </label>
         ))}
       </div>
-      <H3>Desafío</H3>
+      </Fold>
+      <Fold group="ascend" title="Desafío" value={rule ? CHALLENGES[rule].name : 'Ninguno'}>
       <p className="leading-snug text-soft">Dura toda la próxima partida y suma fragmentos cuando vuelvas a ascender.</p>
       <div role="radiogroup" aria-label="Desafío" className="mt-3 grid gap-1.5">
         {choices.map(({ id, name, desc, bonus }) => (
@@ -912,6 +908,8 @@ function AscendModal({ close }: { close: () => void }) {
             {bonus && <span className="font-display text-lg text-shard">+{Math.round(bonus * 100)}%</span>}
           </label>
         ))}
+      </div>
+      </Fold>
       </div>
       <div className="sticky -bottom-5 -mx-5 mt-3 -mb-5 grid grid-cols-2 gap-2 bg-panel p-5 pt-3">
         <button className="btn-line" onClick={close}>Cancelar</button>
@@ -930,14 +928,12 @@ function AscendModal({ close }: { close: () => void }) {
   )
 }
 
-const ASTRAL_VIEWS = { tree: 'Árbol', auto: 'Auto', skins: 'Aspecto' }
-
 function Seal({ ask }: Pick<PanelProps, 'ask'>) {
   const s = game.save
   const gain = sim.sealGain(s)
   return (
     <>
-      <p className="text-soft">Ya viste un final. Ahora puedes romper el Sello: empiezas sin fragmentos ni árbol astral, a cambio de esquirlas que cambian las reglas y nunca se pierden.</p>
+      <p className="text-soft">Cambia tus fragmentos y el árbol astral por esquirlas. Con ellas compras reglas nuevas que nunca se pierden.</p>
       <p className="my-2 text-lg">
         {gain ? <>Romperlo ahora da <strong>{fmt(gain)} {gain > 1 ? 'esquirlas' : 'esquirla'}</strong>.</> : `Junta o gasta ${SHARD_PRICE} fragmentos para ganar la primera esquirla.`}
         <span className="block text-base text-soft">Cuentan los fragmentos que tienes y los que gastaste en el árbol.</span>
@@ -960,36 +956,23 @@ function Seal({ ask }: Pick<PanelProps, 'ask'>) {
 
 export function PrestigePanel({ ask }: PanelProps) {
   const s = game.save
-  const [view, setView] = useState<keyof typeof ASTRAL_VIEWS | 'seal' | 'forge'>('tree')
+  const [view, setView] = useState<'tree' | 'seal'>('tree')
   const [leaving, setLeaving] = useState(false)
   const gain = sim.prestigeGain(game)
-  const autoWave = s.maxWaveEver >= AUTO_WAVE_AT
-  const nextSkin = SKIN_IDS[s.rebirths + 1]
   return (
     <>
-      <Tabs views={{ ...ASTRAL_VIEWS, ...(forgeOpen(s) && { forge: 'Taller' }), ...(sim.sealReady(s) && { seal: 'Sello' }) } as Record<typeof view, string>} view={view} set={setView} />
-      {view === 'seal' && <Seal ask={ask} />}
-      {view === 'forge' && <Workshop />}
-      {view === 'skins' && <Skins />}
-      {view === 'tree' && (
+      {sim.sealReady(s) && <Tabs views={{ tree: 'Ascender', seal: 'Sello' }} view={view} set={setView} />}
+      {view === 'seal' ? <Seal ask={ask} /> : (
         <>
-          <p className="text-soft">
-            Vuelve al comienzo a cambio de Fragmentos Astrales. Pierdes oro, torres, cartas y Gremio. Conservas el pueblo, las reliquias, las decisiones, los planos y el árbol astral.
-          </p>
-          <p className="my-2 text-lg">
-            {gain ? (
-              <>Ascender ahora da <strong>{fmt(gain)} fragmentos</strong>{nextSkin && <> y la apariencia <strong>{SKINS[nextSkin].name}</strong></>}.</>
-            ) : (
-              <>Supera la oleada <strong>{PRESTIGE_WAVE}</strong> para ascender. Llevas {s.runMaxWave}.</>
-            )}
-          </p>
-          <button
-            className="btn min-h-14 w-full text-xl"
-            disabled={!gain}
-            onClick={() => setLeaving(true)}
-          >
-            Ascender
-          </button>
+          {gain ? (
+            <button className="btn flex min-h-16 w-full items-center justify-between px-5 text-xl" onClick={() => setLeaving(true)}>Ascender<Cost value={`+${fmt(gain)}`} unit="fragmentos" /></button>
+          ) : (
+            <div className="tile p-3">
+              <p className="flex justify-between gap-2 leading-tight"><strong>Ascensión</strong><span>Oleada {s.runMaxWave} de {PRESTIGE_WAVE}</span></p>
+              <div className="my-2 h-2.5 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-shard" style={{ width: `${Math.min(1, s.runMaxWave / PRESTIGE_WAVE) * 100}%` }} /></div>
+              <p className="text-sm leading-snug text-soft">Al llegar podrás empezar de nuevo a cambio de fragmentos.</p>
+            </div>
+          )}
           {leaving && <AscendModal close={() => setLeaving(false)} />}
           {s.challenge && (
             <div className="tile mt-3 flex items-center gap-3 p-3 leading-tight">
@@ -1006,13 +989,20 @@ export function PrestigePanel({ ask }: PanelProps) {
               </button>
             </div>
           )}
-          <H3>Árbol astral</H3>
-          <p className="mb-3">Tienes <strong>{fmt(s.fragments)}</strong> fragmentos.</p>
+          <h3 className="mt-5 mb-2 flex items-center justify-between font-display text-xl leading-none">Mejoras para siempre<Cost value={fmt(s.fragments)} unit="fragmentos" className="text-shard" /></h3>
           <Tree nodes={ASTRAL} levels={s.astral} budget={s.fragments} unit="fragmentos" buy={(id) => sim.buyAstral(game, id)} />
         </>
       )}
-      {view === 'auto' && (
-        <>
+    </>
+  )
+}
+
+/** Everything the game can do on its own. */
+export function AutoPanel({ ask }: PanelProps) {
+  const s = game.save
+  const autoWave = s.maxWaveEver >= AUTO_WAVE_AT
+  return (
+    <>
           <Toggle
             label="Oleada automática"
             hint={autoWave ? 'Llama la siguiente apenas se despeja el camino' : `Se habilita al superar la oleada ${AUTO_WAVE_AT}`}
@@ -1039,14 +1029,12 @@ export function PrestigePanel({ ask }: PanelProps) {
             disabled={!s.astral.gleaner} on={s.auto.collect} set={(v) => (s.auto.collect = v)}
           />
           <Plans ask={ask} />
-        </>
-      )}
     </>
   )
 }
 
 // --- Stats and settings ---
-export function StatsPanel({ ask }: PanelProps) {
+export function SettingsPanel({ ask }: PanelProps) {
   const s = game.save
   const [code, setCode] = useState('')
   const [note, setNote] = useState('')
@@ -1101,7 +1089,8 @@ export function StatsPanel({ ask }: PanelProps) {
       <Toggle label="Diálogos con voz" hint="Sin voz, los textos avanzan a ritmo de lectura" on={s.audioPrefs.voEnabled} set={(v) => audio({ voEnabled: v })} />
       {!s.daily && <>
       <H3>Partida</H3>
-      <p className="mb-2 text-soft">Se guarda sola en este navegador. Exporta un código para llevarla a otro.</p>
+      <p className="mb-2 text-soft">Se guarda sola en este navegador.</p>
+      <Fold title="Llevarla a otro navegador">
       <button className="btn-line w-full" onClick={onExport}>Exportar</button>
       <label className="mt-3 block">
         Código de partida
@@ -1118,27 +1107,9 @@ export function StatsPanel({ ask }: PanelProps) {
       </label>
       <button className="btn-line w-full" disabled={!code.trim()} onClick={onImport}>Importar</button>
       <p role="status" className="mt-1 min-h-6 font-bold">{note}</p>
-      <button className="btn w-full" onClick={onReset}>Borrar partida</button>
+      </Fold>
+      <button className="btn-line mt-2 w-full text-wall" onClick={onReset}>Borrar partida</button>
       </>}
-      <H3>Estadísticas</H3>
-      <Rows
-        rows={[
-          ['Oleada máxima', String(s.maxWaveEver)],
-          ['Enemigos derrotados', fmt(s.stats.kills)],
-          ['Jefes derrotados', fmt(s.stats.bosses)],
-          ['Golpes críticos', fmt(s.stats.crits)],
-          ['Sinergias', fmt(s.stats.synergies)],
-          ['Oro ganado', fmt(s.stats.goldEarned)],
-          ['Oro por segundo', fmt(s.goldRate)],
-          ['Tesoros recogidos', fmt(s.stats.goldenClicks)],
-          ['Hechizos lanzados', fmt(s.stats.spells)],
-          ['Brechas', String(s.breaches)],
-          ['Ascensiones', String(s.prestige)],
-          ['Nueva Partida+', String(s.ngPlus)],
-          ['Sellos rotos', String(s.breaks)],
-          ['Tiempo de batalla', fmtTime(s.stats.playTime)],
-        ]}
-      />
     </>
   )
 }

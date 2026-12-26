@@ -517,7 +517,7 @@ test('the guide teaches one thing at a time, forgets what was done, and leaves v
   assert.equal(currentLesson(g), 'call')
   sim.callWave(g)
   assert.equal(currentLesson(g), null)
-  assert.deepEqual([isOpen(s, 'guild'), isOpen(s, 'story'), comingUp(s)], [false, false, { wave: 3, what: 'el Gremio y Empalizada' }])
+  assert.deepEqual([isOpen(s, 'guild'), isOpen(s, 'menu'), comingUp(s)], [false, false, { wave: 3, what: 'el Gremio y Empalizada' }])
   sim.debugJump(g, 3)
   Object.assign(s, { gold: 100, stats: { ...s.stats, upgrades: 1 } })
   assert.ok(isOpen(s, 'guild') && currentLesson(g) === 'guild')

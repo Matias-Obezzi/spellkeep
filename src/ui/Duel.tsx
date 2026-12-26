@@ -4,9 +4,9 @@ import { dailyRules } from '../game/daily.ts'
 import { duelCode, duelOf, markText, newDuel, type Duel } from '../game/duel.ts'
 import { act, dropDuel, duelIn, enterDuel, game, leaveSide, restartSide, ui } from '../game/loop.ts'
 import { isTripSeed } from '../game/trip.ts'
+import { Battle } from './Fold.tsx'
 import { Rules, dayName } from './Daily.tsx'
 import { WhyItFell } from './Fall.tsx'
-import { Icon } from './Icon.tsx'
 import { Modal, ShareButton, TopTowers } from './Modals.tsx'
 
 const What = ({ duel }: { duel: Duel }) =>
@@ -37,15 +37,10 @@ export function DuelCard() {
   const duel = duelIn(game.save)
   if (!duel) return null
   return (
-    <div className="tile mb-4 p-3">
-      <div className="flex items-center gap-3">
-        <Icon name="damage" className="size-8 text-gold" />
-        <p className="min-w-0 flex-1 text-lg leading-tight font-extrabold">Reto de un amigo<span className="block text-sm font-bold text-soft">Para ganar: {markText(duel.mark)}</span></p>
-        <button className="btn px-4" onClick={act(enterDuel)}>Jugar</button>
-      </div>
-      <p className="mt-2 text-sm leading-snug text-soft"><What duel={duel} /></p>
+    <Battle icon="damage" title="Reto de un amigo" sub={`${markText(duel.mark)[0].toUpperCase()}${markText(duel.mark).slice(1)}`} action={<button className="btn px-4" onClick={act(enterDuel)}>Jugar</button>}>
+      <What duel={duel} />
       <button className="btn-line mt-2 w-full" onClick={act(dropDuel)}>Descartar</button>
-    </div>
+    </Battle>
   )
 }
 export function DuelOverModal() {

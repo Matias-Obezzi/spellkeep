@@ -8,6 +8,7 @@ import * as sim from '../game/sim.ts'
 import { Dialogue } from './Dialogue.tsx'
 import { Cost, Icon, type IconName } from './Icon.tsx'
 import { Modal } from './Modals.tsx'
+import { Tabs, type PanelProps } from './Panels.tsx'
 import { SPELL_LOOK } from './Spells.tsx'
 
 export const TINT: Record<Rarity, string> = {
@@ -148,11 +149,11 @@ const recipeText = (to: CardId) => {
   return game.save.recipes.includes(to) ? `Con ${TOWERS[tower].name} de nivel ${level} se vuelve ${CARDS[to].name}` : 'Junto a cierta torre, se vuelve otra cosa'
 }
 /** Card + tower = evolved card. What was never made stays in the dark, except for the tower. */
-export function Recipes() {
+function Recipes() {
   const { recipes } = career() ?? game.save
   return (
     <>
-      <p className="mb-3 leading-snug text-soft">Algunas cartas evolucionan cuando la torre justa llega a cierto nivel. Las que descubras quedan anotadas aquí. Llevas {recipes.length} de {EVOLVED.length}.</p>
+      <p className="mb-3 leading-snug text-soft">Algunas cartas evolucionan junto a la torre justa. Llevas {recipes.length} de {EVOLVED.length}.</p>
       <ul className="grid gap-2">
         {EVOLVED.map((to) => {
           const { card, tower, level } = CARDS[to].from!
@@ -176,7 +177,7 @@ export function Recipes() {
   )
 }
 
-export function DeckPanel() {
+export function DeckPanel({ go }: PanelProps) {
   const s = game.save
   const { deck, pending } = s.cards
   const [picked, setPicked] = useState<CardId | null>(null)
@@ -201,9 +202,22 @@ export function DeckPanel() {
       ) : (
         <p className="mt-3 text-soft">Cada 5 oleadas eliges una carta. Cambian las reglas de tus torres hasta que asciendas.</p>
       )}
-      <p className="mt-3 text-soft">Las cartas juegan de izquierda a derecha sobre la fuerza de cada torre. Conviene poner primero las que suman y después las que multiplican.</p>
+      <p className="mt-3 text-sm text-soft">Juegan de izquierda a derecha: primero las que suman, después las que multiplican.</p>
+      <button className="btn-line mt-3 w-full" onClick={() => go('guide')}>Ver todas las cartas y recetas</button>
+    </>
+  )
+}
 
-      <Title>Hechizos</Title>
+const GUIDE = { cards: 'Cartas', recipes: 'Recetas', towers: 'Torres', spells: 'Hechizos' }
+/** Everything there is to look up, away from what is in play. */
+export function GuidePanel() {
+  const s = game.save
+  const [view, setView] = useState<keyof typeof GUIDE>('cards')
+  return (
+    <>
+      <Tabs views={GUIDE} view={view} set={setView} />
+      {view === 'recipes' && <Recipes />}
+      {view === 'spells' && (
       <ul className="grid gap-2">
         {SPELL_IDS.map((x) => {
           const open = sim.spellOpen(s, x)
@@ -220,7 +234,8 @@ export function DeckPanel() {
           )
         })}
       </ul>
-
+      )}
+      {view === 'towers' && <>
       <Title>Formaciones</Title>
       <p className="mb-2 text-soft">Cada fila de torres puntúa como una mano. Con la fila completa suma {FULL_ROW} más.</p>
       <ul className="grid grid-cols-2 gap-2">
@@ -250,8 +265,8 @@ export function DeckPanel() {
           )
         })}
       </ul>
-
-      <Title>Colección</Title>
+      </>}
+      {view === 'cards' && (
       <ul className="grid gap-2">
         {CARD_IDS.filter((x) => !CARDS[x].from).map((x) => {
           const open = cardUnlocked(s, x)
@@ -265,6 +280,7 @@ export function DeckPanel() {
           )
         })}
       </ul>
+      )}
     </>
   )
 }

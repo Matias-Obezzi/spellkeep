@@ -7,8 +7,8 @@ import { fmtTime } from '../game/format.ts'
 import { act, dropDrawn, enterDrawn, game, keepDrawn, leaveSide, restartSide, ui } from '../game/loop.ts'
 import { shotOf } from '../game/sim.ts'
 import { ARRIVAL, GATE_AT, MAX_PLOTS, MAX_SKETCHES, MIN_PLOTS, drawTo, isDone, layOut, parseSketch, sketchCode, sketchField, sketchName, stepAt, steps, suggest } from '../game/sketch.ts'
+import { Battle } from './Fold.tsx'
 import { WhyItFell } from './Fall.tsx'
-import { Icon } from './Icon.tsx'
 import { Figures, Modal, Postcard, ShareButton, TopTowers } from './Modals.tsx'
 import { PlanMap, type PanelProps } from './Panels.tsx'
 
@@ -141,14 +141,12 @@ export function MapsCard({ ask }: Pick<PanelProps, 'ask'>) {
   const { sketches } = game.save
   const [open, setOpen] = useState<string | null>(null)
   return (
-    <div className="tile mb-4 p-3">
-      <div className="flex items-center gap-3">
-        <Icon name="pencil" className="size-8 text-gold" />
-        <p className="min-w-0 flex-1 text-lg leading-tight font-extrabold">Tus mapas<span className="block text-sm font-bold text-soft">Los dibujas y los compartes</span></p>
-        <button className="btn px-4" disabled={sketches.length >= MAX_SKETCHES} onClick={act(() => (ui.drawing = { code: null }))}>Dibujar</button>
-      </div>
-      {!sketches.length && <p className="mt-2 text-sm leading-snug text-soft">Traza el camino con el dedo, elige dónde se construye y manda el enlace. Cada mapa guarda tu récord.</p>}
-      <ul className="mt-2 grid gap-2 empty:hidden">
+    <Battle
+      icon="pencil" title="Tus mapas" sub={sketches.length ? `${sketches.length} de ${MAX_SKETCHES}` : 'Dibuja y comparte'}
+      action={<button className="btn px-4" disabled={sketches.length >= MAX_SKETCHES} onClick={act(() => (ui.drawing = { code: null }))}>Dibujar</button>}
+    >
+      {!sketches.length && <p>Traza el camino con el dedo, elige dónde se construye y manda el enlace. Cada mapa guarda tu récord.</p>}
+      <ul className="mt-1 grid gap-2 text-base text-bone empty:hidden">
         {sketches.map(({ code, best }) => (
           <li key={code}>
             <div className="flex items-center gap-3">
@@ -170,7 +168,7 @@ export function MapsCard({ ask }: Pick<PanelProps, 'ask'>) {
           </li>
         ))}
       </ul>
-    </div>
+    </Battle>
   )
 }
 

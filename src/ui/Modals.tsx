@@ -178,7 +178,7 @@ export function SummaryModal() {
       </p>
       <Figures rows={[['Fragmentos', `+${fmt(r.gain)}`], ['Enemigos', fmt(r.kills)], ['Jefes', String(r.bosses)], ['Brechas', String(r.breaches)], ['Tiempo', fmtTime(r.time)]]} />
       <TopTowers dmg={r.dmg} />
-      {r.skin && <p className="mt-3 leading-snug">Nueva apariencia: <strong>{SKINS[r.skin as SkinId].name}</strong>. Pruébala en Astral.</p>}
+      {r.skin && <p className="mt-3 leading-snug">Nueva apariencia: <strong>{SKINS[r.skin as SkinId].name}</strong>. Pruébala en Menú, Aspecto.</p>}
       <Postcard
         shot={r.shot} title={`Oleada ${r.wave}`} line={[MAPS[r.map].name, r.master && MASTERS[r.master].name, r.challenge && CHALLENGES[r.challenge].name].filter(Boolean).join(', ')}
         figures={[['Enemigos', fmt(r.kills)], ['Jefes', String(r.bosses)], ['Tiempo', fmtTime(r.time)]]} text={`Llegué a la oleada ${r.wave} de Spellkeep en ${MAPS[r.map].name}.`}

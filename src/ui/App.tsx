@@ -1,18 +1,16 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
-import { endingReady, narrative } from '../data/narrative.ts'
+import { narrative } from '../data/narrative.ts'
 import { enemyIcon } from '../game/art.ts'
 import { setAudioPrefs, unlockAudio } from '../game/audio.ts'
 import { CARD_IDS } from '../game/cards.ts'
-import { LEARN, NIGHT, isNight, ASTRAL, SEAL, ENEMIES, GUILD, HEROES, MASTERS, TOWERS, TOWER_IDS, actOf, bossName, fieldOf, nodeCost, SLOTS, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
+import { LEARN, NIGHT, isNight, ASTRAL, SEAL, ENEMIES, GUILD, HEROES, MASTERS, TOWERS, TOWER_IDS, actOf, bossName, canBuy, fieldOf, SLOTS, SPELLS, SPELL_IDS, type SpellId } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
 import { act, enterDaily, enterTrip, game, hasProgress, leaveSide, noView, play, refresh, restartSide, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
 import * as sim from '../game/sim.ts'
-import { isReady } from '../game/goals.ts'
 import { OPENS, isOpen, learn, lessonOf, type Part } from '../game/guide.ts'
 import { isDue, nemesisName } from '../game/nemesis.ts'
 import { PARTS, PART_HP, PART_IDS, PHASE_STEP, isSiege, phaseOf, siegeRules, type PartId } from '../game/siege.ts'
-import { TOWN } from '../game/town.ts'
 import { SKIN_IDS } from '../game/skins.ts'
 import { DEBUG, type Tower } from '../game/state.ts'
 import { DaredModal } from './Duel.tsx'
@@ -22,25 +20,41 @@ import { FallModal } from './Fall.tsx'
 import { HandedModal } from './Relay.tsx'
 import { TripMapModal } from './Trip.tsx'
 import { SideOverModal, SidePanel } from './Daily.tsx'
-import { DeckButton, DeckPanel, OfferModal } from './Cards.tsx'
+import { DeckButton, DeckPanel, GuidePanel, OfferModal } from './Cards.tsx'
 import { DebugPanel } from './Debug.tsx'
 import { Dialogue } from './Dialogue.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { ConfirmModal, DecisionModal, EndingModal, OfflineModal, SummaryModal, VisitModal, type Ask } from './Modals.tsx'
 import { HeroButton, Spells } from './Spells.tsx'
-import { AGAINST, BuildPanel, ChroniclePanel, GuildPanel, PrestigePanel, StatsPanel } from './Panels.tsx'
+import { MenuPanel, BattlesPanel, menuNews, type Page } from './Menu.tsx'
+import { AGAINST, AutoPanel, BestiaryPanel, BuildPanel, FeatsPanel, GuildPanel, HeroPanel, MissionsPanel, PrestigePanel, ProgressPanel, SettingsPanel, SkinsPanel, StoryPanel, type PanelProps } from './Panels.tsx'
+import { Workshop } from './Forge.tsx'
+import { Town } from './Town.tsx'
 
-const PANELS = {
+interface PanelDef { title: string; Panel: (p: PanelProps) => ReactNode; /** Reached from the menu, and goes back to it. */ inMenu?: true }
+type Tab = Page | 'build' | 'guild' | 'menu' | 'prestige' | 'settings' | 'deck' | 'daily' | 'raid'
+const PANELS: Record<Tab, PanelDef> = {
   build: { title: 'Construir', Panel: BuildPanel },
   guild: { title: 'Gremio', Panel: GuildPanel },
-  story: { title: 'Crónica', Panel: ChroniclePanel },
   prestige: { title: 'Astral', Panel: PrestigePanel },
-  stats: { title: 'Tu partida', Panel: StatsPanel },
+  menu: { title: 'Menú', Panel: MenuPanel },
+  missions: { title: 'Misiones', Panel: MissionsPanel, inMenu: true },
+  battles: { title: 'Batallas', Panel: BattlesPanel, inMenu: true },
+  heroes: { title: 'Héroe', Panel: HeroPanel, inMenu: true },
+  town: { title: 'Pueblo', Panel: Town, inMenu: true },
+  forge: { title: 'Taller', Panel: Workshop, inMenu: true },
+  auto: { title: 'Automático', Panel: AutoPanel, inMenu: true },
+  beasts: { title: 'Bestiario', Panel: BestiaryPanel, inMenu: true },
+  progress: { title: 'Progreso', Panel: ProgressPanel, inMenu: true },
+  feats: { title: 'Logros', Panel: FeatsPanel, inMenu: true },
+  story: { title: 'Historia', Panel: StoryPanel, inMenu: true },
+  skins: { title: 'Aspecto', Panel: SkinsPanel, inMenu: true },
+  guide: { title: 'Guía', Panel: GuidePanel, inMenu: true },
+  settings: { title: 'Ajustes', Panel: SettingsPanel },
   deck: { title: 'Mazo', Panel: DeckPanel },
   daily: { title: 'Reto del día', Panel: SidePanel },
   raid: { title: 'Tu horda', Panel: RaidPanel },
 }
-type Tab = keyof typeof PANELS
 
 const clearView = () => (ui.view = noView())
 const setSpeed = (n: number) => act(() => (game.save.speed = n))
@@ -66,11 +80,6 @@ const plotNear = (slots: number[], p: number[], max: number) => {
   return i === null ? null : slots[i]
 }
 const towerName = (t: Tower) => (TOWERS[t.type].branches[t.branch ?? 0] && t.branch !== null ? TOWERS[t.type].branches[t.branch]! : TOWERS[t.type]).name
-const canBuy = <Id extends string>(nodes: Node<Id>[], levels: Partial<Record<Id, number>>, budget: number) =>
-  nodes.some((n) => {
-    const level = levels[n.id] ?? 0
-    return level < n.max && nodeCost(n, level) <= budget && (!n.needs || (levels[n.needs[0]] ?? 0) >= n.needs[1])
-  })
 
 export function App() {
   useGame()
@@ -108,7 +117,7 @@ export function App() {
     refresh()
   }
   const leave = () => setAsk({
-    title: '¿Volver a tu partida?', body: s.raid ? 'La invasión no se guarda. Puedes empezarla de nuevo desde Crónica.' : s.sketch ? 'La partida en este mapa queda guardada como está. La sigues desde Crónica.' : s.relay ? 'La posta queda guardada como está. La sigues desde Crónica.' : s.rival !== null ? 'El reto queda guardado como está. Lo sigues desde Crónica.' : s.trip ? 'La expedición queda guardada como está y puedes seguirla cuando quieras.' : siege ? 'El asedio queda guardado en esta fase y puedes seguirlo hasta el domingo. No gasta otro intento.' : 'El reto queda guardado como está y puedes seguirlo hasta que termine el día.', yes: 'Volver',
+    title: '¿Volver a tu partida?', body: s.raid ? 'La invasión no se guarda. Puedes empezarla de nuevo desde Menú, Batallas.' : s.sketch ? 'La partida en este mapa queda guardada como está. La sigues desde Menú, Batallas.' : s.relay ? 'La posta queda guardada como está. La sigues desde Menú, Batallas.' : s.rival !== null ? 'El reto queda guardado como está. Lo sigues desde Menú, Batallas.' : s.trip ? 'La expedición queda guardada como está y puedes seguirla cuando quieras.' : siege ? 'El asedio queda guardado en esta fase y puedes seguirlo hasta el domingo. No gasta otro intento.' : 'El reto queda guardado como está y puedes seguirlo hasta que termine el día.', yes: 'Volver',
     onYes: () => {
       close()
       leaveSide()
@@ -197,7 +206,7 @@ export function App() {
   const lesson = ui.lesson && lessonOf(ui.lesson)
   const dockItem = ({ id, icon, label, news = false }: { id: Tab; icon: IconName; label: string; news?: boolean }) =>
     dockTab({
-    icon, label, news, on: open && tab === id, lit: lesson?.at === id,
+    icon, label, news, on: open && (tab === id || (id === 'menu' && !!PANELS[tab].inMenu)), lit: lesson?.at === id,
     wait: id in OPENS && !isOpen(s, id as Part) ? OPENS[id as Part] : 0,
     onClick: () => {
       clearView()
@@ -272,10 +281,10 @@ export function App() {
           </button>
           <button
             className="key grid size-11 shrink-0 place-items-center bg-card"
-            aria-label="Partida y sonido"
+            aria-label="Ajustes"
             onClick={() => {
               clearView()
-              setTab(tab === 'stats' ? null : 'stats')
+              setTab(tab === 'settings' ? null : 'settings')
             }}
           >
             <Icon name="gear" className="size-6" />
@@ -348,7 +357,7 @@ export function App() {
           {open && (
             <section
               ref={sheet}
-              key={tab}
+              key={PANELS[tab].inMenu ? 'menu' : tab}
               aria-label={PANELS[tab].title}
               className="pointer-events-auto flex max-h-[66dvh] animate-sheet flex-col sheet rounded-t-4xl border-t tall:-mb-20 wide:fixed wide:inset-y-0 wide:right-0 wide:max-h-none wide:w-[min(23rem,46vw)] wide:rounded-none wide:rounded-l-3xl wide:border-l"
             >
@@ -358,16 +367,17 @@ export function App() {
                 onPointerDown={(e) => (swipe.current = e.clientY)}
                 onPointerUp={(e) => e.clientY - swipe.current > 32 && close()}
               >
+                {PANELS[tab].inMenu && <button autoFocus key={tab} className="-ml-2 grid size-11 place-items-center rounded-xl bg-card" aria-label="Volver al menú" onClick={() => setTab('menu')}><Icon name="down" className="size-5 rotate-90" /></button>}
                 <h2 className="flex-1 font-display text-2xl leading-none">
                   {tower ? towerName(tower) : tab === 'daily' && s.sketch ? 'Mapa propio' : tab === 'daily' && s.relay ? 'La posta' : tab === 'daily' && s.rival !== null ? 'Reto de un amigo' : tab === 'daily' && s.trip ? 'Expedición' : tab === 'daily' && siege ? 'Asedio de la semana' : PANELS[tab].title}
                 </h2>
                 {tower && <span className="rounded-lg bg-line px-2 py-1 font-extrabold text-gold">Nv. {tower.level}</span>}
                 <button className="-mr-2 grid size-11 place-items-center text-soft" aria-label="Cerrar" onClick={close}><Icon name="close" /></button>
               </div>
-              <div className="no-bar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-26 leading-snug wide:pb-6">
+              <div key={tab} className="no-bar min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-1 pb-26 leading-snug wide:pb-6">
                 {(() => {
                   const { Panel } = PANELS[tab]
-                  return <Panel ask={setAsk} close={close} />
+                  return <Panel ask={setAsk} close={close} go={setTab} />
                 })()}
               </div>
             </section>
@@ -393,8 +403,8 @@ export function App() {
             ) : (
               <>
             {dockItem({ id: 'build', icon: 'build', label: 'Construir' })}
-            {dockItem({ id: 'guild', icon: 'guild', label: 'Gremio', news: canBuy(GUILD, s.guild, s.gold) || (!s.daily && isOpen(s, 'town') && canBuy(TOWN, s.town, s.folk)) })}
-            <WaveButton />
+            {dockItem({ id: 'guild', icon: 'guild', label: 'Gremio', news: !(s.auto.guild && s.astral.steward) && canBuy(GUILD, s.guild, s.gold) })}
+            <WaveButton small={open} />
               </>
             )}
             {s.raid ? null : s.daily ? (
@@ -404,8 +414,8 @@ export function App() {
               </>
             ) : (
               <>
-            {dockItem({ id: 'story', icon: 'story', label: 'Crónica', news: !!s.event || s.missions.some((m) => isReady(s, m)) || narrative.endings.some((e) => !s.endingsUnlocked.includes(e.id) && endingReady(e, s)) })}
-            {dockItem({ id: 'prestige', icon: 'astral', label: 'Astral', news: sim.prestigeGain(game) > 0 || canBuy(ASTRAL, s.astral, s.fragments) || canBuy(SEAL, s.seal, s.shards) })}
+            {dockItem({ id: 'prestige', icon: 'astral', label: 'Astral', news: canBuy(ASTRAL, s.astral, s.fragments) || canBuy(SEAL, s.seal, s.shards) })}
+            {dockItem({ id: 'menu', icon: 'menu', label: 'Menú', news: menuNews(s) })}
               </>
             )}
             </div>
@@ -468,7 +478,7 @@ const dockTab = ({ icon, label, news, on, lit, wait, onClick }: { icon: IconName
 )
 
 /** The seal in the middle of the dock: calls the wave, and its ring shows what is left. */
-function WaveButton() {
+function WaveButton({ small }: { /** Out of the way of the open panel. */ small: boolean }) {
   const s = game.save
   const callable = sim.canCallWave(game) && !ui.paused
   if (s.trip && !s.trip.left)
@@ -485,11 +495,11 @@ function WaveButton() {
       onClick={nextWave}
       aria-label={callable ? `${game.fighting ? 'Adelantar la próxima oleada' : `Llamar la oleada ${s.wave}`}, más ${fmt(sim.callBonus(game))} de oro` : `Oleada ${s.wave} en curso`}
       style={{ '--left': `${Math.min(1, left) * 360}deg` } as CSSProperties}
-      className={`group relative -mt-10 mb-1 grid size-22 place-items-center justify-self-center rounded-full bg-[conic-gradient(var(--color-gold)_var(--left),var(--line)_0)] shadow-[0_6px_20px_#0009] transition-transform enabled:active:scale-95 wide:my-3 wide:size-18 wide:self-center ${callable && !game.fighting ? 'animate-beckon' : ''}`}
+      className={`group relative ${small ? 'tall:-mt-3 tall:size-17' : 'tall:-mt-10 tall:size-22'} mb-1 grid place-items-center justify-self-center rounded-full bg-[conic-gradient(var(--color-gold)_var(--left),var(--line)_0)] shadow-[0_6px_20px_#0009] transition-transform enabled:active:scale-95 wide:my-3 wide:size-18 wide:self-center ${callable && !game.fighting ? 'animate-beckon' : ''}`}
     >
       <span className="absolute inset-1.5 grid content-center justify-items-center rounded-full bg-linear-150 from-accent-2 to-accent text-on-accent shadow-[inset_0_2px_0_#ffffff70,inset_0_-5px_10px_#0000003d] group-disabled:from-card group-disabled:to-panel group-disabled:text-soft">
         <span className="text-xs leading-none font-bold wide:text-[0.7rem]">{isSiege(s) ? 'Fase' : 'Oleada'}</span>
-        <span className="font-display text-3xl leading-none wide:text-2xl">{isSiege(s) ? phaseOf(s.wave) : s.wave}</span>
+        <span className={`font-display leading-none wide:text-2xl ${small ? 'text-2xl' : 'text-3xl'}`}>{isSiege(s) ? phaseOf(s.wave) : s.wave}</span>
       </span>
       {callable && (
         <span className="absolute -bottom-1.5 inline-flex items-center gap-1 rounded-full bg-gold px-2 text-sm leading-5 font-extrabold whitespace-nowrap text-ember shadow-[0_2px_6px_#0007]">

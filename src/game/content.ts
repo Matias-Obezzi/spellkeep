@@ -339,6 +339,12 @@ export interface Node<Id extends string = string> {
   needs?: [Id, number]
 }
 
+export const canBuy = <Id extends string>(nodes: Node<Id>[], levels: Partial<Record<Id, number>>, budget: number) =>
+  nodes.some((n) => {
+    const level = levels[n.id] ?? 0
+    return level < n.max && nodeCost(n, level) <= budget && (!n.needs || (levels[n.needs[0]] ?? 0) >= n.needs[1])
+  })
+
 export type GuildId = 'forge' | 'eye' | 'execution' | 'drill' | 'watch' | 'tithe' | 'guilds' | 'masonry'
 /** Paid in gold, reset by Ascension. */
 export const GUILD: Node<GuildId>[] = [

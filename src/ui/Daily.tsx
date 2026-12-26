@@ -7,6 +7,7 @@ import { GEAR } from '../game/gear.ts'
 import { ELEMENT } from './Panels.tsx'
 import { GEAR_PHASE, PARTS, PART_IDS, isSiege, phaseOf, scoreText, siegePrize, siegeRules, weekOf } from '../game/siege.ts'
 import { WhyItFell } from './Fall.tsx'
+import { Battle } from './Fold.tsx'
 import { Icon } from './Icon.tsx'
 import { duelCode, duelOf, markText } from '../game/duel.ts'
 import { DuelOverModal } from './Duel.tsx'
@@ -29,16 +30,12 @@ export const Rules = ({ map, challenge }: { map: MapId; challenge: ChallengeId }
 export function DailyCard() {
   const best = bestToday()
   return (
-    <div className="tile mb-4 p-3">
-      <div className="flex items-center gap-3">
-        <Icon name="flag" className="size-8 text-gold" />
-        <p className="min-w-0 flex-1 text-lg leading-tight font-extrabold">Reto del {dayName(today())}</p>
-        <button className="btn px-4" onClick={act(enterDaily)}>{best ? 'Repetir' : 'Jugar'}</button>
-      </div>
-      <p className="mt-2 text-sm leading-snug text-soft">
-        <Rules {...dailyRules(today())} /> {best ? <strong className="text-bone">Tu mejor de hoy: oleada {best}.</strong> : 'Las mismas cartas para todos.'}
-      </p>
-    </div>
+    <Battle
+      icon="flag" title="Reto del día" sub={best ? `Tu mejor de hoy: oleada ${best}` : 'Las mismas reglas para todos'}
+      action={<button className="btn px-4" onClick={act(enterDaily)}>{best ? 'Repetir' : 'Jugar'}</button>}
+    >
+      {dayName(today())}. <Rules {...dailyRules(today())} />
+    </Battle>
   )
 }
 
@@ -53,17 +50,12 @@ const Titan = ({ week }: { week: string }) => {
 export function SiegeCard() {
   const [best, left, open] = [siegeBest(), triesLeft(), siegeOpen()]
   return (
-    <div className="tile mb-4 p-3">
-      <div className="flex items-center gap-3">
-        <Icon name="skull" className="size-8 text-gold" />
-        <p className="min-w-0 flex-1 text-lg leading-tight font-extrabold">{siegeRules(weekOf()).titan.name}<span className="block text-sm font-bold text-soft">Asedio de la semana</span></p>
-        <button className="btn px-4" disabled={!open && !left} onClick={act(enterSiege)}>{open ? 'Seguir' : left ? 'Pelear' : 'Hecho'}</button>
-      </div>
-      <p className="mt-2 text-sm leading-snug text-soft">
-        <Titan week={weekOf()} /> {best > 0 && <strong className="text-bone">Tu mejor: {scoreText(best)}. </strong>}
-        {left ? `${left > 1 ? `Quedan ${left} intentos` : 'Queda 1 intento'} esta semana.` : 'El lunes llega otro.'}
-      </p>
-    </div>
+    <Battle
+      icon="skull" title="Asedio semanal" sub={open ? 'Tienes uno empezado' : left ? (left > 1 ? `Quedan ${left} intentos` : 'Queda 1 intento') : 'El lunes llega otro'}
+      action={<button className="btn px-4" disabled={!open && !left} onClick={act(enterSiege)}>{open ? 'Seguir' : left ? 'Pelear' : 'Hecho'}</button>}
+    >
+      {siegeRules(weekOf()).titan.name}. <Titan week={weekOf()} /> {best > 0 && <strong className="text-bone">Tu mejor: {scoreText(best)}.</strong>}
+    </Battle>
   )
 }
 function SiegePanel() {
@@ -125,7 +117,7 @@ function SiegeOverModal() {
         {run.score > before ? <strong className="text-gold">Es tu mejor intento de la semana.</strong> : `Tu mejor de la semana: ${scoreText(best)}.`}
       </p>
       <Figures rows={[['Fragmentos', `+${fragments}`], ['Enemigos', String(run.kills)], ['Tiempo', fmtTime(run.time)]]} />
-      {gear && <p className="mt-3 leading-snug">Equipo para tu héroe: <strong>{GEAR[gear].name}</strong>. Míralo en Gremio.</p>}
+      {gear && <p className="mt-3 leading-snug">Equipo para tu héroe: <strong>{GEAR[gear].name}</strong>. Míralo en Menú, Héroe.</p>}
       <WhyItFell />
       <TopTowers dmg={run.dmg} />
       <Postcard
