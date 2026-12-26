@@ -485,6 +485,8 @@ export type MapId = 'valley' | 'cliffs' | 'cross' | 'gates'
 interface MapDef {
   name: string
   desc: string
+  /** What only happens here. */
+  rule: string
   /** Every road ends at the castle. The first one starts at [510, 110], where new land joins; the rest come in from the side. */
   roads: Point[][]
   /** Rows of plots, top to bottom, as [y, ...xs]. */
@@ -493,6 +495,7 @@ interface MapDef {
 export const MAPS: Record<MapId, MapDef> = {
   valley: {
     name: 'Valle del Sello', desc: 'Filas largas, un solo camino',
+    rule: 'El río cruza el camino: en el vado todos caminan 40% más lento',
     roads: [[[510, 110], [90, 110], [90, 270], [510, 270], [510, 430], [90, 430], [90, 640], [450, 640]]],
     rows: [
       [40, 355, 430], [190, 170, 245, 320, 395, 470, 545], [350, 55, 130, 205, 280, 355, 430], [502, 170, 245, 320, 395], [568, 207, 282, 357],
@@ -501,6 +504,7 @@ export const MAPS: Record<MapId, MapDef> = {
   },
   cliffs: {
     name: 'Desfiladero', desc: 'Muchas filas cortas, de cuatro solares o menos',
+    rule: 'Cada 15 segundos cae una roca sobre el enemigo más avanzado',
     roads: [[[510, 110], [60, 110], [60, 640], [210, 640], [210, 215], [360, 215], [360, 640], [450, 640]]],
     rows: [
       [40, 355, 430], [190, 135, 435, 510], [280, 135, 285, 435, 510], [360, 135, 285, 435, 510], [440, 135, 285, 435, 510], [520, 135, 285],
@@ -509,6 +513,7 @@ export const MAPS: Record<MapId, MapDef> = {
   },
   cross: {
     name: 'Encrucijada', desc: 'El camino pasa dos veces por el centro',
+    rule: 'De noche, las torres ven 20% menos y el oro vale 25% más. Cae en las oleadas 7 a 10 de cada decena',
     roads: [[[510, 110], [510, 335], [90, 335], [90, 110], [300, 110], [300, 500], [90, 500], [90, 640], [450, 640]]],
     rows: [
       [40, 355, 430], [185, 160, 235, 370, 440], [260, 160, 235, 370, 440], [417, 85, 160, 235, 370, 445, 520], [498, 380], [575, 160, 235, 310],
@@ -517,6 +522,7 @@ export const MAPS: Record<MapId, MapDef> = {
   },
   gates: {
     name: 'Dos puertas', desc: 'Los enemigos entran por dos lados a la vez',
+    rule: 'Después de cada jefe se cae un puente: por 4 oleadas, todos entran por el otro lado',
     roads: [
       [[510, 110], [360, 110], [360, 255], [510, 255], [510, 400], [300, 400], [300, 520], [90, 520], [90, 640], [450, 640]],
       [[-140, 110], [240, 110], [240, 255], [90, 255], [90, 400], [300, 400], [300, 520], [90, 520], [90, 640], [450, 640]],
@@ -579,6 +585,19 @@ export const FIELDS = Object.fromEntries(MAP_IDS.map((map) => {
   })]
 })) as Record<MapId, Field[]>
 export const fieldOf = (s: { map: MapId; astral: Partial<Record<AstralId, number>> }) => FIELDS[s.map][s.astral.estate ?? 0]
+
+// --- What only happens on each map ---
+type Place = { map: MapId; wave: number }
+/** Stretch of the valley's road under water, as distance to the castle. */
+export const FLOOD = [690, 850]
+export const FLOOD_SLOW = 0.6
+export const isFlooded = ({ map, len }: Field, dist: number) => map === 'valley' && len - dist > FLOOD[0] && len - dist < FLOOD[1]
+export const NIGHT = { range: 0.8, gold: 1.25 }
+export const isNight = ({ map, wave }: Place) => map === 'cross' && (wave - 1) % 10 >= 6
+/** The road whose bridge is down, or -1. */
+export const brokenBridge = ({ map, wave }: Place) => (map === 'gates' && wave > 10 && (wave - 1) % 10 < 4 ? Math.floor((wave - 1) / 10) % 2 : -1)
+export const ROCK = { every: 15, share: 0.2, radius: 55 }
+
 export function pointAt({ roads }: Field, dist: number, road = 0): Point {
   const { path, from } = roads[road]
   dist -= from

@@ -1,5 +1,5 @@
 // Procedural drawings shared by the battlefield and the UI icons. The only state is the skin in use.
-import { ENEMIES, bossIndex, FIELDS, H, SLOTS, W, type Element, type EnemyId, type Field, type HeroId, type Point, type TowerId } from './content.ts'
+import { ENEMIES, FLOOD, bossIndex, pointAt, FIELDS, H, SLOTS, W, type Element, type EnemyId, type Field, type HeroId, type Point, type TowerId } from './content.ts'
 import type { Enemy, Hero } from './sim.ts'
 import { SKINS, type Land, type SkinId } from './skins.ts'
 
@@ -939,7 +939,12 @@ export interface Scene {
   field: Field
   flags: string[]
   hurt: boolean
+  night?: boolean
+  /** Road whose bridge fell, or -1. */
+  down?: number
 }
+/** Where the road of each side crosses the gully. */
+const BRIDGES: Point[] = [[435, 110], [165, 110]]
 const PALETTE = {
   1: { grass: ['#86cf5e', '#3fa267'], tuft: '#b2e878', road: '#f0cf95', edge: '#b98652', leaf: ['#1f7a55', '#35a566', '#7fd673'], trunk: '#7a4a2c', shade: '#0b3b4a' },
   2: { grass: ['#6f8f7c', '#35506b'], tuft: '#9dbd93', road: '#e3a877', edge: '#8a5560', leaf: ['#a63d4e', '#e0633f', '#ffab52'], trunk: '#54323f', shade: '#1f1840' },
@@ -1056,6 +1061,25 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
     pave('#e879f999', 4)
     c.setLineDash([])
   }
+
+  if (scene.field.map === 'valley') {
+    const { len } = scene.field
+    const ford = Array.from({ length: 9 }, (_, i) => pointAt(scene.field, len - FLOOD[0] - ((FLOOD[1] - FLOOD[0]) * i) / 8))
+    for (const [color, grow] of [['#0b3b4a55', 4], ['#3f9fd0', 0], ['#7cd0f0', -9]] as const)
+      for (const [i, [x, y]] of ford.entries()) disc(c, color, x, y, 24 + grow, 25 + (i % 2) * 5 + grow)
+    for (const [i, [x, y]] of ford.entries()) line(c, '#e6fbff', 2, x - 9, y - 12 + (i % 3) * 11, x + 5, y - 12 + (i % 3) * 11)
+  }
+  if (scene.field.map === 'gates')
+    for (const [i, [x, y]] of BRIDGES.entries()) {
+      poly(c, '#1c2433', x - 20, y - 40, x + 14, y - 34, x + 22, y + 36, x - 12, y + 42)
+      poly(c, '#2f7fb8', x - 11, y - 38, x + 6, y - 34, x + 13, y + 36, x - 3, y + 40)
+      const fallen = scene.down === i
+      for (let k = -3; k <= 3; k++) if (!fallen || Math.abs(k) === 3) box(c, k % 2 ? '#a5622f' : '#c67f42', x + k * 9 - 4, y - 25, 8, 50, 1)
+      if (fallen) {
+        line(c, '#a5622f', 7, x - 14, y + 20, x + 8, y + 6)
+        line(c, '#c67f42', 7, x - 6, y - 18, x + 10, y - 4)
+      } else for (const side of [-26, 26]) line(c, '#7a4424', 4, x - 32, y + side, x + 32, y + side)
+    }
 
   // Corruption: cracks in Act II, open rifts in Act III.
   if (scene.act > 1)
@@ -1175,6 +1199,12 @@ export function drawScene(c: Ctx, scene: Scene, b: Bounds) {
   v.addColorStop(1, p.shade + 'b0')
   c.fillStyle = v
   c.fillRect(b.x0, b.y0, bw, bh)
+  if (scene.night) {
+    c.fillStyle = '#070b3a80'
+    c.fillRect(b.x0, b.y0, bw, bh)
+    // Lamps at the castle and in the suburb.
+    for (const [x, y, r] of [[478, 600, 90], [445, 660, 45], [120, 40, 60], [230, 50, 60]]) glow(c, '#ffd76a', x, y, r, 0.55)
+  }
 }
 
 /** A corner of the map with the first tower on it, to choose a skin by eye. */

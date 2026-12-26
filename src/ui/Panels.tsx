@@ -809,6 +809,7 @@ function AscendModal({ close }: { close: () => void }) {
             <div className="px-5"><PlanMap plan={[]} field={FIELDS[id][0]} /></div>
             <span className="mt-1.5 font-extrabold">{MAPS[id].name}</span>
             <span className="text-sm text-soft">{MAPS[id].desc}{s.mapBest[id] ? `. Tu récord: ${s.mapBest[id]}` : ''}</span>
+            <span className="mt-1 text-sm">{MAPS[id].rule}</span>
           </label>
         ))}
       </div>

@@ -1,5 +1,5 @@
 import {
-  ASTRAL, AUTO_NODES, AUTO_WAVE_AT, BRAM_MEND, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GRAFT_LEVEL, GUILD, H, HEROES, HERO_AURA, HERO_IDS, HERO_SPEED, MARA_RATE, METEOR_RADIUS, METEOR_SHARE, MASTERY_DMG, POWER_EVERY, POWER_WINDUP, RELICS, SEAL, SHARD_PRICE, SLOTS, SPELLS, SPELL_IDS, TOMAS_GOLD, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel, spentOn,
+  FLOOD_SLOW, NIGHT, ROCK, brokenBridge, isFlooded, isNight, ASTRAL, AUTO_NODES, AUTO_WAVE_AT, BRAM_MEND, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GRAFT_LEVEL, GUILD, H, HEROES, HERO_AURA, HERO_IDS, HERO_SPEED, MARA_RATE, METEOR_RADIUS, METEOR_SHARE, MASTERY_DMG, POWER_EVERY, POWER_WINDUP, RELICS, SEAL, SHARD_PRICE, SLOTS, SPELLS, SPELL_IDS, TOMAS_GOLD, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel, spentOn,
   nodeCost, pointAt, waveGold, waveGroups, type Attack, type AstralId, type ChallengeId, type Element, type EnemyId, type GuildId, type HeroId, type MapId,
   type ModKey, type PowerId, type SealId, type SpellId, type TowerId,
 } from './content.ts'
@@ -137,6 +137,8 @@ export interface Game {
   spellIn: Record<SpellId, number>
   /** The row under the fury spell. */
   fury: { row: number; left: number }
+  /** Seconds until the cliffs drop another rock. */
+  rockIn: number
   /** The row a boss switched off. */
   hushed: { row: number; left: number }
   golden: Golden[]
@@ -178,7 +180,7 @@ export function createGame(save: Save = newSave(), rng: () => number = Math.rand
   const g: Game = {
     save, enemies: [], shots: [], queue: [], goldPerHp: 0, clock: 0, fighting: false, hurt: false, timer: WAVE_PAUSE,
     cooldown: SLOTS.map(() => 0), aim: SLOTS.map(() => 0), buffs: { dmg: 0, gold: 0, haste: 0 }, golden: [],
-    spellIn: { meteor: 0, frost: 0, fury: 0 }, fury: { row: -1, left: 0 }, hushed: { row: -1, left: 0 },
+    spellIn: { meteor: 0, frost: 0, fury: 0 }, fury: { row: -1, left: 0 }, rockIn: ROCK.every, hushed: { row: -1, left: 0 },
     goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, over: false, toasts: [], rng, heroes: atGate(save), echoes: [], focus: null, embers: [],
   }
   checkDecisions(g)
@@ -221,6 +223,10 @@ export function getMods(g: Pick<Game, 'save' | 'buffs'> & Partial<Pick<Game, 'fu
   }
   m.dmg *= 1 + s.ngPlus * 0.5
   m.gold *= 1 + s.ngPlus * 0.5
+  if (isNight(s)) {
+    m.range *= NIGHT.range
+    m.gold *= NIGHT.gold
+  }
   if (g.buffs.dmg > 0) m.dmg *= 2
   if (g.buffs.gold > 0) m.gold *= 2
   if (g.buffs.haste > 0) m.rate *= 1.5
@@ -809,11 +815,13 @@ export function startWave(g: Game) {
   const groups = groupsOf(s)
   let at = 0.2
   let weight = 0
+  const down = brokenBridge(s)
+  const roads = fieldOf(s).roads.map((_, i) => i).filter((i) => i !== down)
   for (const grp of groups) {
     const def = ENEMIES[grp.type]
     const gap = Math.max(0.25, (0.95 / Math.sqrt(grp.count / 6)) * (def.radius / 11))
     for (let i = 0; i < grp.count; i++) {
-      g.queue.push({ type: grp.type, at, road: i % fieldOf(s).roads.length })
+      g.queue.push({ type: grp.type, at, road: roads[i % roads.length] })
       at += gap
     }
     if (grp.type !== 'boss') weight += def.hp * grp.count
@@ -848,7 +856,11 @@ export function callWave(g: Game) {
 function advanceWave(g: Game) {
   const { omen } = g.save
   if (omen && --omen.left <= 0) g.save.omen = null
-  g.save.wave += isSiege(g.save) ? PHASE_STEP : 1
+  const s = g.save
+  const [night, down] = [isNight(s), brokenBridge(s)]
+  s.wave += isSiege(s) ? PHASE_STEP : 1
+  if (isNight(s) && !night) toast(g, 'Cae la noche: las torres ven menos y el oro vale más')
+  if (brokenBridge(s) >= 0 && down < 0) toast(g, 'Se cayó un puente: todos entran por el otro lado')
   g.fighting = false
   g.timer = WAVE_PAUSE
   if (g.save.trip && !--g.save.trip.left) stopCleared(g)
@@ -1210,7 +1222,7 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false, by?: T
 }
 const inRange = (e: Enemy, x: number, y: number, r: number) => e.hp > 0 && e.dist > 0 && (e.x - x) ** 2 + (e.y - y) ** 2 <= r * r
 const enemySpeed = (e: Enemy, m: Mods) =>
-  SPEED * 1.25 ** (m.rules.rush ?? 0) * (m.save.challenge === 'march' ? 1.3 : 1) * (e.windup > 0 || e.stun > 0 ? 0 : e.dash > 0 ? 4 : 1) * (e.parts ? (e.parts.legs > 0 ? 0.75 : 0.42) : 1) * ENEMIES[e.type].speed * (e.frozen > 0 ? (e.type === 'boss' ? 0.3 : 0) : e.slowT > 0 ? 1 - e.slow : 1) * (e.type === 'boss' && e.hp < e.maxHp * 0.3 ? 1.5 : 1)
+  SPEED * 1.25 ** (m.rules.rush ?? 0) * (isFlooded(fieldOf(m.save), e.dist) ? FLOOD_SLOW : 1) * (m.save.challenge === 'march' ? 1.3 : 1) * (e.windup > 0 || e.stun > 0 ? 0 : e.dash > 0 ? 4 : 1) * (e.parts ? (e.parts.legs > 0 ? 0.75 : 0.42) : 1) * ENEMIES[e.type].speed * (e.frozen > 0 ? (e.type === 'boss' ? 0.3 : 0) : e.slowT > 0 ? 1 - e.slow : 1) * (e.type === 'boss' && e.hp < e.maxHp * 0.3 ? 1.5 : 1)
 
 // --- Hero ---
 export const heroOpen = (s: Save, id: HeroId) => s.maxWaveEver >= HEROES[id].unlockWave
@@ -1447,6 +1459,12 @@ export function step(g: Game, dt: number) {
     return x.in > 0
   })
   burnGround(g, dt)
+  if (s.map === 'cliffs' && g.enemies.length && (g.rockIn -= dt) <= 0) {
+    g.rockIn = ROCK.every
+    // Where they will be when it lands.
+    const [x, y] = pointAt(field, g.enemies[0].dist + enemySpeed(g.enemies[0], m) * 0.7, g.enemies[0].road)
+    g.shots.push({ from: 'catapult', atk: { ...TOWERS.catapult.attack, splash: ROCK.radius }, strike: ROCK.share, target: null, x: x - 70, y: y - 230, sx: x - 70, sy: y - 230, tx: x, ty: y, t: 0, dur: 0.7 })
+  }
   for (const [i, id] of squad(s).entries()) heroTurn(g, g.heroes[i], id, dt, m)
   for (const t of s.towers) {
     g.cooldown[t.slot] -= dt

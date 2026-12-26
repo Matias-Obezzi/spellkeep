@@ -65,7 +65,7 @@ export function TripMapModal() {
   const field = act(() => (ui.scouting = true))
   return (
     <Modal title={s.trip!.path.length ? '¿Por dónde sigues?' : 'Empieza la expedición'} onCancel={field}>
-      <p className="mb-3 leading-snug text-soft">{s.trip!.path.length ? `Tienes ${fmt(s.gold)} de oro y ${s.lives} de muralla.` : `${MAPS[s.map].name}. Tus torres y tus cartas te acompañan hasta el jefe.`}</p>
+      <p className="mb-3 leading-snug text-soft">{s.trip!.path.length ? `Tienes ${fmt(s.gold)} de oro y ${s.lives} de muralla.` : `${MAPS[s.map].name}. ${MAPS[s.map].rule}. Tus torres y tus cartas te acompañan hasta el jefe.`}</p>
       <Road go={(lane) => act(() => goTo(game, lane))()} />
       <Legend />
       <button className="btn-line mt-4 w-full" onClick={field}>Ver el campo</button>

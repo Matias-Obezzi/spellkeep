@@ -19,7 +19,7 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Visitas.** Cada tantas oleadas alguien llega a la puerta con un trato: un mercader, una apuesta, una ruina que fortalece a todos. Espera tres oleadas y se va.
 - **Fusiones.** Dos torres de nivel 5 o más se funden en una de las 8 que no se pueden comprar, y liberan un solar. Las recetas están en la pantalla Mazo.
 - **Ascensión.** Reinicia la partida a cambio de fragmentos, que se gastan en 23 mejoras permanentes: agrandar la parcela hasta 44 solares, empezar varias oleadas más adelante, sumar espacios al mazo, reforzar los hechizos, potenciar las formaciones y más.
-- **Mapas.** Al ascender eliges dónde sigue la guerra: el valle, un desfiladero de filas cortas, una encrucijada donde el camino se cruza o un paso con dos entradas. Cada uno guarda su récord.
+- **Mapas.** Al ascender eliges dónde sigue la guerra: el valle, un desfiladero de filas cortas, una encrucijada donde el camino se cruza o un paso con dos entradas. Cada uno guarda su récord y tiene una regla propia: un vado que frena a los enemigos, rocas que caen, noches en las que las torres ven menos o puentes que se rompen y cambian el camino.
 - **Música y resumen.** La música se compone sola: cambia con el acto y se tensa con los jefes. Al ascender ves hasta dónde llegaste, qué torres hicieron más daño y si batiste el récord del mapa.
 - **Desafíos.** Al ascender puedes elegir una de siete reglas para la próxima partida, como jefes dobles o solo fuego. Las más duras pagan más fragmentos.
 - **Misiones y logros.** Hay tres misiones cortas a la vez, que pagan oro, y 34 logros que pagan fragmentos una sola vez. Están en Crónica.

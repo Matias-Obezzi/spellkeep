@@ -95,6 +95,7 @@ function DailyPanel() {
   return (
     <>
       <p className="text-lg leading-snug"><Rules map={map} challenge={challenge!} /></p>
+      <p className="mt-2 leading-snug">{MAPS[map].rule}.</p>
       <p className="my-3 leading-snug text-soft">
         Empiezas en la oleada {DAILY_START} con todas las torres a la venta. Tu carrera no influye. Termina cuando cae la muralla.
       </p>

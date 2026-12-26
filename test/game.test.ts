@@ -791,6 +791,42 @@ test('a challenge link brings the same run and a mark, and nothing it could brea
   assert.equal(parseSave({ version: 1, duel: '<img>' }).duel, null)
 })
 
+test('each map has its own rule', () => {
+  const on = (map: Save['map'], wave: number) => {
+    const g = game()
+    Object.assign(g.save, { map, wave, maxWaveEver: 60 })
+    return g
+  }
+  // The ford slows whoever walks through it.
+  const walk = (map: Save['map'], left: number) => {
+    const g = on(map, 1)
+    sim.spawn(g, 'raider', 1, 0, fieldOf(g.save).len - left)
+    const from = g.enemies[0].dist
+    sim.step(g, 0.1)
+    return g.enemies[0].dist - from
+  }
+  assert.ok(Math.abs(walk('valley', 770) / walk('valley', 1200) - 0.6) < 0.01)
+  assert.equal(walk('cross', 770), walk('cross', 1200))
+  // Nights come at the end of each ten.
+  const range = (wave: number) => sim.getMods(on('cross', wave)).range
+  assert.deepEqual([range(6), range(7), range(10), range(11)], [1, 0.8, 0.8, 1])
+  assert.equal(sim.getMods(on('valley', 7)).range, 1)
+  // A fallen bridge sends everyone through the other gate, one side each time.
+  const roads = (wave: number) => {
+    const g = on('gates', wave)
+    sim.startWave(g)
+    return [...new Set(g.queue.map((q) => q.road))].sort()
+  }
+  assert.deepEqual([roads(5), roads(11), roads(14), roads(15), roads(21)], [[0, 1], [0], [0], [0, 1], [1]])
+  // Rocks fall on the one ahead, but don't finish bosses.
+  const g = on('cliffs', 1)
+  sim.spawn(g, 'raider', 1, 0, 300)
+  g.rockIn = 0.05
+  const { maxHp } = g.enemies[0]
+  run(g, 1)
+  assert.ok(Math.abs(g.enemies[0].hp / maxHp - 0.8) < 0.01)
+})
+
 test('a kind of tower gets better with use, for good, but not in a daily run', () => {
   for (let l = 1; l <= MASTERY_MAX; l++) assert.deepEqual([masteryLevel(masteryXp(l)), masteryLevel(masteryXp(l) - 1)], [l, l - 1])
   const g = ascended({}, 5)

@@ -1,5 +1,5 @@
 import { EL_COLOR, TOWER_SCALE, drawBoardTower, drawEnemy, drawHero, drawLabel, drawProjectile, drawScene, drawTower, glow, setDetail, wear, type Scene } from './art.ts'
-import { FIELDS, H, HEROES, HERO_AURA, METEOR_RADIUS, POWER_WINDUP, SLOTS, W, actOf, fieldOf, pointAt, type Field, type HeroId, type SpellId, type TowerId } from './content.ts'
+import { brokenBridge, isNight, FIELDS, H, HEROES, HERO_AURA, METEOR_RADIUS, POWER_WINDUP, SLOTS, W, actOf, fieldOf, pointAt, type Field, type HeroId, type SpellId, type TowerId } from './content.ts'
 import { rowOf } from './cards.ts'
 import { EMBER_RADIUS } from './gear.ts'
 import { fmt } from './format.ts'
@@ -264,8 +264,8 @@ export class Renderer {
     const m = getMods(g)
     const hurt = s.lives < maxLives(m) * 0.5
     const field = fieldOf(s)
-    const scene: Scene = { act: actOf(s.wave), skin: s.skins.map, field, flags: s.storyFlags, hurt }
-    const key = `${scene.act}|${scene.skin}|${field.map}|${field.slots.length}|${scene.flags}|${hurt}`
+    const scene: Scene = { act: actOf(s.wave), skin: s.skins.map, field, flags: s.storyFlags, hurt, night: isNight(s), down: brokenBridge(s) }
+    const key = `${scene.act}|${scene.skin}|${field.map}|${field.slots.length}|${scene.flags}|${hurt}|${scene.night}|${scene.down}`
     if (key !== this.bgKey) {
       this.bgKey = key
       this.bg.width = this.canvas.width + cam.overX * dpr
@@ -376,14 +376,17 @@ export class Renderer {
       const k = p.t / p.dur
       const lob = p.atk.kind === 'lob'
       const sky = p.from === 'meteor'
-      const h = sky ? (1 - k) * 380 : lob ? Math.sin(k * Math.PI) * 55 : 0
+      // The cliffs' own: straight down, and big enough to see it coming.
+      const rock = p.from === 'catapult' && !!p.strike
+      const h = rock ? 0 : sky ? (1 - k) * 380 : lob ? Math.sin(k * Math.PI) * 55 : 0
       const x = sky ? p.tx - (1 - k) * 130 : p.x
       const y = (sky ? p.ty : p.y) - h
       const angle = sky ? 1.24 : lob ? Math.atan2(p.ty - p.sy - Math.cos(k * Math.PI) * 170, p.tx - p.sx) : Math.atan2(p.ty - p.sy, p.tx - p.sx)
       if (lob) {
-        c.fillStyle = '#0003'
+        const falls = sky || rock
+        c.fillStyle = rock ? '#0006' : '#0003'
         c.beginPath()
-        c.ellipse(sky ? p.tx : p.x, sky ? p.ty : p.y + 12, sky ? 4 + k * 14 : 6, sky ? 2 + k * 6 : 3, 0, 0, TAU)
+        c.ellipse(falls ? p.tx : p.x, falls ? p.ty : p.y + 12, falls ? 4 + k * 14 : 6, falls ? 2 + k * 6 : 3, 0, 0, TAU)
         c.fill()
       }
       if ((p.from === 'archer' || p.from === 'flame') && p.atk.splash) {
@@ -397,6 +400,7 @@ export class Renderer {
       }
       c.save()
       c.translate(x, y)
+      if (rock) c.scale(3.2, 3.2)
       drawProjectile(c, p.from, p.atk.element, angle, k)
       c.restore()
       if (sky || p.atk.element !== 'phys') this.burst(x, y, 1, EL_COLOR[p.atk.element], 18, sky ? 5 : 2.4, 0.3, true, -30)
