@@ -32,6 +32,8 @@ export interface Tower {
   spent: number
   /** Placed by the active plan until it can pay for the real tower. */
   standIn?: true
+  /** What the plan put here, while the tower takes another shape against the armor of the horde. */
+  was?: Pick<Tower, 'type' | 'level' | 'branch' | 'spent'>
 }
 export type Planned = Pick<Tower, 'type' | 'slot' | 'branch'>
 export interface AudioPrefs {
@@ -174,7 +176,7 @@ export interface Save {
   endingsUnlocked: string[]
   audioPrefs: AudioPrefs
   speed: number
-  auto: { wave: boolean; upgrade: boolean; collect: boolean; build: boolean; guild: boolean }
+  auto: { wave: boolean; upgrade: boolean; collect: boolean; build: boolean; guild: boolean; adapt: boolean }
   run: Run
   stats: { kills: number; bosses: number; crits: number; synergies: number; goldEarned: number; goldenClicks: number; spells: number; upgrades: number; calls: number; fusions: number; cards: number; clean: number; streak: number; cleanBosses: number; interrupts: number; missions: number; deals: number; playTime: number }
   goldRate: number
@@ -255,7 +257,7 @@ export const newSave = (): Save => ({
   endingsUnlocked: [],
   audioPrefs: { sfxVolume: 0.5, voVolume: 0.9, musicVolume: 0.5, voEnabled: true, muted: false },
   speed: 1,
-  auto: { wave: false, upgrade: true, collect: true, build: true, guild: true },
+  auto: { wave: false, upgrade: true, collect: true, build: true, guild: true, adapt: true },
   run: newRun(),
   stats: { kills: 0, bosses: 0, crits: 0, synergies: 0, goldEarned: 0, goldenClicks: 0, spells: 0, upgrades: 0, calls: 0, fusions: 0, cards: 0, clean: 0, streak: 0, cleanBosses: 0, interrupts: 0, missions: 0, deals: 0, playTime: 0 },
   goldRate: 0,
@@ -303,9 +305,13 @@ export function parseSave(data: unknown): Save {
     })
   }
   const planned = (v: unknown) => board(v, anywhere).map((x) => x.at)
-  const towers = board(s.towers, here).map(({ raw, at }): Tower => ({
-    ...at, level: int(raw.level, 1, 1, 5000), spent: num(raw.spent, 0), ...(raw.standIn === true && { standIn: true }),
-  }))
+  const towers = board(s.towers, here).map(({ raw, at }): Tower => {
+    const [was] = raw.was ? board([{ ...obj(raw.was), slot: at.slot }], here) : []
+    return {
+      ...at, level: int(raw.level, 1, 1, 5000), spent: num(raw.spent, 0), ...(raw.standIn === true && { standIn: true }),
+      ...(was && { was: { type: was.at.type, branch: was.at.branch, level: int(was.raw.level, 1, 1, 5000), spent: num(was.raw.spent, 0) } }),
+    }
+  })
   const prestige = int(s.prestige, 0)
   const ngPlus = int(s.ngPlus, 0, 0, 100)
   const rebirths = int(s.rebirths, prestige + ngPlus)

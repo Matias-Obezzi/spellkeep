@@ -30,16 +30,12 @@ if (master) {
   for (const [i, type] of MASTERS[master].starts.entries()) s.towers.push({ type, slot: fieldOf(s).slots.filter((x) => rowOf(x) === 1)[i], level: 1, branch: null, spent: 0 })
 }
 
-const dps = (a: ReturnType<typeof sim.towerStats>) =>
-  a.dmg * a.rate * (1 + a.crit) * (1 + a.bleed + a.burn) * (a.range / 150) *
-  (a.kind === 'aura' ? 3 : a.splash ? 1 + a.splash / 30 : Math.min(a.targets, 4) + a.jumps * 0.6)
-
 /** Total strength of a board, so formations, banners and the deck count. */
 function strength(towers = s.towers) {
   const real = s.towers
   s.towers = towers
   const m = sim.getMods(g)
-  const total = towers.reduce((n, t) => n + dps(sim.towerStats(t, m)), 0)
+  const total = towers.reduce((n, t) => n + sim.punch(sim.towerStats(t, m)), 0)
   s.towers = real
   return total || 1
 }

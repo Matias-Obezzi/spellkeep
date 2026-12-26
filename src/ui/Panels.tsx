@@ -187,6 +187,7 @@ function TowerCard({ t, ask, close }: PanelProps & { t: Tower }) {
       </div>
       {scales?.element === a.element && !game.save.raid && <p className="tile mt-3 px-3 py-2 leading-tight">{sim.scaled(game.save, game.save.wave) ? 'La horda' : `Desde la oleada ${scales.at}, la horda`} lleva armadura contra este elemento: esta torre hace {Math.round((1 - LEARN.dmg) * 100)}% menos de daño.</p>}
       {awaits && <p className="tile mt-3 px-3 py-2 leading-tight">Suplente del plano: deja su lugar a <strong>{TOWERS[awaits].name}</strong> apenas alcance el oro.</p>}
+      {t.was && <p className="tile mt-3 px-3 py-2 leading-tight">Tomó esta forma para esquivar la armadura de la horda. Cuando pase, vuelve a ser <strong>{TOWERS[t.was.type].name}</strong>.</p>}
       {power !== 1 && (
         <p className="mt-3 flex items-center gap-2 rounded-2xl bg-linear-100 from-accent to-accent-2 px-3 py-1.5 leading-tight font-bold text-on-accent">
           <Icon name="cards" />
@@ -1012,6 +1013,11 @@ export function AutoPanel({ ask }: PanelProps) {
             label="Construcción automática"
             hint={s.astral.blueprint ? 'Compra las torres del plano elegido' : 'Requiere Planos'}
             disabled={!s.astral.blueprint} on={s.auto.build} set={(v) => (s.auto.build = v)}
+          />
+          <Toggle
+            label="Adaptarse a la horda"
+            hint={s.astral.blueprint ? 'Si los enemigos aprenden a resistir un elemento, las torres del plano cambian a otro y después vuelven' : 'Requiere Planos'}
+            disabled={!s.astral.blueprint || !s.auto.build} on={s.auto.adapt} set={(v) => (s.auto.adapt = v)}
           />
           <Toggle
             label="Mejora automática"

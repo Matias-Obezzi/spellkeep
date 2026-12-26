@@ -1,5 +1,5 @@
 import {
-  FLOOD_SLOW, LEARN, NIGHT, ROCK, brokenBridge, isFlooded, isNight, ASTRAL, AUTO_NODES, AUTO_WAVE_AT, BRAM_MEND, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GRAFT_LEVEL, GUILD, H, HEROES, HERO_AURA, HERO_IDS, HERO_SPEED, MARA_RATE, METEOR_RADIUS, METEOR_SHARE, MASTERS, MASTERY_DMG, RISEN, ROOTS, SALVO, POWER_EVERY, POWER_WINDUP, RELICS, SEAL, SHARD_PRICE, SLOTS, SPELLS, SPELL_IDS, TOMAS_GOLD, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel, spentOn,
+  FLOOD_SLOW, LEARN, NIGHT, ROCK, brokenBridge, isFlooded, isNight, ASTRAL, AUTO_NODES, AUTO_WAVE_AT, BRAM_MEND, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GRAFT_LEVEL, GUILD, H, HEROES, HERO_AURA, HERO_IDS, HERO_SPEED, MARA_RATE, METEOR_RADIUS, METEOR_SHARE, MASTERS, MASTERY_DMG, RISEN, ROOTS, SALVO, POWER_EVERY, POWER_WINDUP, RELICS, SEAL, SHARD_PRICE, SLOTS, SPELLS, SPELL_IDS, TOMAS_GOLD, TOWERS, TOWER_IDS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel, spentOn,
   lengthOf, nodeCost, pointAt, roadOf, seals, wayOn, waveGold, waveGroups, type Attack, type AstralId, type ChallengeId, type Element, type EnemyId, type Field, type GuildId, type HeroId, type MapId, type MasterId,
   type ModKey, type PowerId, type Road, type SealId, type SpellId, type TowerId,
 } from './content.ts'
@@ -174,6 +174,8 @@ export interface Game {
   /** Who got through lately, and what brought the wall down the last time. */
   leaks: Leak[]
   fall: Fall | null
+  /** Plots already looked at for a better shape against this armor. */
+  weighed: Set<number>
   /** The daily run ended. */
   over: boolean
   /** Where each member of the squad stands, in its order. */
@@ -214,7 +216,7 @@ export function createGame(save: Save = newSave(), rng: () => number = Math.rand
     save, enemies: [], shots: [], queue: [], goldPerHp: 0, clock: 0, fighting: false, hurt: false, timer: WAVE_PAUSE,
     cooldown: SLOTS.map(() => 0), aim: SLOTS.map(() => 0), buffs: { dmg: 0, gold: 0, haste: 0 }, golden: [],
     spellIn: { meteor: 0, frost: 0, fury: 0, salvo: 0, roots: 0, raise: 0 }, fury: { row: -1, left: 0 }, rockIn: ROCK.every, hushed: { row: -1, left: 0 },
-    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, leaks: [], fall: null, over: false, toasts: [], rng, heroes: atGate(save), echoes: [], focus: null, embers: [], salvo: { left: 0, in: 0, power: 1 }, roots: null, fallen: [], allies: [], field: fieldOf(save),
+    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, leaks: [], fall: null, weighed: new Set(), over: false, toasts: [], rng, heroes: atGate(save), echoes: [], focus: null, embers: [], salvo: { left: 0, in: 0, power: 1 }, roots: null, fallen: [], allies: [], field: fieldOf(save),
   }
   checkDecisions(g)
   return g
@@ -394,7 +396,7 @@ export const planSlots = (s: Save) => astral(s, 'blueprint')
 /** What a plan says about the map of this run. */
 export const planHere = (s: Save, plan: Planned[]) => plan.filter((p) => fieldOf(s).slots.includes(p.slot))
 const activePlan = (s: Save): Planned[] => (s.plan < planSlots(s) ? planHere(s, s.plans[s.plan]) : [])
-const boardOf = (s: Save): Planned[] => s.towers.filter((t) => !isStandIn(t)).map(({ type, slot, branch }) => ({ type, slot, branch }))
+const boardOf = (s: Save): Planned[] => s.towers.filter((t) => !isStandIn(t)).map((t) => ({ type: (t.was ?? t).type, slot: t.slot, branch: (t.was ?? t).branch }))
 /** Stores the current defense, or the one from the last ascension, as plan `i`. */
 export function savePlan(g: Game, i: number, last = false) {
   const plan = last ? planHere(g.save, g.save.lastBoard) : boardOf(g.save)
@@ -439,6 +441,76 @@ function autoBuild(g: Game, m: Mods) {
   if (free && cost * 3 < next.cost && pay(g, cost)) place(g, free.slot, STAND_IN, cost, true)
   return next.cost - refund <= s.gold + s.goldRate * 45
 }
+/** Rough damage per second against a crowd: how the game compares towers. */
+export const punch = (a: Attack) =>
+  a.dmg * a.rate * (1 + a.crit) * (1 + a.bleed + a.burn) * (a.range / 150) *
+  (a.kind === 'aura' ? 3 : a.splash ? 1 + a.splash / 30 : Math.min(a.targets, 4) + a.jumps * 0.6)
+
+// --- Adapting: the plan answers the armor the horde learned ---
+/** Gold that a tower of that level is worth, free levels included, and the level that gold buys in another kind. */
+const worthOf = (type: TowerId, level: number) => TOWERS[type].cost * (1 + (0.3 * (1.12 ** (level - 1) - 1)) / 0.12)
+const levelFor = (type: TowerId, worth: number) => 1 + Math.floor(Math.log(1 + ((worth / TOWERS[type].cost - 1) * 0.12) / 0.3) / Math.log(1.12) + 1e-6)
+/** Towers there for their row or for the gold keep their shape: damage is not what they are for. */
+const helps = (type: TowerId) => TOWERS[type].attack.rally > 0 || TOWERS[type].attack.bounty > 0
+/** Towers of the plan that use the element the horde resists become, for as long as it wears that armor, the kind
+ *  that does the most with the same gold. Afterwards they go back, with whatever was spent on them meanwhile. */
+function adapt(g: Game) {
+  const s = g.save
+  const foe = scaled(s, s.wave) && s.auto.adapt && s.auto.build ? s.scales!.element : null
+  if (!foe) {
+    g.weighed.clear()
+    for (const t of s.towers) {
+      if (!t.was) continue
+      const { type, branch, level, spent } = t.was
+      Object.assign(t, { type, branch, level: Math.max(level, levelFor(type, worthOf(type, level) + t.spent - spent)), was: undefined })
+      buildFx(g, t.slot)
+    }
+    return
+  }
+  const plan = activePlan(s)
+  const weak = s.towers.filter((t) => !t.was && !g.weighed.has(t.slot) && !helps(t.type) && baseAttack(t, s).element === foe && plan.some((p) => p.slot === t.slot && p.type === t.type))
+  // A few at a time: comparing every shape of every tower at once would freeze a phone.
+  for (const t of weak.slice(0, 3)) {
+    g.weighed.add(t.slot)
+    const { type, branch, level, spent } = t
+    const mates = s.towers.filter((x) => rowOf(x.slot) === rowOf(t.slot))
+    /** What its row does to the horde. `loss` is what the armor lets through from this tower. */
+    const strength = (loss = LEARN.dmg) => {
+      const m = getMods(g)
+      return mates.reduce((n, x) => {
+        const a = towerStats(x, m)
+        return n + punch(a) * (a.element !== foe ? 1 : x === t ? loss : LEARN.dmg)
+      }, 0)
+    }
+    const whole = strength(1)
+    let best = { type, branch, level, v: strength() * 1.1 }
+    const worth = worthOf(type, level)
+    for (const to of TOWER_IDS) {
+      if (to === type || helps(to) || worth < TOWERS[to].cost || !(isUnlocked(s, to) || s.fused.includes(to))) continue
+      const at = levelFor(to, worth)
+      const branches = at >= BRANCH_LEVEL && TOWERS[to].branches.length ? ([0, 1] as const) : ([null] as const)
+      for (const b of branches) {
+        Object.assign(t, { type: to, branch: b, level: at })
+        const v = baseAttack(t, s).element === foe ? 0 : strength()
+        if (v > best.v) best = { type: to, branch: b, level: at, v }
+      }
+    }
+    Object.assign(t, { type: best.type, branch: best.branch, level: best.level })
+    if (best.type === type) continue
+    // It dodges the armor, but never ends up stronger than it was before it.
+    let [low, high] = [1, best.v > whole ? best.level : 1]
+    while (low < high) {
+      t.level = Math.ceil((low + high) / 2)
+      if (strength() > whole) high = t.level - 1
+      else low = t.level
+    }
+    if (best.v > whole) t.level = low
+    if (!s.towers.some((x) => x.was)) toast(g, 'La horda trae armadura nueva: tu plano cambia de torres para esquivarla.')
+    t.was = { type, branch, level, spent }
+    g.cooldown[t.slot] = 0
+    buildFx(g, t.slot)
+  }
+}
 function autoGuild(g: Game) {
   const s = g.save
   const next = GUILD.filter((n) => (s.guild[n.id] ?? 0) < n.max && (!n.needs || (s.guild[n.needs[0]] ?? 0) >= n.needs[1]))
@@ -481,7 +553,7 @@ export function fuse(g: Game, slot: number, to: TowerId) {
   const from = plan.partner.slot
   reforming(g, slot, () => {
     s.towers = s.towers.filter((x) => x !== plan.partner)
-    Object.assign(t, { type: to, level: plan.level, branch: null, spent: t.spent + plan.partner.spent + plan.pays })
+    Object.assign(t, { type: to, level: plan.level, branch: null, spent: t.spent + plan.partner.spent + plan.pays, was: undefined })
   })
   if (!s.fused.includes(to)) s.fused.push(to)
   s.stats.fusions++
@@ -493,7 +565,7 @@ export function mutate(g: Game, slot: number) {
   const t = towerAt(g.save, slot)
   const plan = t && mutationPlan(g.save, t, getMods(g))
   if (!t || !plan || !pay(g, plan.pays)) return false
-  reforming(g, slot, () => Object.assign(t, { type: plan.to, level: plan.level, branch: null, spent: t.spent + plan.pays }))
+  reforming(g, slot, () => Object.assign(t, { type: plan.to, level: plan.level, branch: null, spent: t.spent + plan.pays, was: undefined }))
   emit(g, { k: 'boom', x: SLOTS[slot][0], y: SLOTS[slot][1], r: 60, el: 'arcane' })
   buildFx(g, slot)
   return true
@@ -1565,9 +1637,13 @@ function fire(g: Game, t: Tower, a: Attack, m: Mods) {
 }
 
 function autoUpgrade(g: Game, m: Mods) {
+  const s = g.save
   let best: Tower | null = null
-  let cost = g.save.gold * 0.5
-  for (const t of g.save.towers) {
+  let cost = s.gold * 0.5
+  // Gold goes to the towers the horde isn't ready for, if there are any.
+  const foe = scaled(s, s.wave) ? s.scales!.element : null
+  const fit = s.towers.filter((t) => baseAttack(t, s).element !== foe)
+  for (const t of fit.length ? fit : s.towers) {
     const c = stepCost(t.type, t.level, m)
     if (c < cost) [best, cost] = [t, c]
   }
@@ -1739,6 +1815,7 @@ export function step(g: Game, dt: number) {
       s.run.told = true
       toast(g, `Hace rato que no avanzas: buen momento para ascender. +${prestigeGain(g)} fragmentos`)
     }
+    adapt(g)
     const saving = s.auto.build && autoBuild(g, m)
     if (!saving && s.auto.guild && s.astral.steward) autoGuild(g)
     if (!saving && s.auto.upgrade && s.astral.architect) autoUpgrade(g, m)

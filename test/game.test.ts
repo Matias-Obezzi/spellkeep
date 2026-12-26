@@ -357,6 +357,46 @@ test('a plan rebuilds the last defense by itself, with stand-ins until the gold 
   assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).plans, s.plans)
 })
 
+test('the plan changes shape against the armor of the horde and goes back with what was spent meanwhile', () => {
+  const g = ascended({ architect: 1, blueprint: 1 })
+  const s = g.save
+  const all = () => s.towers.map(({ type, slot, level, branch }) => ({ type, slot, level, branch }))
+  Object.assign(s, { wave: 33, maxWaveEver: 60, gold: 1e7 })
+  s.auto = { ...s.auto, upgrade: false, guild: false }
+  for (const slot of [2, 3, 4]) sim.build(g, slot, 'cannon')
+  sim.build(g, 5, 'mage')
+  sim.build(g, 6, 'mint')
+  for (const slot of [2, 3, 4]) sim.upgrade(g, slot, 24)
+  sim.savePlan(g, 0)
+  sim.build(g, 8, 'cannon')
+  const before = all()
+  s.gold = 0
+  s.scales = { element: 'fire', at: 34 }
+  run(g, 1)
+  assert.deepEqual(all(), before, 'not before the armor arrives')
+  s.scales.at = 33
+  s.auto.adapt = false
+  run(g, 1)
+  assert.deepEqual(all(), before, 'only if the player wants it')
+  s.auto.adapt = true
+  run(g, 2)
+  const changed = s.towers.filter((t) => t.was)
+  assert.ok(changed.length > 0 && changed.every((t) => [2, 3, 4].includes(t.slot) && TOWERS[t.type].attack.element !== 'fire'))
+  assert.equal(sim.towerAt(s, 8)!.type, 'cannon', 'what the player put on their own stays')
+  assert.equal(s.gold < 1e5, true, 'it gives no gold')
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).towers, s.towers)
+  assert.equal(sim.planMissing(s, sim.getMods(g)).length, 0)
+  const [one] = changed
+  s.gold = 1e7
+  sim.upgrade(g, one.slot, 10)
+  s.scales = null
+  run(g, 1)
+  const after = all()
+  assert.ok(after.every((t, i) => t.type === before[i].type && t.branch === before[i].branch && t.level === before[i].level + (t.slot === one.slot ? t.level - before[i].level : 0)))
+  assert.ok(sim.towerAt(s, one.slot)!.level > 25, 'the levels bought meanwhile come along')
+  assert.ok(s.towers.every((t) => !t.was))
+})
+
 test('a plan leaves towers the player put elsewhere alone', () => {
   const g = ascended({ blueprint: 1 }, 40)
   g.save.plans[0] = [{ slot: 2, type: 'cannon', branch: null }]
