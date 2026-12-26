@@ -1,4 +1,4 @@
-import { ASTRAL, SEAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, HERO_IDS, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, TOWER_IDS, fieldOf, type AstralId, type ChallengeId, type GuildId, type HeroId, type MapId, type RelicId, type SealId, type TowerId } from './content.ts'
+import { ASTRAL, ELEMENTS, SEAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, HERO_IDS, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, TOWER_IDS, fieldOf, type AstralId, type ChallengeId, type GuildId, type Element, type HeroId, type MapId, type RelicId, type SealId, type TowerId } from './content.ts'
 import { CARD_EVERY, CARD_IDS, EVOLVED, deckSize, type CardId } from './cards.ts'
 import { FEAT_IDS, MISSION_IDS, MISSION_SLOTS, type FeatId, type MissionId } from './goals.ts'
 import { EVENT_IDS, EVENT_WAIT, type EventId } from './events.ts'
@@ -52,8 +52,10 @@ export interface Run {
   told: boolean
   /** Sieges only: see siegePrize. */
   score: number
+  /** Damage by element since the last boss: what the horde learns from. */
+  el: Partial<Record<Element, number>>
 }
-export const newRun = (best = 0): Run => ({ dmg: {}, kills: 0, bosses: 0, breaches: 0, time: 0, draws: 0, best, score: 0, bestAt: 0, told: false })
+export const newRun = (best = 0): Run => ({ dmg: {}, kills: 0, bosses: 0, breaches: 0, time: 0, draws: 0, best, score: 0, bestAt: 0, told: false, el: {} })
 export interface Save {
   version: number
   /** Date of the daily run this is, or week of the siege, or seed of the expedition, or null for the career. */
@@ -96,6 +98,8 @@ export interface Save {
   lastEvent: EventId | null
   /** A deal that makes enemies tougher, and richer, for a few waves. */
   omen: { hp: number; gold: number; left: number } | null
+  /** Armor the horde wears against one element, from a wave on. */
+  scales: { element: Element; at: number } | null
   /** Recipes made at least once. */
   fused: TowerId[]
   /** Cards seen evolving at least once. */
@@ -179,6 +183,7 @@ export const newSave = (): Save => ({
   eventAt: 11,
   lastEvent: null,
   omen: null,
+  scales: null,
   fused: [],
   recipes: [],
   plans: Array.from({ length: PLAN_SLOTS }, () => []),
@@ -279,6 +284,8 @@ export function parseSave(data: unknown): Save {
   const [trip, trips] = [obj(s.trip), obj(s.trips)]
   const towerNums = (v: unknown) => Object.fromEntries(TOWER_IDS.map((id) => [id, num(obj(v)[id], 0)]).filter(([, n]) => n))
   const [event, omen] = [obj(s.event), obj(s.omen)]
+  const scales = obj(s.scales)
+  const element = (v: unknown) => ELEMENTS.find((x) => x === v)
   const eventId = (v: unknown) => EVENT_IDS.find((id) => id === v) ?? null
   const visitor = eventId(event.id)
   const gear = levels(s.gear, GEAR_IDS.map((id) => ({ id, max: GEAR_MAX })))
@@ -318,6 +325,7 @@ export function parseSave(data: unknown): Save {
     eventAt: int(s.eventAt, int(s.wave, 1, 1, 4000) + 2, 0, 4100),
     lastEvent: eventId(s.lastEvent),
     omen: s.omen ? { hp: num(omen.hp, 1, 1, 2), gold: num(omen.gold, 1, 1, 3), left: int(omen.left, 1, 1, 9) } : null,
+    scales: element(scales.element) ? { element: element(scales.element)!, at: int(scales.at, 1, 1, 4100) } : null,
     fused: strs(s.fused, FUSION_IDS) as TowerId[],
     recipes: strs(s.recipes, EVOLVED) as CardId[],
     plans: d.plans.map((_, i) => planned(list(s.plans)[i])),
@@ -357,7 +365,7 @@ export function parseSave(data: unknown): Save {
     auto: sameKeys(s.auto, d.auto),
     run: {
       dmg: towerNums(run.dmg),
-      kills: int(run.kills, 0), bosses: int(run.bosses, 0), breaches: int(run.breaches, 0), time: num(run.time, 0), draws: int(run.draws, 0), best: int(run.best, int(s.maxWaveEver, 0), 0, 4000), score: int(run.score, 0, 0, 9999), bestAt: num(run.bestAt, 0), told: run.told === true,
+      kills: int(run.kills, 0), bosses: int(run.bosses, 0), breaches: int(run.breaches, 0), time: num(run.time, 0), draws: int(run.draws, 0), best: int(run.best, int(s.maxWaveEver, 0), 0, 4000), score: int(run.score, 0, 0, 9999), bestAt: num(run.bestAt, 0), told: run.told === true, el: Object.fromEntries(ELEMENTS.map((x) => [x, num(obj(run.el)[x], 0)]).filter(([, n]) => n)),
     },
     stats: sameKeys(s.stats, d.stats),
     goldRate: num(s.goldRate, 0),

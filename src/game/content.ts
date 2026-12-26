@@ -1,5 +1,6 @@
 import type { SpeakerId } from '../data/narrative.ts'
-export type Element = 'phys' | 'fire' | 'ice' | 'bolt' | 'arcane' | 'acid'
+export const ELEMENTS = ['phys', 'fire', 'ice', 'bolt', 'arcane', 'acid'] as const
+export type Element = (typeof ELEMENTS)[number]
 export type AttackKind = 'shot' | 'lob' | 'beam' | 'chain' | 'aura'
 
 export interface Attack {
@@ -288,6 +289,8 @@ export const ENEMIES: Record<EnemyId, EnemyDef> = {
 const BOSS_NAMES = ['Vorgath, el Rompemuros', 'La Madre de Ceniza', 'Sir Aldren, el Hueco', 'El Guardián Caído', 'Nyx, Boca de la Fractura']
 export const bossIndex = (wave: number) => Math.max(0, Math.floor(wave / 10 - 1)) % BOSS_NAMES.length
 export const bossName = (wave: number) => BOSS_NAMES[bossIndex(wave)]
+/** The horde learns: whoever leans on one element meets armor against it for a while after each boss. */
+export const LEARN = { from: 20, share: 0.55, wait: 3, waves: 5, dmg: 0.6, gold: 1.3 }
 export type PowerId = 'charge' | 'brood' | 'ward' | 'hush' | 'rift'
 /** One per boss, in the order of BOSS_NAMES. `warn` completes "Prepara …" while it winds up. */
 const BOSS_POWERS: { id: PowerId; warn: string }[] = [

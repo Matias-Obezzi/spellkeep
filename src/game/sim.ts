@@ -1,5 +1,5 @@
 import {
-  FLOOD_SLOW, NIGHT, ROCK, brokenBridge, isFlooded, isNight, ASTRAL, AUTO_NODES, AUTO_WAVE_AT, BRAM_MEND, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GRAFT_LEVEL, GUILD, H, HEROES, HERO_AURA, HERO_IDS, HERO_SPEED, MARA_RATE, METEOR_RADIUS, METEOR_SHARE, MASTERY_DMG, POWER_EVERY, POWER_WINDUP, RELICS, SEAL, SHARD_PRICE, SLOTS, SPELLS, SPELL_IDS, TOMAS_GOLD, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel, spentOn,
+  FLOOD_SLOW, LEARN, NIGHT, ROCK, brokenBridge, isFlooded, isNight, ASTRAL, AUTO_NODES, AUTO_WAVE_AT, BRAM_MEND, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GRAFT_LEVEL, GUILD, H, HEROES, HERO_AURA, HERO_IDS, HERO_SPEED, MARA_RATE, METEOR_RADIUS, METEOR_SHARE, MASTERY_DMG, POWER_EVERY, POWER_WINDUP, RELICS, SEAL, SHARD_PRICE, SLOTS, SPELLS, SPELL_IDS, TOMAS_GOLD, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel, spentOn,
   nodeCost, pointAt, waveGold, waveGroups, type Attack, type AstralId, type ChallengeId, type Element, type EnemyId, type GuildId, type HeroId, type MapId,
   type ModKey, type PowerId, type SealId, type SpellId, type TowerId,
 } from './content.ts'
@@ -59,6 +59,8 @@ export interface Enemy {
   /** Titans only: life left in each part, and seconds until the horn sounds again. */
   parts?: Record<PartId, number>
   hornIn?: number
+  /** Element its armor is made against. */
+  scale?: Element
 }
 export interface Projectile {
   from: TowerId
@@ -733,7 +735,7 @@ function resetRun(g: Game, skip = 0) {
   for (const c of [...g.golden]) if (c.kind === 'chest') collectGolden(g, c, false)
   g.golden = []
   clearField(g)
-  Object.assign(s, { wave: 1 + skip, runMaxWave: skip, runBossMax: 0, towers: [], guild: {}, missions: [], goldRate: 0, cards: newSave().cards, event: null, omen: null, eventAt: skip + EVENT_EVERY[0], run: newRun(s.mapBest[s.map]) })
+  Object.assign(s, { wave: 1 + skip, runMaxWave: skip, runBossMax: 0, towers: [], guild: {}, missions: [], goldRate: 0, cards: newSave().cards, event: null, omen: null, scales: null, eventAt: skip + EVENT_EVERY[0], run: newRun(s.mapBest[s.map]) })
   g.rateAcc = 0
   const m = getMods(g)
   s.gold = START_GOLD + m.startGold
@@ -912,7 +914,27 @@ function waveCleared(g: Game) {
   for (const type of new Set(s.towers.map((t) => t.type))) practice(g, type, 3)
   if (heroOf(s)) say(g, 'first_hero')
   visits(g)
+  study(g)
   advanceWave(g)
+}
+/** Whether the horde wears its armor on this wave. */
+export const scaled = ({ scales }: Save, wave: number) => !!scales && wave >= scales.at && wave < scales.at + LEARN.waves
+/** Share of the damage each element did since the last boss, the largest first. */
+export function habits(s: Save): [Element, number][] {
+  const all = Object.entries(s.run.el) as [Element, number][]
+  const total = all.reduce((n, [, v]) => n + v, 0)
+  return all.map(([el, v]): [Element, number] => [el, v / total]).sort((a, b) => b[1] - a[1])
+}
+/** After each boss the horde looks at what killed it. Only in the career, and not when the rule is to use one element. */
+function study(g: Game) {
+  const s = g.save
+  if (s.scales && s.wave >= s.scales.at + LEARN.waves - 1) s.scales = null
+  if (s.daily || s.challenge === 'fire' || s.wave < LEARN.from || s.wave % 10) return
+  const [top] = habits(s)
+  s.run.el = {}
+  if (!top || top[1] < LEARN.share) return
+  s.scales = { element: top[0], at: s.wave + LEARN.wait }
+  say(g, 'first_scales')
 }
 /** Brings a visitor to the gate, or takes away the one who got tired of waiting. */
 function visits(g: Game) {
@@ -1068,12 +1090,15 @@ export function spawn(g: Game, type: EnemyId, wave: number, gold: number, dist =
   let hp = enemyHp(wave, sealOf(g.save, 'calm')) * def.hp * (omen?.hp ?? 1) * (g.save.trip ? tripHp(g.save.trip.level, wave) : g.save.daily && !isSiege(g.save) ? DAILY_RAMP ** (wave - DAILY_START) : 1)
   if (g.save.raid) hp = g.save.raid.hp * def.hp * (type === 'boss' ? RAID_BOSS_HP : 1)
   gold *= omen?.gold ?? 1
+  const armored = type !== 'boss' && scaled(g.save, wave)
+  if (armored) gold *= LEARN.gold
   const field = fieldOf(g.save)
   dist = Math.max(field.roads[road].from, dist)
   const [x, y] = pointAt(field, dist, road)
   const titan = type === 'boss' && isSiege(g.save)
   if (titan) hp *= titanHp(wave)
   g.enemies.push({
+    ...(armored && { scale: g.save.scales!.element }),
     ...(titan && { parts: Object.fromEntries(PART_IDS.map((id) => [id, hp * PART_HP])) as Record<PartId, number>, hornIn: HORN_EVERY }),
     type, wave, hp, maxHp: hp, armor: def.armor, gold, dist, road, lane: type === 'boss' ? 0 : (g.rng() - 0.5) * 18, x, y,
     slow: 0, slowT: 0, bleed: 0, bleedT: 0, burn: 0, burnT: 0, flash: 0, shield: def.shield ?? 0, blinkIn: def.blink ?? 0, pushed: 0, frozen: 0,
@@ -1103,7 +1128,7 @@ function bossTurn(g: Game, e: Enemy, dt: number) {
     e.dist = Math.max(e.dist, Math.min(fieldOf(g.save).len - 60, e.dist + 130))
   }
 }
-function study(g: Game, id: BeastId) {
+function record(g: Game, id: BeastId) {
   const s = g.save
   if (s.daily) return
   const before = partsOf(s, id)
@@ -1120,7 +1145,7 @@ function kill(g: Game, e: Enemy, m: Mods) {
   g.rateAcc += gold / (g.buffs.gold > 0 ? 2 : 1)
   s.stats.kills++
   s.run.kills++
-  study(g, beastOf(e.type, e.wave))
+  record(g, beastOf(e.type, e.wave))
   const boss = e.type === 'boss'
   emit(g, { k: 'die', x: e.x, y: e.y, color: ENEMIES[e.type].color, boss, gold })
   if (m.rules.blast) {
@@ -1143,9 +1168,13 @@ function kill(g: Game, e: Enemy, m: Mods) {
   }
 }
 /** Life really taken, not overkill. */
-function credit(g: Game, by: TowerId | undefined, e: Enemy, dmg: number) {
+function credit(g: Game, by: TowerId | undefined, e: Enemy, dmg: number, el: Element) {
   if (!by) return
-  g.save.run.dmg[by] = (g.save.run.dmg[by] ?? 0) + Math.min(dmg, Math.max(0, e.hp))
+  const { run } = g.save
+  const real = Math.min(dmg, Math.max(0, e.hp))
+  run.dmg[by] = (run.dmg[by] ?? 0) + real
+  // Overkill on the armored ones says nothing new.
+  run.el[el] = (run.el[el] ?? 0) + real
   if (e.hp > 0 && dmg >= e.hp) practice(g, by, 1)
 }
 /** A kind of tower learns from its kills and from every wave it stands through. Daily runs start even and stay so. */
@@ -1199,7 +1228,8 @@ export function hit(g: Game, e: Enemy, a: Attack, m: Mods, quiet = false, by?: T
     const { weak, resist } = siegeRules(g.save.daily!).titan
     dmg *= (a.element === weak ? 1.5 : a.element === resist ? 0.5 : 1) * (part ? 1 : guard(e))
   }
-  credit(g, by, e, dmg)
+  if (e.scale === a.element) dmg *= LEARN.dmg
+  credit(g, by, e, dmg, a.element)
   if (part) hurtPart(g, e, part, dmg, m)
   else e.hp -= dmg
   e.flash = 0.1
@@ -1431,12 +1461,12 @@ export function step(g: Game, dt: number) {
     e.y = y + e.lane
     e.flash -= dt
     e.slowT -= dt
-    const [bleed, burn] = [e.bleedT > 0 ? e.bleed * guard(e) : 0, e.burnT > 0 ? e.burn * guard(e) : 0]
+    const [bleed, burn] = [e.bleedT > 0 ? e.bleed * guard(e) * (e.scale === 'phys' ? LEARN.dmg : 1) : 0, e.burnT > 0 ? e.burn * guard(e) * (e.scale === 'fire' ? LEARN.dmg : 1) : 0]
     e.bleedT -= dt
     e.burnT -= dt
     if (bleed + burn && e.hp > 0) {
-      credit(g, e.bleedBy, e, bleed * dt)
-      credit(g, e.burnBy, e, burn * dt)
+      credit(g, e.bleedBy, e, bleed * dt, 'phys')
+      credit(g, e.burnBy, e, burn * dt, 'fire')
       e.hp -= (bleed + burn) * dt
       if (e.hp <= 0) kill(g, e, m)
     }

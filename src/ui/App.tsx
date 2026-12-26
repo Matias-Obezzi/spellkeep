@@ -3,7 +3,7 @@ import { endingReady, narrative } from '../data/narrative.ts'
 import { enemyIcon } from '../game/art.ts'
 import { setAudioPrefs, unlockAudio } from '../game/audio.ts'
 import { CARD_IDS } from '../game/cards.ts'
-import { NIGHT, isNight, ASTRAL, SEAL, ENEMIES, GUILD, HEROES, TOWERS, TOWER_IDS, actOf, bossName, bossPower, fieldOf, nodeCost, SLOTS, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
+import { LEARN, NIGHT, isNight, ASTRAL, SEAL, ENEMIES, GUILD, HEROES, TOWERS, TOWER_IDS, actOf, bossName, bossPower, fieldOf, nodeCost, SLOTS, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
 import { act, enterDaily, enterTrip, game, hasProgress, leaveSide, noView, play, refresh, restartSide, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
@@ -23,7 +23,7 @@ import { Dialogue } from './Dialogue.tsx'
 import { Icon, type IconName } from './Icon.tsx'
 import { ConfirmModal, DecisionModal, EndingModal, OfflineModal, SummaryModal, VisitModal, type Ask } from './Modals.tsx'
 import { HeroButton, Spells } from './Spells.tsx'
-import { BuildPanel, ChroniclePanel, GuildPanel, PrestigePanel, StatsPanel } from './Panels.tsx'
+import { AGAINST, BuildPanel, ChroniclePanel, GuildPanel, PrestigePanel, StatsPanel } from './Panels.tsx'
 
 const PANELS = {
   build: { title: 'Construir', Panel: BuildPanel },
@@ -292,6 +292,7 @@ export function App() {
             </div>
           )}
           {s.omen && <p className="pill min-h-8 bg-[#8a2352] text-base text-white">Enemigos +{Math.round((s.omen.hp - 1) * 100)}% de vida: {s.omen.left} {s.omen.left > 1 ? 'oleadas' : 'oleada'}</p>}
+          {s.scales && !s.raid && <p className={`pill min-h-8 text-base ${sim.scaled(s, s.wave) ? 'bg-[#8a2352] text-white' : ''}`}>{sim.scaled(s, s.wave) ? `Armadura contra ${AGAINST[s.scales.element]}: −${Math.round((1 - LEARN.dmg) * 100)}%` : `Desde la ${s.scales.at}: armadura contra ${AGAINST[s.scales.element]}`}</p>}
           {isNight(s) && <p className="pill min-h-8 text-base">Noche: rango −{Math.round((1 - NIGHT.range) * 100)}%, oro +{Math.round((NIGHT.gold - 1) * 100)}%</p>}
           {buffs.length > 0 && (
             <p className="flex gap-2">

@@ -868,6 +868,38 @@ test('a defense travels in a link and the horde is measured against it', () => {
   assert.ok(g.over && g.save.lives <= 0)
 })
 
+test('the horde learns the element that kills it, wears armor for a while and forgets', () => {
+  const g = game()
+  const s = g.save
+  const clear = (wave: number, el: Save['run']['el']) => {
+    Object.assign(s, { wave, runMaxWave: wave - 1, maxWaveEver: 60, seenDialogues: Object.keys(narrative.dialogues) })
+    s.run.el = el
+    Object.assign(g, { fighting: true, queue: [], enemies: [] })
+    sim.step(g, 0.01)
+    decideAll(g)
+  }
+  clear(20, { fire: 50, ice: 50 })
+  assert.equal(s.scales, null)
+  clear(30, { fire: 80, ice: 20 })
+  assert.deepEqual([s.scales, s.run.el], [{ element: 'fire', at: 33 }, {}])
+  assert.deepEqual([32, 33, 37, 38].map((w) => sim.scaled(s, w)), [false, true, true, false])
+  assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).scales, s.scales)
+  const loss = (element: 'fire' | 'ice', wave: number) => {
+    g.enemies = []
+    sim.spawn(g, 'raider', wave, 0, 300)
+    const [e] = g.enemies
+    sim.hit(g, e, { ...TOWERS.archer.attack, element, dmg: 1, crit: 0, bleed: 0 }, sim.getMods(g))
+    return e.maxHp - e.hp
+  }
+  assert.ok(Math.abs(loss('fire', 33) / loss('fire', 32) - 0.6) < 1e-6)
+  assert.ok(Math.abs(loss('ice', 33) / loss('ice', 32) - 1) < 1e-6)
+  clear(37, {})
+  assert.equal(s.scales, null)
+  s.challenge = 'fire'
+  clear(40, { fire: 100 })
+  assert.equal(s.scales, null)
+})
+
 test('a kind of tower gets better with use, for good, but not in a daily run', () => {
   for (let l = 1; l <= MASTERY_MAX; l++) assert.deepEqual([masteryLevel(masteryXp(l)), masteryLevel(masteryXp(l) - 1)], [l, l - 1])
   const g = ascended({}, 5)

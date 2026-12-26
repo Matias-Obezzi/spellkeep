@@ -856,6 +856,12 @@ function drawStatus(c: Ctx, e: Enemy, t: number, r: number) {
     disc(c, '#ffe08a55', e.x, e.y - r * 0.4, r * 1.9)
     glow(c, '#ffe08a', e.x, e.y - r * 0.4, r * 2.4, 0.6 + 0.2 * Math.sin(t * 9))
   }
+  // A plate of the color it stops.
+  if (e.scale) {
+    const y = e.y - r * 0.35
+    poly(c, '#1a1512', e.x - r * 0.72, y - r * 0.6, e.x + r * 0.72, y - r * 0.6, e.x + r * 0.62, y + r * 0.35, e.x, y + r * 0.95, e.x - r * 0.62, y + r * 0.35)
+    poly(c, EL_COLOR[e.scale], e.x - r * 0.52, y - r * 0.42, e.x + r * 0.52, y - r * 0.42, e.x + r * 0.44, y + r * 0.26, e.x, y + r * 0.7, e.x - r * 0.44, y + r * 0.26)
+  }
   if (e.burnT > 0) glow(c, '#ff7a2a', e.x, e.y - r * 0.4, r * 1.5, 0.6 + 0.25 * Math.sin(t * 20 + e.lane))
   if (e.hp < e.maxHp) {
     const w = e.type === 'boss' ? 64 : r * 2.2

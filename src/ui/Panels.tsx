@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { DOCTRINE_LABELS, endingChecks, endingReady, narrative, type DoctrineKey } from '../data/narrative.ts'
-import { enemyIcon, skinPreview, towerIcon } from '../game/art.ts'
+import { EL_COLOR, enemyIcon, skinPreview, towerIcon } from '../game/art.ts'
 import { setAudioPrefs } from '../game/audio.ts'
 import { formation, playHand, rowOf, rowSize, rowTypes } from '../game/cards.ts'
 import {
-  ASTRAL, SEAL, SHARD_PRICE, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, CHALLENGE_IDS, FIELDS, FUSE_LEVEL, GUILD, H, HEROES, HERO_IDS, MAPS, MAP_IDS, MASTERY_DMG, MASTERY_MAX, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, TOWER_IDS, W, actOf, fieldOf, masteryLevel, masteryXp, nodeCost,
+  ASTRAL, LEARN, SEAL, SHARD_PRICE, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, CHALLENGE_IDS, FIELDS, FUSE_LEVEL, GUILD, H, HEROES, HERO_IDS, MAPS, MAP_IDS, MASTERY_DMG, MASTERY_MAX, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, TOWER_IDS, W, actOf, fieldOf, masteryLevel, masteryXp, nodeCost,
   type Attack, type ChallengeId, type Field, type Node, type TowerId,
 } from '../game/content.ts'
 import { fmt, fmtTime } from '../game/format.ts'
@@ -60,6 +60,7 @@ function Tabs<T extends string>({ views, view, set }: { views: Record<T, string>
 
 const KIND: Record<Attack['kind'], string> = { shot: 'Proyectil', lob: 'Área', beam: 'Haz', chain: 'Cadena', aura: 'Aura' }
 export const ELEMENT: Record<Attack['element'], string> = { phys: 'físico', fire: 'fuego', ice: 'hielo', bolt: 'rayo', arcane: 'arcano', acid: 'ácido' }
+export const AGAINST: typeof ELEMENT = { phys: 'lo físico', fire: 'el fuego', ice: 'el hielo', bolt: 'el rayo', arcane: 'lo arcano', acid: 'el ácido' }
 function traits(a: Attack) {
   const pct = (v: number) => `${Math.round(v * 100)}%`
   return [
@@ -172,6 +173,7 @@ function TowerCard({ t, ask, close }: PanelProps & { t: Tower }) {
   const power = playHand({ ...a }, t, m)
   const step = (t.level % 10) / 10
   const awaits = sim.standsFor(s, t)
+  const { scales } = game.save
   return (
     <>
       <div className="flex items-center gap-3">
@@ -183,6 +185,7 @@ function TowerCard({ t, ask, close }: PanelProps & { t: Tower }) {
           </p>
         </div>
       </div>
+      {scales?.element === a.element && !game.save.raid && <p className="tile mt-3 px-3 py-2 leading-tight">{sim.scaled(game.save, game.save.wave) ? 'La horda' : `Desde la oleada ${scales.at}, la horda`} lleva armadura contra este elemento: esta torre hace {Math.round((1 - LEARN.dmg) * 100)}% menos de daño.</p>}
       {awaits && <p className="tile mt-3 px-3 py-2 leading-tight">Suplente del plano: deja su lugar a <strong>{TOWERS[awaits].name}</strong> apenas alcance el oro.</p>}
       {power !== 1 && (
         <p className="mt-3 flex items-center gap-2 rounded-2xl bg-linear-100 from-accent to-accent-2 px-3 py-1.5 leading-tight font-bold text-on-accent">
@@ -465,7 +468,7 @@ export function ChroniclePanel(props: PanelProps) {
   return (
     <>
       <Tabs views={STORY_VIEWS} view={view} set={setView} />
-      {view === 'missions' && <>{next && <p className="mb-3 leading-snug">En la oleada <strong>{next.wave}</strong> llega: <strong>{next.what}</strong>.</p>}<DuelCard />{isOpen(s, 'trip') && <TripCard />}{isOpen(s, 'daily') && <DailyCard />}{isOpen(s, 'siege') && <SiegeCard />}<RaidCard /><Missions /></>}
+      {view === 'missions' && <>{next && <p className="mb-3 leading-snug">En la oleada <strong>{next.wave}</strong> llega: <strong>{next.what}</strong>.</p>}<Missions /><div className="h-4" /><Habits />{isOpen(s, 'daily') && <H3>Otras batallas</H3>}<DuelCard />{isOpen(s, 'trip') && <TripCard />}{isOpen(s, 'daily') && <DailyCard />}{isOpen(s, 'siege') && <SiegeCard />}<RaidCard /></>}
       {view === 'feats' && <Feats />}
       {view === 'beasts' && <Bestiary />}
       {view === 'recipes' && <Recipes />}
@@ -474,6 +477,24 @@ export function ChroniclePanel(props: PanelProps) {
   )
 }
 
+/** What the horde sees when it looks at this defense. */
+function Habits() {
+  const s = game.save
+  const all = sim.habits(s)
+  if (s.maxWaveEver < LEARN.from - 5 || s.challenge === 'fire' || !all.length) return null
+  const [el, share] = all[0]
+  const next = Math.max(LEARN.from, Math.ceil(s.wave / 10) * 10)
+  return (
+    <div className="tile mb-4 p-3">
+      <p className="text-lg leading-tight font-extrabold">Lo que la horda aprende de ti</p>
+      <div className="mt-2 flex h-4 overflow-hidden rounded-full bg-line">{all.map(([id, v]) => <span key={id} style={{ width: `${v * 100}%`, background: EL_COLOR[id] }} />)}</div>
+      <p className="mt-2 text-sm leading-snug text-soft">
+        {all.slice(0, 3).map(([id, v]) => `${ELEMENT[id][0].toUpperCase()}${ELEMENT[id].slice(1)} ${Math.round(v * 100)}%`).join(', ')}.{' '}
+        {share >= LEARN.share ? <strong className="text-bone">Si sigue así, tras la oleada {next} vendrán con armadura contra {AGAINST[el]}.</strong> : `Mientras ningún elemento pase del ${LEARN.share * 100}%, no sabrán contra qué protegerse.`}
+      </p>
+    </div>
+  )
+}
 function Missions() {
   const s = game.save
   return (

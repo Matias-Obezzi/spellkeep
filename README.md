@@ -27,6 +27,7 @@ Tower defense incremental para el teléfono, que también se juega en PC. Empiez
 - **Planos.** Con las mejoras Arquitecto espectral y Planos, el juego vuelve a comprar solo una defensa guardada, con sus especializaciones y fusiones. Hay hasta tres planos, y cada uno guarda una defensa por mapa. Si vendes una torre del plano, la construcción automática se pausa.
 - **Apariencias.** Cada reinicio desbloquea una de ocho. Las torres y el mapa se eligen por separado en Astral.
 - **Jefes con poderes.** Cada uno de los cinco se detiene, avisa y usa el suyo: embiste, llama crías, se protege, apaga una fila de torres o salta. Si Meteorito o Invierno lo alcanza a tiempo, lo interrumpe.
+- **La horda aprende.** Desde la oleada 20, después de cada jefe mira qué elemento hizo más daño. Si uno pasa del 55%, tres oleadas más tarde llega con armadura contra él: ese elemento pega 40% menos durante cinco oleadas, y esos enemigos pagan 30% más de oro. Crónica muestra lo que está aprendiendo.
 - **Enemigos con mañas.** Curan, se dividen, esquivan, bloquean o saltan hacia adelante. El juego avisa la primera vez que aparece cada uno.
 
 **Jugar:** https://matias-obezzi.github.io/spellkeep/
