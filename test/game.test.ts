@@ -781,7 +781,7 @@ test('a challenge link brings the same run and a mark, and nothing it could brea
   mine.run.time = 452
   const [slow, fast] = [duelOf(mine), duelOf({ ...mine, run: { ...mine.run, time: 300 } })]
   assert.ok(fast.mark > slow.mark && slow.mark > 22)
-  assert.equal(markText(slow.mark), 'ganar en 7:32')
+  assert.equal(markText(slow.mark), 'ganar en menos de 7:32')
   const theirs = newDuel(parseDuel(duelCode(slow))!, { ...newSave(), fragments: 500 })
   assert.deepEqual([theirs.map, theirs.cards.deck, theirs.trip!.level, theirs.rival, theirs.fragments], [mine.map, mine.cards.deck, 3, slow.mark, 0])
   assert.deepEqual(parseSave(JSON.parse(JSON.stringify(theirs))).rival, slow.mark)

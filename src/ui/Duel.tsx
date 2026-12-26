@@ -65,4 +65,4 @@ export function DuelOverModal() {
   )
 }
 /** The same mark, told as something that happened. */
-const result = (mark: number) => markText(mark).replace('superar una oleada', 'ninguna oleada').replace('superar la oleada', 'oleada').replace('ganar', 'ganó')
+const result = (mark: number) => markText(mark).replace('superar una oleada', 'ninguna oleada').replace('superar la oleada', 'oleada').replace('ganar en menos de', 'ganó en')

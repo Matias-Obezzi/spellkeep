@@ -25,6 +25,6 @@ export function parseDuel(v: unknown): Duel | null {
 export function markText(mark: number) {
   if (mark < 1000) return mark ? `superar la oleada ${mark}` : 'superar una oleada'
   const time = WON - mark
-  return `ganar en ${Math.floor(time / 60)}:${String(time % 60).padStart(2, '0')}`
+  return `ganar en menos de ${Math.floor(time / 60)}:${String(time % 60).padStart(2, '0')}`
 }
 export const newDuel = ({ seed, level, mark }: Duel, career: Save): Save => ({ ...(isTripSeed(seed) ? newTrip(seed, level, career) : newDaily(seed, career)), rival: mark })
