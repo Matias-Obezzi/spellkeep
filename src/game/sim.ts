@@ -120,7 +120,12 @@ export type Fx =
   | { k: 'windup' | 'leak' | 'breach' | 'wave' | 'bossWave' | 'golden' | 'prestige' }
 
 /** The run that just ended. */
+/** What a postcard shows of a run. */
+export type Shot = Pick<Save, 'map' | 'astral' | 'towers' | 'skins' | 'storyFlags' | 'wave'> & { deck: CardId[] }
+export const shotOf = ({ map, astral, towers, skins, storyFlags, wave, cards }: Save): Shot => ({ map, astral, towers, skins, storyFlags, wave, deck: cards.deck })
 export interface Summary extends Run {
+  shot: Shot
+  master: MasterId | null
   map: MapId
   challenge: ChallengeId | null
   wave: number
@@ -839,7 +844,7 @@ export const abandonChallenge = (g: Game) => void (g.save.challenge = null)
 export function prestige(g: Game, next: ChallengeId | null = null, map: MapId = g.save.map, master: MasterId | null = g.save.master) {
   const gain = prestigeGain(g)
   if (!gain) return false
-  g.summary = { ...g.save.run, map: g.save.map, challenge: g.save.challenge, wave: g.save.runMaxWave, gain, skin: SKIN_IDS[g.save.rebirths + 1] ?? null }
+  g.summary = { ...g.save.run, shot: shotOf(g.save), master: g.save.master, map: g.save.map, challenge: g.save.challenge, wave: g.save.runMaxWave, gain, skin: SKIN_IDS[g.save.rebirths + 1] ?? null }
   g.save.fragments += gain
   g.save.lastBoard = boardOf(g.save)
   const { challenge, trials, runMaxWave } = g.save

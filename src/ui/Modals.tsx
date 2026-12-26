@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { DOCTRINE_LABELS, narrative, type DoctrineKey, type Effects } from '../data/narrative.ts'
 import { towerIcon } from '../game/art.ts'
-import { CHALLENGES, MAPS, TOWERS, type TowerId } from '../game/content.ts'
+import { CHALLENGES, MAPS, MASTERS, TOWERS, type TowerId } from '../game/content.ts'
 import { SKINS, type SkinId } from '../game/skins.ts'
 import { fmt, fmtTime } from '../game/format.ts'
 import { act, game, openCards, ui, useGame } from '../game/loop.ts'
 import { eventOf } from '../game/events.ts'
-import { OFFLINE_CAP, deals, decide, newGamePlus, takeDeal } from '../game/sim.ts'
+import { OFFLINE_CAP, deals, decide, newGamePlus, takeDeal, type Shot } from '../game/sim.ts'
 import { Dialogue } from './Dialogue.tsx'
 import { Cost, Icon } from './Icon.tsx'
-import { share } from './share.ts'
+import { postcard, type PostcardText } from './postcard.ts'
+import { share, sharePicture } from './share.ts'
 
 /** Native modal dialog: focus trap and inert background come from the browser. `full` takes over the screen. */
 export function Modal({ title, children, onCancel, full }: { title: string; children: ReactNode; onCancel?: () => void; full?: boolean }) {
@@ -133,6 +134,37 @@ export function ShareButton({ text, dare, label = dare ? 'Retar a un amigo' : 'C
   )
 }
 
+/** The run as a picture, ready to send. */
+export function Postcard({ shot, text, ...words }: PostcardText & { shot: Shot; text: string }) {
+  const [picture, setPicture] = useState<{ url: string; file: File } | null>(null)
+  const [note, setNote] = useState('')
+  useEffect(() => {
+    let url = ''
+    let gone = false
+    postcard(shot, words).then((blob) => {
+      if (gone) return
+      url = URL.createObjectURL(blob)
+      setPicture({ url, file: new File([blob], 'spellkeep.jpg', { type: 'image/jpeg' }) })
+    }, () => setNote('No se pudo dibujar la postal.'))
+    return () => {
+      gone = true
+      URL.revokeObjectURL(url)
+    }
+    // The run is over: it is drawn once.
+  }, [])
+  return (
+    <div className="tile mt-4 flex items-center gap-3 p-2">
+      <div className="aspect-3/4 w-28 shrink-0 overflow-hidden rounded-xl bg-line">{picture && <img src={picture.url} alt="Postal con tu defensa, tu mazo y tu marca" className="size-full animate-rise" />}</div>
+      <div className="min-w-0 flex-1">
+        <p className="font-display text-xl leading-none">Tu postal</p>
+        <p className="mt-1.5 mb-2 text-sm leading-tight text-soft">Tu defensa, tu mazo y tu marca, en una imagen.</p>
+        <button className="btn w-full px-2" disabled={!picture} onClick={async () => setNote(await sharePicture(picture!.file, text))}>Enviar</button>
+        <p role="status" className="mt-1 text-center text-sm font-bold empty:hidden">{note}</p>
+      </div>
+    </div>
+  )
+}
+
 export function SummaryModal() {
   const r = game.summary!
   const record = r.wave > r.best
@@ -146,8 +178,11 @@ export function SummaryModal() {
       <Figures rows={[['Fragmentos', `+${fmt(r.gain)}`], ['Enemigos', fmt(r.kills)], ['Jefes', String(r.bosses)], ['Brechas', String(r.breaches)], ['Tiempo', fmtTime(r.time)]]} />
       <TopTowers dmg={r.dmg} />
       {r.skin && <p className="mt-3 leading-snug">Nueva apariencia: <strong>{SKINS[r.skin as SkinId].name}</strong>. Pruébala en Astral.</p>}
+      <Postcard
+        shot={r.shot} title={`Oleada ${r.wave}`} line={[MAPS[r.map].name, r.master && MASTERS[r.master].name, r.challenge && CHALLENGES[r.challenge].name].filter(Boolean).join(', ')}
+        figures={[['Enemigos', fmt(r.kills)], ['Jefes', String(r.bosses)], ['Tiempo', fmtTime(r.time)]]} text={`Llegué a la oleada ${r.wave} de Spellkeep en ${MAPS[r.map].name}.`}
+      />
       <button autoFocus className="btn-gold mt-5 mb-2 min-h-14 w-full text-xl" onClick={close}>Seguir</button>
-      <ShareButton text={`Llegué a la oleada ${r.wave} de Spellkeep en ${MAPS[r.map].name}.`} />
     </Modal>
   )
 }

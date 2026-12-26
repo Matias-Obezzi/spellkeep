@@ -8,7 +8,7 @@ const petals = Array.from({ length: 6 }, (_, i) => {
 }).join('')
 
 /** Solid 24x24 glyphs. Holes use the even-odd rule. */
-const PATHS = {
+export const PATHS = {
   coin: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 5a7 7 0 1 1 0 14 7 7 0 0 1 0-14zM12 7.5l3.5 4.5-3.5 4.5L8.5 12z',
   wall: 'M3 3h4v3h3V3h4v3h3V3h4v7l-2 2v9h-5v-4a2 2 0 0 0-4 0v4H5v-9l-2-2z',
   shard: 'M12 1l6 8-6 14L6 9zM12 5v13l3.4-8.6z',

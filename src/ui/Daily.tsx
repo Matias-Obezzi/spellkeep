@@ -2,6 +2,7 @@ import { CHALLENGES, MAPS, type ChallengeId, type MapId } from '../game/content.
 import { DAILY_START, dailyPrize, dailyRules, today } from '../game/daily.ts'
 import { fmtTime } from '../game/format.ts'
 import { act, career, enterDaily, enterSiege, game, leaveSide, restartSide, siegeOpen, triesLeft, ui } from '../game/loop.ts'
+import { shotOf } from '../game/sim.ts'
 import { GEAR } from '../game/gear.ts'
 import { ELEMENT } from './Panels.tsx'
 import { GEAR_PHASE, PARTS, PART_IDS, isSiege, phaseOf, scoreText, siegePrize, siegeRules, weekOf } from '../game/siege.ts'
@@ -10,7 +11,7 @@ import { duelCode, duelOf, markText } from '../game/duel.ts'
 import { DuelOverModal } from './Duel.tsx'
 import { RaidOverModal } from './Raid.tsx'
 import { TripOverModal, TripPanel } from './Trip.tsx'
-import { Figures, Modal, ShareButton, TopTowers } from './Modals.tsx'
+import { Figures, Modal, Postcard, ShareButton, TopTowers } from './Modals.tsx'
 
 export const dayName = (date: string) => new Date(`${date}T12:00`).toLocaleDateString('es', { day: 'numeric', month: 'long' })
 const bestToday = () => {
@@ -123,9 +124,12 @@ function SiegeOverModal() {
       <Figures rows={[['Fragmentos', `+${fragments}`], ['Enemigos', String(run.kills)], ['Tiempo', fmtTime(run.time)]]} />
       {gear && <p className="mt-3 leading-snug">Equipo para tu héroe: <strong>{GEAR[gear].name}</strong>. Míralo en Gremio.</p>}
       <TopTowers dmg={run.dmg} />
+      <Postcard
+        shot={shotOf(game.save)} title={`${scoreText(run.score)[0].toUpperCase()}${scoreText(run.score).slice(1)}`} line={`Asedio contra ${titan.name}`} figures={[['Enemigos', String(run.kills)], ['Tiempo', fmtTime(run.time)]]}
+        text={`Asedio de la semana en Spellkeep: llegué a la ${scoreText(run.score)} contra ${titan.name}. ¿Llegas más lejos?`}
+      />
       <button className="btn-gold mt-5 min-h-14 w-full text-xl" onClick={act(leaveSide)}>Volver a mi partida</button>
       <button className="btn mt-2 mb-2 w-full" disabled={!left} onClick={act(() => restartSide())}>{left ? `Intentar otra vez (${left > 1 ? `quedan ${left}` : 'queda 1'})` : 'Sin intentos hasta el lunes'}</button>
-      <ShareButton text={`Asedio de la semana en Spellkeep: llegué a la ${scoreText(run.score)} contra ${titan.name}. ¿Llegas más lejos?`} />
     </Modal>
   )
 }
@@ -141,6 +145,10 @@ function DailyOverModal() {
       </p>
       <Figures rows={[['Fragmentos', `+${fragments}`], ['Enemigos', String(run.kills)], ['Tiempo', fmtTime(run.time)]]} />
       <TopTowers dmg={run.dmg} />
+      <Postcard
+        shot={shotOf(game.save)} title={`Oleada ${wave}`} line={`Reto del ${dayName(daily!)}: ${MAPS[map].name}, ${rule}`} figures={[['Enemigos', String(run.kills)], ['Tiempo', fmtTime(run.time)]]}
+        text={`Reto del ${dayName(daily!)} en Spellkeep: resistí hasta la oleada ${wave}.`}
+      />
       <button className="btn-gold mt-5 min-h-14 w-full text-xl" onClick={act(leaveSide)}>Volver a mi partida</button>
       <button className="btn mt-2 mb-2 w-full" onClick={act(() => restartSide())}>Intentar otra vez</button>
       <ShareButton text={`Reto del ${dayName(daily!)} en Spellkeep: resistí hasta la oleada ${wave}. ${MAPS[map].name}, ${rule}. ¿Llegas más lejos?`} dare={`reto=${duelCode(duelOf(game.save))}`} />

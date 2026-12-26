@@ -3,10 +3,10 @@ import { MAPS } from '../game/content.ts'
 import { fmt, fmtTime } from '../game/format.ts'
 import { act, enterTrip, game, leaveSide, restartSide, ui } from '../game/loop.ts'
 import { duelCode, duelOf } from '../game/duel.ts'
-import { goTo } from '../game/sim.ts'
+import { goTo, shotOf } from '../game/sim.ts'
 import { FLOORS, LANES, MAX_LEVEL, STOPS, touches, tripMap, tripPrize, waysOn, type StopId } from '../game/trip.ts'
 import { Icon } from './Icon.tsx'
-import { Figures, Modal, ShareButton, TopTowers } from './Modals.tsx'
+import { Figures, Modal, Postcard, ShareButton, TopTowers } from './Modals.tsx'
 
 const LEGEND: StopId[] = ['fight', 'elite', 'shop', 'visit']
 /** Percent of the map, from its top left corner. The way goes up, or to the right on a phone lying down. */
@@ -122,6 +122,10 @@ export function TripOverModal() {
       <p className="mb-3 text-lg leading-snug">{MAPS[map].name}, dificultad {level}. {best > before && <strong className="text-gold">Se abrió la dificultad {best}.</strong>}</p>
       <Figures rows={[['Fragmentos', `+${fragments}`], ['Enemigos', String(run.kills)], ['Tiempo', fmtTime(run.time)]]} />
       <TopTowers dmg={run.dmg} />
+      <Postcard
+        shot={shotOf(game.save)} title={won ? 'Expedición ganada' : `Piso ${path.length} de ${FLOORS}`} line={`${MAPS[map].name}, dificultad ${level}`} figures={[['Enemigos', String(run.kills)], ['Tiempo', fmtTime(run.time)]]}
+        text={won ? `Gané una expedición de dificultad ${level} en Spellkeep.` : `Mi expedición en Spellkeep llegó al piso ${path.length} de ${FLOORS}.`}
+      />
       <button className="btn-gold mt-5 min-h-14 w-full text-xl" onClick={act(() => restartSide(next))}>{next > level ? `Otra, en dificultad ${next}` : 'Intentar otra vez'}</button>
       <button className="btn mt-2 mb-2 w-full" onClick={act(leaveSide)}>Volver a mi partida</button>
       <ShareButton text={won ? `Gané una expedición de dificultad ${level} en Spellkeep. ¿Tú hasta dónde llegas?` : `Mi expedición en Spellkeep llegó al piso ${path.length} de ${FLOORS}, en dificultad ${level}. ¿Llegas más lejos?`} dare={`reto=${duelCode(duelOf(game.save))}`} />
