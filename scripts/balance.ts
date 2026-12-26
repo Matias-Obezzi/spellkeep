@@ -1,7 +1,7 @@
 // Headless greedy player: prints the pace of a career. Usage: npm run balance [prestiges] [map], or: npm run balance daily [date], or: npm run balance siege [week], or: npm run balance seal [breaks], or: npm run balance trip [level].
 // SEED=n changes the luck.
 import { CARDS, deckSize, rowOf, type CardId } from '../src/game/cards.ts'
-import { ASTRAL, GUILD, SEAL, MAP_IDS, SHOP_IDS, SLOTS, TOWERS, fieldOf, nodeCost, seals, withWall, type TowerId } from '../src/game/content.ts'
+import { ASTRAL, GUILD, SEAL, MAP_IDS, SHOP_IDS, SLOTS, TOWERS, fieldOf, nodeCost, seals, MASTERS, MASTER_IDS, withWall, type TowerId } from '../src/game/content.ts'
 import { newDaily } from '../src/game/daily.ts'
 import { newTrip, stopOf, tripMap, tripPrize, waysOn, type StopId } from '../src/game/trip.ts'
 import { newSiege, siegePrize } from '../src/game/siege.ts'
@@ -19,6 +19,13 @@ const s = g.save
 const breaks = process.argv[2] === 'seal' ? Number(process.argv[3] ?? 2) : 0
 const target = daily || week || trip ? 1 : breaks ? Infinity : Number(process.argv[2] ?? 3)
 if (!daily && !week && !trip) s.map = MAP_IDS.find((id) => id === process.argv[3]) ?? s.map
+
+// MASTER=id starts as if just ascended with that master.
+const master = MASTER_IDS.find((id) => id === process.env.MASTER)
+if (master) {
+  s.master = master
+  for (const [i, type] of MASTERS[master].starts.entries()) s.towers.push({ type, slot: fieldOf(s).slots.filter((x) => rowOf(x) === 1)[i], level: 1, branch: null, spent: 0 })
+}
 
 const dps = (a: ReturnType<typeof sim.towerStats>) =>
   a.dmg * a.rate * (1 + a.crit) * (1 + a.bleed + a.burn) * (a.range / 150) *
@@ -127,6 +134,7 @@ while (!g.over && s.prestige < target && (!breaks || s.breaks < breaks) && t < 3
     if (lead.type === 'boss' || g.enemies.length > 5) sim.cast(g, 'fury', lead.x, lead.y)
     if (lead.dist > fieldOf(s).len * 0.5) sim.cast(g, 'frost')
     sim.cast(g, 'meteor', lead.x, lead.y)
+    if (s.master && g.enemies.length > 3) sim.cast(g, MASTERS[s.master].spell, lead.x, lead.y)
   }
   if (s.runMaxWave > best) {
     best = s.runMaxWave

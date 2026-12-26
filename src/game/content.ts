@@ -396,7 +396,7 @@ export const SHARD_PRICE = 25
 export const AUTO_NODES: AstralId[] = ['gleaner', 'architect', 'blueprint', 'steward']
 export const GRAFT_LEVEL = 50
 
-export type SpellId = 'meteor' | 'frost' | 'fury'
+export type SpellId = 'meteor' | 'frost' | 'fury' | 'salvo' | 'roots' | 'raise'
 export interface SpellDef {
   name: string
   desc: (power: number) => string
@@ -404,16 +404,34 @@ export interface SpellDef {
   cooldown: number
   /** What the player points at; without it, it works at once on the whole map. */
   aim?: string
+  /** Only who learned it from this master has it. */
+  master?: MasterId
 }
 export const METEOR_RADIUS = 85
 /** Fraction of max life; a boss takes a fifth of it. */
 export const METEOR_SHARE = 0.3
+export const SALVO = { shells: 8, share: 0.1, radius: 62, gap: 0.16 }
+export const ROOTS = { radius: 78, time: 8, slow: 0.75, share: 0.05 }
+/** How many of the last fallen can rise, how many do, and the life they come back with. */
+export const RISEN = { recent: 24, count: 6, life: 0.5 }
 export const SPELLS: Record<SpellId, SpellDef> = {
   meteor: { name: 'Meteorito', desc: (p) => `Quita ${Math.round(100 * METEOR_SHARE * p)}% de vida donde cae, ${Math.round(20 * METEOR_SHARE * p)}% a los jefes. Rompe escudos`, unlockWave: 8, cooldown: 24, aim: 'dónde cae' },
   frost: { name: 'Invierno', desc: (p) => `Congela a todos por ${+(2.5 * p).toFixed(1)} s. A los jefes los frena`, unlockWave: 16, cooldown: 45 },
   fury: { name: 'Furia', desc: (p) => `Una fila dispara al doble por ${+(8 * p).toFixed(1)} s`, unlockWave: 24, cooldown: 34, aim: 'la fila' },
+  salvo: { name: 'Andanada', desc: (p) => `Caen ${SALVO.shells} obuses sobre la horda. Cada uno quita ${Math.round(100 * SALVO.share * p)}% de vida, ${+(20 * SALVO.share * p).toFixed(1)}% a los jefes`, unlockWave: 0, cooldown: 32, master: 'gunner' },
+  roots: { name: 'Zarzas', desc: (p) => `Crecen ${+(ROOTS.time * p).toFixed(1)} s sobre el camino. Quien las pisa va ${ROOTS.slow * 100}% más lento y pierde ${ROOTS.share * 100}% de vida por segundo`, unlockWave: 0, cooldown: 32, aim: 'dónde crecen', master: 'druid' },
+  raise: { name: 'Levantar caídos', desc: (p) => `Los ${RISEN.count} más fuertes de los que cayeron hace poco pelean por ti, con ${Math.round(100 * RISEN.life * p)}% de su vida`, unlockWave: 0, cooldown: 36, master: 'necro' },
 }
 export const SPELL_IDS = Object.keys(SPELLS) as SpellId[]
+
+export type MasterId = 'gunner' | 'druid' | 'necro'
+/** Chosen on ascending: two towers already standing, something that is always on, and a spell of their own. */
+export const MASTERS: Record<MasterId, { name: string; desc: string; starts: [TowerId, TowerId]; spell: SpellId }> = {
+  gunner: { name: 'Artillero', desc: 'Todas las explosiones abarcan 30% más', starts: ['cannon', 'catapult'], spell: 'salvo' },
+  druid: { name: 'Druida', desc: 'El sangrado, las quemaduras y las sinergias pegan 30% más', starts: ['palisade', 'alembic'], spell: 'roots' },
+  necro: { name: 'Nigromante', desc: 'Cada 40 enemigos que caen, la muralla recupera 1', starts: ['mage', 'mint'], spell: 'raise' },
+}
+export const MASTER_IDS = Object.keys(MASTERS) as MasterId[]
 
 /** One of the four fights on the field, where the player sends them. Nothing can hurt them. */
 export interface HeroDef {

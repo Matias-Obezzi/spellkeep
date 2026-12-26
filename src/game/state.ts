@@ -1,4 +1,4 @@
-import { ASTRAL, ELEMENTS, SEAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, HERO_IDS, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, TOWER_IDS, fieldOf, type AstralId, type ChallengeId, type GuildId, type Element, type HeroId, type MapId, type RelicId, type SealId, type TowerId } from './content.ts'
+import { ASTRAL, ELEMENTS, MASTER_IDS, SEAL, CHALLENGE_IDS, FIELDS, FUSION_IDS, GUILD, HERO_IDS, MAP_IDS, PLAN_SLOTS, RELICS, TOWERS, TOWER_IDS, fieldOf, type AstralId, type ChallengeId, type GuildId, type Element, type HeroId, type MapId, type MasterId, type RelicId, type SealId, type TowerId } from './content.ts'
 import { CARD_EVERY, CARD_IDS, EVOLVED, deckSize, type CardId } from './cards.ts'
 import { FEAT_IDS, MISSION_IDS, MISSION_SLOTS, type FeatId, type MissionId } from './goals.ts'
 import { EVENT_IDS, EVENT_WAIT, type EventId } from './events.ts'
@@ -98,6 +98,8 @@ export interface Save {
   lastEvent: EventId | null
   /** A deal that makes enemies tougher, and richer, for a few waves. */
   omen: { hp: number; gold: number; left: number } | null
+  /** Who teaches this run. */
+  master: MasterId | null
   /** Armor the horde wears against one element, from a wave on. */
   scales: { element: Element; at: number } | null
   /** Recipes made at least once. */
@@ -184,6 +186,7 @@ export const newSave = (): Save => ({
   lastEvent: null,
   omen: null,
   scales: null,
+  master: null,
   fused: [],
   recipes: [],
   plans: Array.from({ length: PLAN_SLOTS }, () => []),
@@ -325,6 +328,7 @@ export function parseSave(data: unknown): Save {
     eventAt: int(s.eventAt, int(s.wave, 1, 1, 4000) + 2, 0, 4100),
     lastEvent: eventId(s.lastEvent),
     omen: s.omen ? { hp: num(omen.hp, 1, 1, 2), gold: num(omen.gold, 1, 1, 3), left: int(omen.left, 1, 1, 9) } : null,
+    master: MASTER_IDS.find((id) => id === s.master) ?? null,
     scales: element(scales.element) ? { element: element(scales.element)!, at: int(scales.at, 1, 1, 4100) } : null,
     fused: strs(s.fused, FUSION_IDS) as TowerId[],
     recipes: strs(s.recipes, EVOLVED) as CardId[],

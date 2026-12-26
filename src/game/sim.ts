@@ -1,6 +1,6 @@
 import {
-  FLOOD_SLOW, LEARN, NIGHT, ROCK, brokenBridge, isFlooded, isNight, ASTRAL, AUTO_NODES, AUTO_WAVE_AT, BRAM_MEND, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GRAFT_LEVEL, GUILD, H, HEROES, HERO_AURA, HERO_IDS, HERO_SPEED, MARA_RATE, METEOR_RADIUS, METEOR_SHARE, MASTERY_DMG, POWER_EVERY, POWER_WINDUP, RELICS, SEAL, SHARD_PRICE, SLOTS, SPELLS, SPELL_IDS, TOMAS_GOLD, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel, spentOn,
-  lengthOf, nodeCost, pointAt, roadOf, seals, wayOn, waveGold, waveGroups, type Attack, type AstralId, type ChallengeId, type Element, type EnemyId, type Field, type GuildId, type HeroId, type MapId,
+  FLOOD_SLOW, LEARN, NIGHT, ROCK, brokenBridge, isFlooded, isNight, ASTRAL, AUTO_NODES, AUTO_WAVE_AT, BRAM_MEND, BRANCH_LEVEL, CHALLENGES, ENEMIES, FUSE_LEVEL, FUSION_IDS, GRAFT_LEVEL, GUILD, H, HEROES, HERO_AURA, HERO_IDS, HERO_SPEED, MARA_RATE, METEOR_RADIUS, METEOR_SHARE, MASTERS, MASTERY_DMG, RISEN, ROOTS, SALVO, POWER_EVERY, POWER_WINDUP, RELICS, SEAL, SHARD_PRICE, SLOTS, SPELLS, SPELL_IDS, TOMAS_GOLD, TOWERS, W, bossPower, enemyHp, fieldOf, fragmentsFor, masteryLevel, spentOn,
+  lengthOf, nodeCost, pointAt, roadOf, seals, wayOn, waveGold, waveGroups, type Attack, type AstralId, type ChallengeId, type Element, type EnemyId, type Field, type GuildId, type HeroId, type MapId, type MasterId,
   type ModKey, type PowerId, type Road, type SealId, type SpellId, type TowerId,
 } from './content.ts'
 import {
@@ -165,6 +165,13 @@ export interface Game {
   focus: PartId | null
   /** Fire left on the ground by a hero with a torch. */
   embers: { x: number; y: number; left: number; burn: number }[]
+  /** Shells of a salvo still to fall. */
+  salvo: { left: number; in: number; power: number }
+  roots: { x: number; y: number; left: number } | null
+  /** The last ones to fall, for whoever can raise them. */
+  fallen: { type: EnemyId; hp: number }[]
+  /** Raised: they walk the road backwards and trade blows with whoever they meet. */
+  allies: Enemy[]
   /** The field the enemies are walking on. */
   field: Field
   toasts: { id: number; text: string; until: number }[]
@@ -186,8 +193,8 @@ export function createGame(save: Save = newSave(), rng: () => number = Math.rand
   const g: Game = {
     save, enemies: [], shots: [], queue: [], goldPerHp: 0, clock: 0, fighting: false, hurt: false, timer: WAVE_PAUSE,
     cooldown: SLOTS.map(() => 0), aim: SLOTS.map(() => 0), buffs: { dmg: 0, gold: 0, haste: 0 }, golden: [],
-    spellIn: { meteor: 0, frost: 0, fury: 0 }, fury: { row: -1, left: 0 }, rockIn: ROCK.every, hushed: { row: -1, left: 0 },
-    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, over: false, toasts: [], rng, heroes: atGate(save), echoes: [], focus: null, embers: [], field: fieldOf(save),
+    spellIn: { meteor: 0, frost: 0, fury: 0, salvo: 0, roots: 0, raise: 0 }, fury: { row: -1, left: 0 }, rockIn: ROCK.every, hushed: { row: -1, left: 0 },
+    goldenIn: 50, autoIn: 0, rateIn: 5, rateAcc: 0, fx: [], dialogue: [], decision: null, ending: null, summary: null, over: false, toasts: [], rng, heroes: atGate(save), echoes: [], focus: null, embers: [], salvo: { left: 0, in: 0, power: 1 }, roots: null, fallen: [], allies: [], field: fieldOf(save),
   }
   checkDecisions(g)
   return g
@@ -233,6 +240,7 @@ export function getMods(g: Pick<Game, 'save' | 'buffs'> & Partial<Pick<Game, 'fu
     m.range *= NIGHT.range
     m.gold *= NIGHT.gold
   }
+  if (s.master === 'druid') m.status *= 1.3
   if (g.buffs.dmg > 0) m.dmg *= 2
   if (g.buffs.gold > 0) m.gold *= 2
   if (g.buffs.haste > 0) m.rate *= 1.5
@@ -288,6 +296,7 @@ export function towerStats(t: Tower, m: Mods): Attack {
   a.rate *= (b?.mult?.rate ?? 1) * m.rate * (1 + (m.rally[rowOf(t.slot)] ?? 0))
   a.range *= (b?.mult?.range ?? 1) * m.range
   a.crit = Math.min(1, a.crit + m.crit)
+  if (m.save.master === 'gunner') a.splash *= 1.3
   a.dmg *= playHand(a, t, m) * (m.save.challenge === 'fire' && a.element !== 'fire' ? 0.5 : 1)
   return a
 }
@@ -637,9 +646,9 @@ export function conclude(g: Game, endingId: string) {
 
 // --- Spells ---
 export const spellPower = (s: Save) => 1 + astral(s, 'runes')
-export const spellOpen = (s: Save, id: SpellId) => unlockedWave(s) >= SPELLS[id].unlockWave
+export const spellOpen = (s: Save, id: SpellId) => { const { master, unlockWave } = SPELLS[id]; return master ? s.master === master : unlockedWave(s) >= unlockWave }
 export const spellCooldown = (s: Save, id: SpellId) => SPELLS[id].cooldown * (1 - astral(s, 'channel')) * 0.6 ** activeCards(s.cards.deck).filter((x) => x === 'runes').length
-export const canCast = (g: Game, id: SpellId) => !g.save.raid && spellOpen(g.save, id) && g.save.challenge !== 'mute' && !g.spellIn[id] && g.enemies.length > 0 && !g.decision && !g.ending
+export const canCast = (g: Game, id: SpellId) => !g.save.raid && spellOpen(g.save, id) && g.save.challenge !== 'mute' && !g.spellIn[id] && g.enemies.length > 0 && (id !== 'raise' || g.fallen.length > 0) && !g.decision && !g.ending
 /** Row of the tower closest to a point, or -1 without towers. */
 export function rowNear(s: Save, x: number, y: number) {
   const far = (t: Tower) => Math.hypot(SLOTS[t.slot][0] - x, SLOTS[t.slot][1] - y)
@@ -664,6 +673,12 @@ function unleash(g: Game, id: SpellId, x: number, y: number) {
       x, y, sx: x, sy: y, tx: x, ty: y, t: 0, dur: 0.45,
     })
   else if (id === 'fury') g.fury = { row, left: 8 * power }
+  else if (id === 'salvo') g.salvo = { left: SALVO.shells, in: 0, power }
+  else if (id === 'raise') raise(g, power)
+  else if (id === 'roots') {
+    g.roots = { x, y, left: ROOTS.time * power }
+    for (const e of g.enemies) if (inRange(e, x, y, ROOTS.radius)) interrupt(g, e)
+  }
   else
     for (const e of g.enemies) {
       e.frozen = 2.5 * power
@@ -672,6 +687,53 @@ function unleash(g: Game, id: SpellId, x: number, y: number) {
       interrupt(g, e)
     }
   emit(g, { k: 'cast', id, row })
+}
+/** The strongest of the last to fall come out of the castle against their own. */
+function raise(g: Game, power: number) {
+  const [lead] = g.enemies
+  for (const [i, f] of g.fallen.sort((a, b) => b.hp - a.hp).splice(0, RISEN.count).entries()) {
+    spawn(g, f.type, g.save.wave, 0, g.field.len - 30 - i * 26, lead?.road ?? 0)
+    const a = g.enemies.pop()!
+    a.hp = a.maxHp = f.hp * RISEN.life * power
+    g.allies.push(a)
+  }
+}
+/** What the spells of the masters do while they last. */
+function lessons(g: Game, dt: number, m: Mods) {
+  const { salvo, roots } = g
+  if (salvo.left > 0 && g.enemies.length && (salvo.in -= dt) <= 0) {
+    salvo.left--
+    salvo.in = SALVO.gap
+    const e = g.enemies[Math.floor(g.rng() * g.enemies.length)]
+    const [x, y] = pointAt(g.field, e.dist + enemySpeed(e, m) * 0.5, e.road)
+    g.shots.push({ from: 'mortar', atk: { ...TOWERS.mortar.attack, splash: SALVO.radius * 1.3 }, strike: SALVO.share * salvo.power, target: null, x: 480, y: 560, sx: 480, sy: 560, tx: x, ty: y, t: 0, dur: 0.5 })
+  }
+  if (roots && (roots.left -= dt) <= 0) g.roots = null
+  else if (roots)
+    for (const e of g.enemies) {
+      if (e.hp <= 0 || !inRange(e, roots.x, roots.y, ROOTS.radius)) continue
+      e.slow = Math.max(e.slow, e.type === 'boss' ? ROOTS.slow / 2 : ROOTS.slow)
+      e.slowT = Math.max(e.slowT, 0.2)
+      e.hp -= e.maxHp * ROOTS.share * (e.type === 'boss' ? 0.2 : 1) * dt
+      if (e.hp <= 0) kill(g, e, m)
+    }
+  for (const a of g.allies) {
+    a.flash -= dt
+    const foe = g.enemies.find((e) => e.hp > 0 && inRange(e, a.x, a.y, 26))
+    if (foe) {
+      const blow = Math.min(a.hp, foe.hp)
+      a.hp -= blow
+      foe.hp -= blow
+      foe.flash = 0.1
+      emit(g, { k: 'hit', x: foe.x, y: foe.y - 12, dmg: blow, crit: false, el: 'arcane' })
+      if (foe.hp <= 0) kill(g, foe, m)
+      if (a.hp <= 0) emit(g, { k: 'die', x: a.x, y: a.y, color: '#7dffb0', boss: false, gold: 0 })
+    } else a.dist -= SPEED * 0.9 * dt
+    const [x, y] = pointAt(g.field, a.dist, a.road)
+    a.x = x + a.lane
+    a.y = y + a.lane
+  }
+  g.allies = g.allies.filter((a) => a.hp > 0 && a.dist > roadOf(g.field, a.road).from)
 }
 /** A spell that lands on a boss while it winds up spoils its power. */
 function interrupt(g: Game, e: Enemy) {
@@ -726,6 +788,8 @@ function clearField(g: Game) {
   g.shots = []
   g.queue = []
   g.embers = []
+  Object.assign(g, { roots: null, fallen: [], allies: [] })
+  g.salvo.left = 0
   g.echoes = []
   g.hushed.left = 0
   g.fighting = false
@@ -747,6 +811,15 @@ function resetRun(g: Game, skip = 0) {
   s.cards.pending = s.challenge === 'bare' ? 0 : Math.floor(skip / CARD_EVERY)
   s.lives = maxLives(m)
   g.heroes = atGate(s)
+  if (!s.master) return
+  // The towers of the master go where the plan wants them, or else out of its way.
+  const plan = activePlan(s)
+  for (const type of MASTERS[s.master].starts) {
+    const free = fieldOf(s).slots.filter((i) => !towerAt(s, i) && !seals(s, i))
+    const spare = free.filter((i) => !plan.some((p) => p.slot === i))
+    const slot = plan.find((p) => p.type === type && free.includes(p.slot))?.slot ?? spare.find((i) => rowOf(i) === (s.map === 'maze' ? 2 : 1)) ?? spare[0]
+    if (slot !== undefined) place(g, slot, type, 0)
+  }
 }
 function rebirth(g: Game) {
   const id = SKIN_IDS[++g.save.rebirths]
@@ -757,7 +830,7 @@ const challengeBonus = ({ challenge }: Save) => (challenge ? CHALLENGES[challeng
 /** Drops the rule, and its prize with it. */
 export const abandonChallenge = (g: Game) => void (g.save.challenge = null)
 /** `next` is the rule for the run that starts, on `map`. */
-export function prestige(g: Game, next: ChallengeId | null = null, map: MapId = g.save.map) {
+export function prestige(g: Game, next: ChallengeId | null = null, map: MapId = g.save.map, master: MasterId | null = g.save.master) {
   const gain = prestigeGain(g)
   if (!gain) return false
   g.summary = { ...g.save.run, map: g.save.map, challenge: g.save.challenge, wave: g.save.runMaxWave, gain, skin: SKIN_IDS[g.save.rebirths + 1] ?? null }
@@ -767,6 +840,7 @@ export function prestige(g: Game, next: ChallengeId | null = null, map: MapId = 
   if (challenge) trials[challenge] = Math.max(trials[challenge] ?? 0, runMaxWave)
   g.save.challenge = next
   g.save.map = map
+  g.save.master = master
   announcingEndings(g, () => g.save.prestige++)
   rebirth(g)
   resetRun(g, astral(g.save, 'vanguard'))
@@ -1151,6 +1225,13 @@ function kill(g: Game, e: Enemy, m: Mods) {
   s.run.kills++
   record(g, beastOf(e.type, e.wave))
   const boss = e.type === 'boss'
+  if (s.master === 'necro') {
+    if (!boss) g.fallen = [...g.fallen, { type: e.type, hp: e.maxHp }].slice(-RISEN.recent)
+    if (s.run.kills % 40 === 0 && s.lives < maxLives(m)) {
+      s.lives++
+      emit(g, { k: 'text', x: e.x, y: e.y - 30, text: '+1 muralla', color: '#6df0a0' })
+    }
+  }
   emit(g, { k: 'die', x: e.x, y: e.y, color: ENEMIES[e.type].color, boss, gold })
   if (m.rules.blast) {
     emit(g, { k: 'boom', x: e.x, y: e.y, r: 55, el: 'fire' })
@@ -1430,7 +1511,7 @@ function autoUpgrade(g: Game, m: Mods) {
 function reroute(g: Game, field: Field) {
   const { flow } = field
   if (field.map !== 'maze') for (const e of g.enemies) e.dist += field.len - g.field.len
-  else for (const e of g.enemies) {
+  else for (const e of [...g.enemies, ...g.allies]) {
     const { path, from } = roadOf(g.field, e.road)
     let i = 1
     for (let left = e.dist - from; i < path.length - 1; i++) if ((left -= lengthOf([path[i - 1], path[i]])) < 0) break
@@ -1507,6 +1588,7 @@ export function step(g: Game, dt: number) {
     }
   }
   if (s.lives <= 0) return breach(g)
+  lessons(g, dt, m)
   g.enemies = g.enemies.filter((e) => e.hp > 0).sort((a, b) => b.dist - a.dist)
 
   g.echoes = g.echoes.filter((x) => {

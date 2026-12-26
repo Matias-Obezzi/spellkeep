@@ -586,7 +586,7 @@ test('the daily run is the same for everybody, ignores the career, and ends with
 test('a run that stops making progress says it is time to ascend, once', () => {
   const g = game()
   const s = g.save
-  Object.assign(s, { runMaxWave: 60, wave: 61 })
+  Object.assign(s, { runMaxWave: 60, wave: 61, maxWaveEver: 0 })
   const heard = () => g.toasts.filter((t) => t.text.includes('ascender')).length
   s.run.time = 100
   run(g, 1)
@@ -904,6 +904,57 @@ test('on the open field towers are walls: the way goes around them, can not be c
   }
   assert.equal(s.lives < lives, true)
   assert.deepEqual(parseSave(JSON.parse(JSON.stringify(s))).towers, s.towers)
+})
+
+test('each master arrives with two towers and a spell that only works with them', () => {
+  const g = game()
+  const s = g.save
+  assert.ok(!sim.spellOpen(s, 'raise'))
+  const ascend = (master: 'gunner' | 'druid' | 'necro', map: Save['map'] = 'valley') => {
+    Object.assign(s, { runMaxWave: 60, wave: 61, maxWaveEver: 0 })
+    assert.ok(sim.prestige(g, null, map, master))
+    Object.assign(g, { decision: null, fighting: true, timer: 1e9 })
+    return s.towers.map((t) => t.type)
+  }
+  const horde = () => {
+    g.enemies = []
+    for (let i = 0; i < 10; i++) sim.spawn(g, 'brute', 30, 0, 600 + i * 30)
+    g.cooldown.fill(1e9)
+    return g.enemies.reduce((n, e) => n + e.hp, 0)
+  }
+  const life = () => g.enemies.reduce((n, e) => n + e.hp, 0)
+  const run = (secs: number) => { for (let i = 0; i < secs * 20; i++) (sim.step(g, 0.05), g.cooldown.fill(1e9)) }
+
+  assert.deepEqual(ascend('gunner'), ['cannon', 'catapult'])
+  let full = horde()
+  assert.ok(sim.cast(g, 'salvo'))
+  run(3)
+  assert.ok(life() < full * 0.85)
+  assert.equal(g.shots.length, 0)
+
+  assert.deepEqual(ascend('druid', 'maze'), ['palisade', 'alembic'])
+  assert.ok(!fieldOf(s).flow!.shut)
+  assert.ok(!sim.cast(g, 'salvo'))
+  full = horde()
+  sim.step(g, 0.01)
+  assert.ok(sim.cast(g, 'roots', g.enemies[5].x, g.enemies[5].y))
+  run(3)
+  assert.ok(life() < full && g.enemies.some((e) => e.slowT > 0))
+
+  assert.deepEqual(ascend('necro', 'gates'), ['mage', 'mint'])
+  full = horde()
+  assert.ok(!sim.cast(g, 'raise'), 'nobody has fallen yet')
+  g.enemies[0].hp = 1e-9
+  g.enemies[0].burnT = g.enemies[0].burn = 1
+  run(0.1)
+  assert.equal(g.fallen.length, 1)
+  assert.ok(sim.cast(g, 'raise'))
+  assert.equal(g.allies.length, 1)
+  const [before, theirs] = [life(), g.allies[0].hp]
+  for (let i = 0; i < 20 && g.allies.length; i++) run(1)
+  assert.equal(g.allies.length, 0)
+  assert.ok(Math.abs(before - life() - theirs) < 1e-6 * before, 'it trades its life for theirs')
+  assert.equal(parseSave(JSON.parse(JSON.stringify(s))).master, 'necro')
 })
 
 test('the horde learns the element that kills it, wears armor for a while and forgets', () => {

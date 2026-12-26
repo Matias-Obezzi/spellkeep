@@ -9,6 +9,9 @@ export const SPELL_LOOK: Record<SpellId, { icon: IconName; tint: string }> = {
   meteor: { icon: 'meteor', tint: 'from-[#ffab4a] to-[#d8302f]' },
   frost: { icon: 'snow', tint: 'from-[#8be4ff] to-[#2a6fe0]' },
   fury: { icon: 'rate', tint: 'from-[#ffe14d] to-[#ff6a1f]' },
+  salvo: { icon: 'bomb', tint: 'from-[#ffc9a3] to-[#8a3b1c]' },
+  roots: { icon: 'clover', tint: 'from-[#b6f07a] to-[#2c8a3f]' },
+  raise: { icon: 'skull', tint: 'from-[#8dffc0] to-[#3a2f86]' },
 }
 
 /** Press, then tap where they should go. */

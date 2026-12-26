@@ -4,11 +4,12 @@ import { EL_COLOR, enemyIcon, skinPreview, towerIcon } from '../game/art.ts'
 import { setAudioPrefs } from '../game/audio.ts'
 import { formation, playHand, rowOf, rowSize, rowTypes } from '../game/cards.ts'
 import {
-  ASTRAL, LEARN, SEAL, SHARD_PRICE, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, CHALLENGE_IDS, FIELDS, FUSE_LEVEL, GUILD, H, HEROES, HERO_IDS, MAPS, MAP_IDS, MASTERY_DMG, MASTERY_MAX, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, TOWERS, TOWER_IDS, W, actOf, fieldOf, masteryLevel, masteryXp, nodeCost, seals,
-  type Attack, type ChallengeId, type Field, type Node, type TowerId,
+  ASTRAL, LEARN, SEAL, SHARD_PRICE, AUTO_WAVE_AT, BRANCH_LEVEL, CHALLENGES, CHALLENGE_IDS, FIELDS, FUSE_LEVEL, GUILD, H, HEROES, HERO_IDS, MAPS, MAP_IDS, MASTERS, MASTER_IDS, MASTERY_DMG, MASTERY_MAX, PLAN_SLOTS, PRESTIGE_WAVE, RELICS, SHOP_IDS, SLOTS, SPELLS, TOWERS, TOWER_IDS, W, actOf, fieldOf, masteryLevel, masteryXp, nodeCost, seals,
+  type Attack, type ChallengeId, type Field, type MasterId, type Node, type TowerId,
 } from '../game/content.ts'
 import { fmt, fmtTime } from '../game/format.ts'
 import { act, career, game, noView, replaceSave, ui } from '../game/loop.ts'
+import { SPELL_LOOK } from './Spells.tsx'
 import { eventOf } from '../game/events.ts'
 import { BEASTS, BEAST_IDS, WEAK_DMG, lookOf, lore, partsOf, stepsOf, type BeastId } from '../game/bestiary.ts'
 import { GEAR, GEAR_IDS, GEAR_MAX, gearPower, wear, type GearId } from '../game/gear.ts'
@@ -817,6 +818,7 @@ function AscendModal({ close }: { close: () => void }) {
   const s = game.save
   const [rule, setRule] = useState<ChallengeId | null>(null)
   const [map, setMap] = useState(s.map)
+  const [master, setMaster] = useState<MasterId>(s.master ?? 'gunner')
   const choices: { id: ChallengeId | null; name: string; desc: string; bonus?: number }[] = [
     { id: null, name: 'Sin desafío', desc: 'Una partida normal' },
     ...CHALLENGE_IDS.map((id) => ({ id, ...CHALLENGES[id] })),
@@ -824,6 +826,24 @@ function AscendModal({ close }: { close: () => void }) {
   return (
     <Modal title="¿Reiniciar el tiempo?" onCancel={close}>
       <p className="leading-snug">Ganas <strong>{fmt(sim.prestigeGain(game))} fragmentos</strong> y empiezas sin torres.</p>
+      <H3>Maestro</H3>
+      <p className="leading-snug text-soft">Llega con dos torres gratis y te presta su hechizo toda la partida.</p>
+      <div role="radiogroup" aria-label="Maestro" className="mt-3 grid gap-1.5">
+        {MASTER_IDS.map((id) => {
+          const { name, desc, starts, spell } = MASTERS[id]
+          return (
+            <label key={id} className={`tile flex cursor-pointer items-center gap-2 p-2 leading-tight has-focus-visible:outline-3 has-focus-visible:outline-gold ${id === master ? 'ring-3 ring-gold' : ''}`}>
+              <input type="radio" name="master" className="sr-only" checked={id === master} onChange={() => setMaster(id)} />
+              <span className="flex w-20 shrink-0 -space-x-6">{starts.map((t) => <img key={t} src={towerIcon(t)} alt={TOWERS[t].name} className="size-13 drop-shadow-[0_3px_3px_#0007]" />)}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-lg font-extrabold">{name}</span>
+                <span className="block text-sm text-soft">{desc}.</span>
+                <span className="mt-1 block text-sm"><strong className="inline-flex items-center gap-1 align-bottom"><Icon name={SPELL_LOOK[spell].icon} className="size-4" />{SPELLS[spell].name}.</strong> {SPELLS[spell].desc(sim.spellPower(s))}.</span>
+              </span>
+            </label>
+          )
+        })}
+      </div>
       <H3>Mapa</H3>
       <div role="radiogroup" aria-label="Mapa" className="grid grid-cols-2 gap-2">
         {MAP_IDS.map((id) => (
@@ -856,7 +876,7 @@ function AscendModal({ close }: { close: () => void }) {
           className="btn"
           onClick={act(() => {
             close()
-            sim.prestige(game, rule, map)
+            sim.prestige(game, rule, map, master)
             ui.view = noView()
           })}
         >

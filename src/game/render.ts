@@ -1,5 +1,5 @@
 import { EL_COLOR, TOWER_SCALE, drawBoardTower, drawEnemy, drawHero, drawLabel, drawProjectile, drawScene, drawTower, glow, setDetail, wear, type Scene } from './art.ts'
-import { brokenBridge, isNight, FIELDS, H, HEROES, HERO_AURA, METEOR_RADIUS, POWER_WINDUP, SLOTS, W, actOf, fieldOf, pointAt, withWall, type Field, type HeroId, type SpellId, type TowerId } from './content.ts'
+import { brokenBridge, isNight, FIELDS, H, HEROES, HERO_AURA, METEOR_RADIUS, POWER_WINDUP, ROOTS, SLOTS, W, actOf, fieldOf, pointAt, withWall, type Field, type HeroId, type SpellId, type TowerId } from './content.ts'
 import { rowOf } from './cards.ts'
 import { EMBER_RADIUS } from './gear.ts'
 import { fmt } from './format.ts'
@@ -191,6 +191,7 @@ export class Renderer {
               this.burst(x, y, 14, '#ff8a3c', 190, 4, 0.7, true, -60)
               this.rings.push({ x, y, r: 60, color: '#ff8a3c', life: 0.5, max: 0.5 })
             }
+          else if (f.id === 'raise') for (const a of g.allies) this.burst(a.x, a.y, 10, '#7dffb0', 130, 4, 0.8, true, -90)
           this.bump(4)
           break
         case 'power': {
@@ -320,6 +321,29 @@ export class Renderer {
       if (Math.random() < dt * 5) this.burst(f.x, f.y, 1, '#ffb13c', 24, 4, 0.5, true, -110)
     }
 
+    if (g.roots) {
+      const { x, y, left } = g.roots
+      c.globalAlpha = Math.min(1, left)
+      c.fillStyle = '#1d5a2a66'
+      c.beginPath()
+      c.ellipse(x, y, ROOTS.radius, ROOTS.radius * 0.72, 0, 0, TAU)
+      c.fill()
+      for (let i = 0; i < 16; i++) {
+        const [a, far] = [i * 2.4, ROOTS.radius * Math.sqrt((i + 0.5) / 16)]
+        const [px, py] = [x + Math.cos(a) * far, y + Math.sin(a) * far * 0.72]
+        const lean = Math.sin(t * 2 + i) * 5
+        c.strokeStyle = i % 3 ? '#3f9a45' : '#7a5230'
+        c.lineWidth = 5
+        c.beginPath()
+        c.moveTo(px - 13, py + 5)
+        c.bezierCurveTo(px - 10, py - 20, px + 10 + lean, py - 22, px + 9 + lean, py - 4)
+        c.stroke()
+        c.fillStyle = '#8fe06a'
+        for (const [lx, ly] of [[-9, -10], [6 + lean, -16]]) (c.beginPath(), c.ellipse(px + lx, py + ly, 6, 3.4, lx, 0, TAU), c.fill())
+      }
+      c.globalAlpha = 1
+    }
+
     // Painter's order by foot position, so towers and enemies overlap correctly.
     const things: { y: number; draw: () => void }[] = []
     for (const tw of s.towers) {
@@ -346,6 +370,20 @@ export class Renderer {
       things.push({ y: e.y, draw: () => drawEnemy(c, e, t, bx < ax ? -1 : 1) })
       if (e.burnT > 0 && Math.random() < dt * 6) this.burst(e.x, e.y - 8, 1, '#ff8a3c', 20, 3, 0.4, true, -90)
       if (e.bleedT > 0 && Math.random() < dt * 5) this.burst(e.x, e.y, 1, '#c0243a', 25, 2, 0.4)
+    }
+    for (const a of g.allies) {
+      const [bx] = pointAt(field, a.dist - 12, a.road)
+      things.push({ y: a.y, draw: () => {
+        glow(c, '#5dffa8', a.x, a.y - 6, 30, 0.8)
+        c.strokeStyle = '#7dffb0'
+        c.lineWidth = 3
+        c.beginPath()
+        c.ellipse(a.x, a.y + 6, 15, 7, 0, 0, TAU)
+        c.stroke()
+        c.globalAlpha = 0.8
+        drawEnemy(c, a, t, bx < a.x - a.lane ? -1 : 1)
+        c.globalAlpha = 1
+      } })
     }
     for (const [i, id] of squad(s).entries()) {
       const h = g.heroes[i]
@@ -508,7 +546,7 @@ export class Renderer {
     c.strokeStyle = '#ffb13c'
     c.lineWidth = 3
     c.beginPath()
-    c.arc(x, y, hero ? HEROES[hero].attack.range : METEOR_RADIUS, 0, TAU)
+    c.arc(x, y, hero ? HEROES[hero].attack.range : id === 'roots' ? ROOTS.radius : METEOR_RADIUS, 0, TAU)
     c.fill()
     c.stroke()
   }

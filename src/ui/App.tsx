@@ -3,7 +3,7 @@ import { endingReady, narrative } from '../data/narrative.ts'
 import { enemyIcon } from '../game/art.ts'
 import { setAudioPrefs, unlockAudio } from '../game/audio.ts'
 import { CARD_IDS } from '../game/cards.ts'
-import { LEARN, NIGHT, isNight, ASTRAL, SEAL, ENEMIES, GUILD, HEROES, TOWERS, TOWER_IDS, actOf, bossName, bossPower, fieldOf, nodeCost, SLOTS, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
+import { LEARN, NIGHT, isNight, ASTRAL, SEAL, ENEMIES, GUILD, HEROES, MASTERS, TOWERS, TOWER_IDS, actOf, bossName, bossPower, fieldOf, nodeCost, SLOTS, SPELLS, SPELL_IDS, type Node, type SpellId } from '../game/content.ts'
 import { fmt } from '../game/format.ts'
 import { act, enterDaily, enterTrip, game, hasProgress, leaveSide, noView, play, refresh, restartSide, startLoop, ui, useGame } from '../game/loop.ts'
 import { Renderer } from '../game/render.ts'
@@ -137,6 +137,7 @@ export function App() {
       else if (e.key === 'm') toggleMute()
       else if ('qwe'.includes(e.key)) castSpell(SPELL_IDS['qwe'.indexOf(e.key)])
       else if (e.key === 'r') castSpell('hero')
+      else if (e.key === 't' && game.save.master) castSpell(MASTERS[game.save.master].spell)
       else if (e.key === 'Escape') close()
       else return
       e.preventDefault()
@@ -286,7 +287,7 @@ export function App() {
               </div>
               {boss.windup > 0 && (
                 <p className="pill mt-2 inline-flex min-h-8 animate-rise bg-[#d92e4a] text-base text-white">
-                  Prepara {bossPower(siege ? powerWave(boss.wave) : boss.wave).warn}{SPELL_IDS.some((id) => id !== 'fury' && sim.canCast(game, id)) && '. ¡Lánzale un hechizo!'}
+                  Prepara {bossPower(siege ? powerWave(boss.wave) : boss.wave).warn}{SPELL_IDS.some((id) => id !== 'fury' && id !== 'raise' && sim.canCast(game, id)) && '. ¡Lánzale un hechizo!'}
                 </p>
               )}
             </div>
